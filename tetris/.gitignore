@@ -11,12 +11,6 @@
 /CT_UNP.EXE
 /ET_UNP.EXE
 /TT_UNP.EXE
-/ttcode.c
-/ttcode.h
-/ttvars.h
-/ttdata.c
-/TTVGA.DAT
-/SOUND.DAT
 tools/*.VGM
 tools/*.wav
 tools/vgmwav.exe

@@ -14,12 +14,6 @@
 #   python tools/mkvga.py    -> SKBVGA.DAT
 #   python tools/mkmusic.py  -> SOUND.DAT
 /listing.asm
-/skbcode.c
-/skbcode.h
-/skbvars.h
-/skbdata.c
-/SKBVGA.DAT
-/SOUND.DAT
 /tools/names.txt
 
 # 시험 / 미리보기 부산물

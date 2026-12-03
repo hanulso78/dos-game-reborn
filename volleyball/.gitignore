@@ -11,8 +11,6 @@
 #   python tools/vgaart.py   -> vgadata.c     (AV.DAT 에서)
 #   python tools/listing.py  -> game.asm      (AV.EXE 역어셈블 목록)
 #   python tools/mkmusic.py  -> SOUND.DAT     (배경음악 - 지금 빌드에서는 뺐다)
-/avdata.c
-/vgadata.c
 /game.asm
 /SOUND.DAT
 *.VGM
