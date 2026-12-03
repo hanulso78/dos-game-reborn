@@ -1,0 +1,20 @@
+# 빌드 결과물
+*.o
+*.vo
+/obj_host/
+/sc.exe
+/scvga.exe
+/hosttest.exe
+/hostvga.exe
+/hosttrc.exe
+# 원판 실행 파일 (저작권: 저장소에 넣지 않음 - 직접 구해서 orig/ 에 둔다)
+/SPACECOM.EXE
+/orig/
+# 시험/작업 찌꺼기
+_*
+!tools/_cover.txt
+__pycache__/
+*.BMP
+SCTEST.TXT
+SCLOG.TXT
+SCOUT.TXT

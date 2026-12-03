@@ -1,0 +1,119 @@
+============================================================================
+  BONG BONG Korean edition - Sound Blaster / AdLib setup     (BONGVGA.EXE)
+============================================================================
+
+[What to know first]
+
+  This game uses only two sound devices.
+
+    1) PC speaker  - sound effects such as steps, eating and dying.
+                     Works on any machine.
+    2) OPL2 (FM)   - background music.  Needs an AdLib or Sound Blaster.
+
+  Music is played by writing directly to port 388h (address) / 389h (data).
+  Digital sound (DMA) is not used, so
+
+    - there is no IRQ / DMA to set
+    - SET BLASTER is not needed
+    - no sound driver needs to be loaded
+
+  Without an AdLib only the music is missing; the game runs as usual
+  (the title screen plays the PC speaker melody as before).
+
+  Tunes
+    Title screen         BB00.VGM    4.3 s
+    In game              BB01.VGM   55 s, loops forever
+    Stage cleared        BB02.VGM    3.6 s
+    Game over            BB03.VGM   10.5 s
+    All stages cleared   BB04.VGM   15.5 s
+    Falling              BB05.VGM    1.7 s ("beeeep~")
+    High score           BB06.VGM   17 s, loops forever
+    Continue             BB07.VGM   10 s, loops forever
+
+  These tunes are bundled into a single file, SOUND.DAT.
+  SOUND.DAT must be in the same folder as BONGVGA.EXE.
+
+
+[1] DOSBox
+
+  Check the [sblaster] section of dosbox.conf; it is fine if it looks like
+  this.  In most cases the defaults already produce sound.
+
+      [sblaster]
+      sbtype=sb16
+      oplmode=auto
+      oplemu=default
+      oplrate=44100
+
+  In some versions sbtype=none also turns OPL off.  If there is no music,
+  try setting sbtype back to sb16.
+
+  If the sound is too quiet
+
+      [mixer]
+      master=100
+      fm=100
+
+  DOSBox-X uses the same section names.  For a more vintage sound, set
+  sbtype=sb1 / oplmode=opl2 to get plain OPL2.
+
+
+[2] Real hardware - ISA Sound Blaster / AdLib
+
+  The OPL address 388h is the same on every card, so there is nothing to
+  set.  If the card is installed and producing sound, that is all.
+
+  Do check the following two things, though.
+
+  (a) PnP cards (SB16 PnP, AWE32/64, ESS etc.)
+       After power-on, an initialization program must be run once to wake
+       up the sound device.  Put something like CTCM/CTCU (Creative) or
+       UNISOUND in AUTOEXEC.BAT.  Example)
+
+           CTCM
+           SET BLASTER=A220 I5 D1 H5 P330 T6
+
+       (This game does not read BLASTER, but the initialization programs do)
+
+  (b) FM volume turned down to 0
+       On SB16 and later cards the FM volume is sometimes 0 at power-on.
+       Raise the FM (synthesizer) volume with Creative's SB16SET / MIXERSET
+       or a DOS mixer.  Example)
+
+           SB16SET /M:15 /VOC:15 /MIDI:15
+
+  Old AdLib cards (OPL2) and Sound Blaster 1.0/2.0 need nothing at all.
+
+
+[3] Machine emulators such as 86Box / PCem
+
+  Select any of "Adlib" or "Sound Blaster 1.5/2.0/Pro/16" as the sound
+  card.  There is no need to touch the OPL address.
+
+
+[4] When there is no sound
+
+  ( ) Is SOUND.DAT in the same folder as the EXE?
+  ( ) Did you turn the sound off with the S key in the game?
+      (S is an on/off switch.  It turns off sound effects and music together)
+  ( ) In DOSBox, is sbtype set to none?
+  ( ) On real hardware, is the FM volume 0?
+  ( ) Is another program holding the card?
+
+  If the sound effects (PC speaker) play but the music does not, the AdLib
+  was not found.  At startup the game runs the OPL timer once, and if the
+  status bits do not change it decides there is no AdLib.
+
+
+[5] Notes from the maker
+
+  A VGM file is a log of "at sample N, write this value to that register".
+  The game streams that log straight to 388h/389h.  After writing a
+  register it reads the status port several times to satisfy the 3.3us /
+  23us delays OPL2 requires - so the timing is right no matter how fast the
+  machine is.
+  The music never stops the game.  Each time a screen is drawn, only the
+  commands that are due are processed, and play moves on.
+
+                                          DOS Museum / Hanulso  2026
+============================================================================

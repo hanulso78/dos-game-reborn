@@ -1,0 +1,12 @@
+# Built programs (the original game and the DPMI host stay)
+*.exe
+!CWSDPMI.EXE
+!SOPWITH2.EXE
+
+# Generated: listing (tools/mklist.py), music sources bundled into SOUND.DAT (tools/mkmusic.py)
+listing.asm
+*.VGM
+
+# Run logs
+SOPLOG.TXT
+soptest.txt

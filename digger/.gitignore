@@ -1,0 +1,23 @@
+# 빌드 결과
+*.o
+*.vo
+/digger.exe
+/digvga.exe
+/hosttest.exe
+
+# 시험 모드 / 미리보기 부산물
+/DIGLOG.TXT
+/DIGTEST.TXT
+*.BMP
+/*.TXT
+tools/*.png
+tools/__pycache__/
+
+# 배포 묶음 (release 폴더 자체는 저장소에 둔다)
+/release/digger.rar
+
+# 분석 중 뜬 메모리 (다시 만들 수 있다)
+tools/g2.bin
+tools/game_seg.bin
+tools/mem_gamestart.bin
+tools/raw.err

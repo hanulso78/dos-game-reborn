@@ -1,0 +1,23 @@
+/* 대조 시험용: 게임 소스를 한 번역 단위로 모아 static 을 풀어 준다 (hosttest.c 가 읽는다) */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#define static
+#include "../swmain.c"
+#include "../swinit.c"
+#include "../swmove.c"
+#include "../swauto.c"
+#include "../swcollsn.c"
+#include "../swend.c"
+#include "../swsound.c"
+#include "../swdisp.c"
+#include "../swgrph.c"
+#include "../swkeys.c"
+#include "../swutil.c"
+#include "../swcomm.c"
+#include "../swdata.c"

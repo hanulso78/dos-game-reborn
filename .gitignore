@@ -1,0 +1,13 @@
+# Not needed to build: release packages, test runs, screenshots
+# (screenshots shown in a README are added explicitly)
+/*/release/
+/*/test/
+/*/shots/
+
+# Build and tool by-products
+*.o
+*.vo
+__pycache__/
+*.pyc
+*.BAK
+*.swp

@@ -1,0 +1,23 @@
+# 빌드 산출물
+*.o
+*.vo
+obj_host/
+baseball.exe
+bbvga.exe
+hosttest.exe
+hostvga.exe
+hosttrc.exe
+_hvd.exe
+
+# 작업 중 만들어지는 것 (화면 찍기, 기록, 저장 폴더)
+_*
+tools/_*
+tools/__pycache__/
+_shots/
+_save/
+_emusave/
+BBTEST.TXT
+BBLOG.TXT
+BBOUT.TXT
+*.BMP
+*.bmp
