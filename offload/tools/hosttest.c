@@ -1,9 +1,9 @@
-/* hosttest.c - 옮긴 C 를 윈도우(호스트)에서 키 대본대로 돌려 폴마다 상태를 적는다 (tools/emu.py 와 대조)
+/* hosttest.c - runs the translated C on Windows (host) from a key script and logs state at every poll (compare with tools/emu.py)
  *
- *   hosttest 대본.txt 최대틱 기록.txt|- [틱:이름.bmp ...]
- *   대본 줄: "틱 +키 [누름틱]"  또는 "틱 스캔16진"   (키: enter up down left right space esc a..z 0..9 f1..f10)
- *   기록 줄 (폴마다, EVERY 번에 한 번): 폴번호 틱 irq AX BX CX DX SI DI BP SP CS DS ES SS 메모리CRC CGA CRC
- *   틱 = 프레임 끝 폴 하나.
+ *   hosttest script.txt max-ticks log.txt|- [tick:name.bmp ...]
+ *   script lines: "tick +key [hold-ticks]"  or "tick scan-hex"   (keys: enter up down left right space esc a..z 0..9 f1..f10)
+ *   log lines (per poll, once every EVERY): poll# tick irq AX BX CX DX SI DI BP SP CS DS ES SS memCRC CGA-CRC
+ *   tick = one end-of-frame poll.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,7 +49,7 @@ static uint32_t crc32(const uint8_t *p, uint32_t n, uint32_t c)
     return ~c;
 }
 
-/* CGA 모드 4/5 네 색 (tools/emu.py cga_rgb 와 같게) */
+/* CGA mode 4/5 four colors (same as tools/emu.py cga_rgb) */
 static void cga_pal(uint8_t pal[4][3])
 {
     static const uint8_t base[16][3] = {{0, 0, 0}, {0, 0, 170}, {0, 170, 0}, {0, 170, 170}, {170, 0, 0}, {170, 0, 170},
@@ -148,7 +148,7 @@ static void save_bmp(const char *name)
 #ifdef ORVGA
     if (orvga_on) {
         if (getenv("ORBENCH")) {
-            /* 합성 빠르기: ORBENCH 번 되풀이 */
+            /* compositing speed: repeat ORBENCH times */
             int n = atoi(getenv("ORBENCH")), i;
             clock_t c0 = clock();
             for (i = 0; i < n; i++)
@@ -188,7 +188,7 @@ void plat_tick(uint32_t tick)
 {
     int i;
 #ifdef ORVCHK
-    /* 도스판처럼 틱마다 합성 (목록 정리가 매 프레임 돈다) */
+    /* composite every tick like the DOS build (list cleanup runs every frame) */
     if (orvga_on && (or_vmode == 4 || or_vmode == 5)) {
         static uint8_t px[64000];
         orvga_frame(px);
@@ -208,8 +208,8 @@ int plat_key(uint32_t tick)
     return -1;
 }
 
-/* 시험용 치트 (tools/emu.py cheat 와 같게): INF=1 목숨이 셋 아래면 다섯으로,
- * WARP=n 레벨이 n 보다 작으면 이 레벨 거리 [417A] 를 끝(0C6C)으로 */
+/* Test cheats (same as tools/emu.py cheat): INF=1 lives below three -> five,
+ * WARP=n if the level is below n, set this level's distance [417A] to the end (0C6C) */
 static int cheat_inf, cheat_warp;
 #define DSL ((LOADSEG + 0x20) * 16)
 static void cheat(void)
@@ -349,7 +349,7 @@ int main(int argc, char **argv)
 }
 
 #ifdef ORTRACE
-/* 명령마다 추적: 처음 TRACEN 개를 _trace_host.txt 로 (tools/itrace.py 와 대조) */
+/* Per-instruction trace: first TRACEN to _trace_host.txt (compare with tools/itrace.py) */
 void or_trace(uint32_t a)
 {
     static FILE *tf;

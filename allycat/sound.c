@@ -1,23 +1,23 @@
 /* ============================================================================
- *  sound.c  -  PC 스피커 소리와 음악
+ *  sound.c  -  PC speaker sound and music
  * ----------------------------------------------------------------------------
- *  원본 코드 53B0..53F5 (타이틀 곡), 5450..5BD0 (나머지).
+ *  Original code 53B0..53F5 (title tune), 5450..5BD0 (the rest).
  *
- *  골목과 방의 배경음악은 곡이 아니라 난수로 만드는 걷는 베이스다
- *  (play_music).  한 박자마다 PIT 로 잰 짧은 소리 하나를 내고 멈춘다.
- *  효과음은 대부분 "소리를 켜고 두 틱 뒤에 끈다" (start_effect).
- *  몇몇 효과음은 스피커 비트를 빠르게 뒤집는 CPU 속도 소리라, 도스 판에서는
- *  8088 한 바퀴 시간(sys_cpu_loop)을 넣어 원래 음높이에 가깝게 한다.
+ *  The background music in the alley and rooms is not a song but a randomly generated walking bass
+ *  (play_music).  On each beat it plays one short note timed with the PIT and stops.
+ *  Most sound effects "turn the sound on and turn it off two ticks later" (start_effect).
+ *  Some effects are CPU-speed sounds that toggle the speaker bit rapidly, so the DOS version
+ *  inserts 8088 loop timing (sys_cpu_loop) to stay close to the original pitch.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 5B21 */
+/* Original: 5B21 */
 void speaker_off(void)
 {
     sys_out61(sys_in61() & 0xFC);
 }
 
-/* 원래: 5889  분주비만 넣고 스피커 켜기 */
+/* Original: 5889  set only the divisor and turn the speaker on */
 void speaker_divisor(uint16_t div)
 {
     sys_out42((uint8_t)div);
@@ -25,15 +25,15 @@ void speaker_divisor(uint16_t div)
     sys_out61(sys_in61() | 3);
 }
 
-/* out 43h,B6h 를 먼저 하고 소리 */
+/* out 43h,B6h first, then the sound */
 void speaker_tone(uint16_t div)
 {
     sys_out43(0xB6);
     speaker_divisor(div);
 }
 
-/* 원판의 음악(곡과 걷는 베이스)만 이것으로 울린다.
-   개선판은 같은 자리에서 애드립 곡이 울리므로 스피커를 건드리지 않는다. */
+/* Only the original's music (songs and walking bass) plays through this.
+   The enhanced build plays AdLib songs at the same spots, so it does not touch the speaker. */
 void tune_tone(uint16_t div)
 {
     if (TUNE_SPEAKER)
@@ -47,7 +47,7 @@ void tune_off(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5B28  music_pitch 음을 music_length (PIT 카운트) 동안 울리고 끈다
+ *  Original: 5B28  play note music_pitch for music_length (PIT counts) and turn it off
  * ------------------------------------------------------------------------- */
 static void play_note_on(int speaker)
 {
@@ -68,7 +68,7 @@ static void play_note(void)
     play_note_on(1);
 }
 
-/* 원래: 5450 */
+/* Original: 5450 */
 void reset_dog_sound(void)
 {
     siren_rise = 0x0C;
@@ -78,7 +78,7 @@ void reset_dog_sound(void)
     siren_delay = 1;
 }
 
-/* 원래: 58BD */
+/* Original: 58BD */
 void reset_music(void)
 {
     beat_bit = 0x80;
@@ -97,10 +97,10 @@ void reset_music(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 546D  배경음악 (고리마다)
- *      개가 고양이를 물고 가면: 사이렌 같은 소리
- *      효과음 중이면: 효과음 두 번째 음과 끄기
- *      아니면: 박자마다 베이스 한 음 (골목 0, 방 1, 던진 물건 2, 개/효과음 뒤 3)
+ *  Original: 546D  background music (every loop iteration)
+ *      When the dog carries off the cat: a siren-like sound
+ *      During a sound effect: the effect's second note and turning it off
+ *      Otherwise: one bass note per beat (alley 0, room 1, thrown object 2, after dog/effect 3)
  * ------------------------------------------------------------------------- */
 void play_music(void)
 {
@@ -170,7 +170,7 @@ void play_music(void)
             goto bass;
         after_effect--;
     }
-    /* 개가 뛰거나 효과음 뒤: 짧은 똑딱 */
+    /* the dog running or after an effect: a short tick */
     music_length = 0x1200;
     i = dog_bark_step;
     if (i >= 6) {
@@ -184,7 +184,7 @@ void play_music(void)
 
 bass:
     if (mode == 2) {
-        /* 던진 물건이 떨어지는 소리 (높이에 따라) */
+        /* sound of a thrown object falling (depends on height) */
         music_pitch = (uint16_t)((thrown_y << 4) + 0x200);
         music_length = 0x1800;
         play_note();
@@ -194,7 +194,7 @@ bass:
     a = beat_bit;
     beat_bit >>= 1;
     if (a & 1) {
-        /* 마디 시작 */
+        /* start of a bar */
         music_length = 0x1000;
         beat_bit = 0x80;
         beat_count++;
@@ -235,11 +235,11 @@ bass:
     beat_rest--;
     music_length = DW(REST_LENGTH + m2);
 play:
-    play_note_on(TUNE_SPEAKER);                 /* 걷는 베이스 */
+    play_note_on(TUNE_SPEAKER);                 /* walking bass */
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5691  개들이 깰 때 으르렁 (배경이 잠깐 빨갛다)
+ *  Original: 5691  growl when the dogs wake (the background turns red briefly)
  * ------------------------------------------------------------------------- */
 void growl_sound(void)
 {
@@ -263,7 +263,7 @@ void growl_sound(void)
     speaker_off();
 }
 
-/* 원래: 56F4, 5704  거미가 물 때 */
+/* Original: 56F4, 5704  when the spider bites */
 void reset_bite_sound(void)
 {
     bite_phase = 0x200;
@@ -282,7 +282,7 @@ void bite_sound(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 572E, 576E  하트를 타고 올라갈 때 (내렸다 올렸다)
+ *  Original: 572E, 576E  when riding the hearts up (down and up)
  * ------------------------------------------------------------------------- */
 static void rising_step(void)
 {
@@ -314,7 +314,7 @@ void rising_sound(void)
     speaker_off();
 }
 
-/* 원래: 5797, 57A6  뱀장어 감전 */
+/* Original: 5797, 57A6  eel shock */
 void reset_zap_sound(void)
 {
     speaker_off();
@@ -337,7 +337,7 @@ void zap_sound(void)
     sys_cpu_loop(10);
 }
 
-/* 원래: 57D5, 57E4  방에서 실패했을 때의 곡 */
+/* Original: 57D5, 57E4  tune for failing a room */
 void reset_sad_tune(void)
 {
     sad_pos = 0;
@@ -369,7 +369,7 @@ void sad_tune(void)
     tune_tone(div);
 }
 
-/* 원래: 5829, 5835, 5869  보너스 */
+/* Original: 5829, 5835, 5869  bonus */
 void reset_tick_sound(void)
 {
     tick_pos = 0;
@@ -408,7 +408,7 @@ void tick_sound(void)
     speaker_divisor(DW(TICK_PITCHES + i));
 }
 
-/* 원래: 5896 (아무것도 안 함), 5897  화면 바꿀 때 */
+/* Original: 5896 (does nothing), 5897  on screen changes */
 void wipe_stub(void)
 {
 }
@@ -426,7 +426,7 @@ void wipe_sound(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 59A3  bx 분주비로 cx 번 도는 동안 울리기
+ *  Original: 59A3  sound with divisor bx while looping cx times
  * ------------------------------------------------------------------------- */
 static void beep(uint16_t div, uint16_t loops)
 {
@@ -437,7 +437,7 @@ static void beep(uint16_t div, uint16_t loops)
     speaker_off();
 }
 
-/* 원래: 58F8  쓰레기통에서 뛰어내릴 때 */
+/* Original: 58F8  jumping off a trash can */
 void leave_trash_can(void)
 {
     if (dog_running == 0)
@@ -445,14 +445,14 @@ void leave_trash_can(void)
     on_trash_can = 0;
 }
 
-/* 원래: 590E  쓰레기통에 내려앉을 때 */
+/* Original: 590E  landing on a trash can */
 void trash_can_sound(void)
 {
     if (dog_running == 0)
         beep(0x400, 0x1800);
 }
 
-/* 원래: 591F  쓰레기통 놈에게 치였을 때 */
+/* Original: 591F  hit by the trash-can critter */
 void popper_sound(void)
 {
     beep(0x7D0, 0x1800);
@@ -461,8 +461,8 @@ void popper_sound(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 593B  효과음: first 를 바로 울리고 두 틱 뒤 second, 그 다음 끈다
- *  (play_music 이 이어서 처리한다)
+ *  Original: 593B  sound effect: play first immediately, second two ticks later, then off
+ *  (play_music handles the continuation)
  * ------------------------------------------------------------------------- */
 void start_effect(uint16_t first, uint16_t second)
 {
@@ -474,7 +474,7 @@ void start_effect(uint16_t first, uint16_t second)
     effect_ticks = (uint16_t)sys_ticks();
 }
 
-/* 원래: 595D  새 소리 */
+/* Original: 595D  bird sound */
 void chirp_sound(void)
 {
     uint16_t d;
@@ -485,7 +485,7 @@ void chirp_sound(void)
     start_effect(d + 0x1E, d);
 }
 
-/* 원래: 597F  물속 거품 (점점 낮아진다) */
+/* Original: 597F  underwater bubbles (getting lower) */
 void bubble_sound(void)
 {
     if (sound_on == 0)
@@ -496,7 +496,7 @@ void bubble_sound(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 59CB  담장 뒤로 떨어질 때 (점점 느려지는 잡음, 5틱쯤)
+ *  Original: 59CB  falling behind the fence (noise slowing down, about 5 ticks)
  * ------------------------------------------------------------------------- */
 void fall_sound(void)
 {
@@ -527,7 +527,7 @@ void fall_sound(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5A1C  "BONK!" 소리 (PIT 로 잰 간격마다 음을 바꾼다)
+ *  Original: 5A1C  "BONK!" sound (changes pitch at PIT-timed intervals)
  * ------------------------------------------------------------------------- */
 void hit_sound(void)
 {
@@ -555,7 +555,7 @@ void hit_sound(void)
     speaker_divisor((uint16_t)(a + d));
 }
 
-/* 원래: 5A90  쥐 "SQUEEK!" */
+/* Original: 5A90  mouse "SQUEEK!" */
 void squeek_sound(void)
 {
     uint16_t t;
@@ -571,7 +571,7 @@ void squeek_sound(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5AC2  발판에 내려앉을 때 (PIT 간격마다 낮아지는 잡음, 2틱)
+ *  Original: 5AC2  landing on a platform (noise lowering at PIT intervals, 2 ticks)
  * ------------------------------------------------------------------------- */
 void land_sound(void)
 {
@@ -596,7 +596,7 @@ void land_sound(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5B54, 5B63, 5BBF  사랑의 곡 (판을 깼을 때)
+ *  Original: 5B54, 5B63, 5BBF  love tune (on clearing a level)
  * ------------------------------------------------------------------------- */
 void reset_love_tune(void)
 {
@@ -640,7 +640,7 @@ void finish_love_tune(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 53B0  타이틀 곡 (틱마다 한 음, 0 은 쉼, 66h 는 끝)
+ *  Original: 53B0  title tune (one note per tick, 0 is a rest, 66h is the end)
  * ------------------------------------------------------------------------- */
 void title_tune(void)
 {

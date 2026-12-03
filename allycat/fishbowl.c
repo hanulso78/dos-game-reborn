@@ -1,15 +1,15 @@
 /* ============================================================================
- *  fishbowl.c  -  방 1 (탁자 위 어항) 과 방 2 (어항 속)
+ *  fishbowl.c  -  Room 1 (fishbowl on the table) and room 2 (inside the fishbowl)
  * ----------------------------------------------------------------------------
- *  원본 코드 34A0..384A, 3850..38A3.
+ *  Original code 34A0..384A, 3850..38A3.
  *
- *  어항 속에는 물고기 12마리(0..11, 1워드 x 6줄)와 뱀장어 조각 12개(12..23,
- *  2워드 x 2줄)가 있다.  물고기를 모두 잡으면 방을 깬다.  뱀장어에 닿으면
- *  "ZAP" 감전 - 잡힌 것(cat_caught).  숨은 cat.c 가 잰다.
+ *  Inside the fishbowl there are 12 fish (0..11, 1 word x 6 lines) and 12 eel segments (12..23,
+ *  2 words x 2 lines).  Catching all the fish clears the room.  Touching an eel gives a
+ *  "ZAP" shock - caught (cat_caught).  Breath is measured by cat.c.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 37C1  물고기(또는 뱀장어) 지우기 - 물 무늬로 덮는다 */
+/* Original: 37C1  erase a fish (or eel) - cover it with the water pattern */
 static void erase_fish(int i)
 {
     if (fish_hidden(i))
@@ -18,7 +18,7 @@ static void erase_fish(int i)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 363D  이번에 먹힌 수만큼 뱀장어를 가장자리에서 다시 내보낸다
+ *  Original: 363D  send eels back in from the edge, as many as were eaten this time
  * ------------------------------------------------------------------------- */
 static void respawn_eels(void)
 {
@@ -44,7 +44,7 @@ again:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 34A0  고양이가 물고기/뱀장어에 닿았나 (먹었으면 1 = 고양이를 다시 그린다)
+ *  Original: 34A0  did the cat touch a fish/eel (1 if it ate = redraw the cat)
  * ------------------------------------------------------------------------- */
 int fish_touch(void)
 {
@@ -63,7 +63,7 @@ int fish_touch(void)
                            cat_x, 0x18, cat_y, 0x0E))
             continue;
         if (i >= 12 && room_cleared == 0 && cat_drowning == 0) {
-            /* 뱀장어: 감전 */
+            /* eel: shock */
             cat_caught = 1;
             x = (cat_x >= 8) ? cat_x - 8 : 0;
             if (x >= 0x117)
@@ -86,7 +86,7 @@ int fish_touch(void)
             } while (flash < 0x0D);
             return 0;
         }
-        /* 먹었다 */
+        /* eaten */
         fish_eaten_now++;
         start_effect(0x5DC, 0x425);
         if (fish_eaten_now == 1)
@@ -105,7 +105,7 @@ int fish_touch(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 35C9  어항 속 준비.  난이도에 따라 뱀장어 몇 개를 처음부터 뺀다.
+ *  Original: 35C9  set up the fishbowl.  Depending on difficulty, some eels are removed from the start.
  * ------------------------------------------------------------------------- */
 void reset_fish(void)
 {
@@ -137,7 +137,7 @@ void reset_fish(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3675  물고기 하나 움직이기 (틱마다 차례로, 한 바퀴에 한 번 쉰다)
+ *  Original: 3675  move one fish (each tick in turn, resting once per round)
  * ------------------------------------------------------------------------- */
 void move_fish(void)
 {
@@ -162,7 +162,7 @@ void move_fish(void)
         return;
     r = (uint8_t)random16();
     if (r <= 0x10) {
-        r &= 1;                         /* 같은 난수의 아랫비트 */
+        r &= 1;                         /* low bit of the same random number */
         fish_dir_x(i) = r ? r : 0xFF;
         r = (uint8_t)random16() & 1;
         fish_dir_y(i) = r ? r : 0xFF;
@@ -204,7 +204,7 @@ void move_fish(void)
     i = fish_turn;
     fish_scr(i) = fish_new_scr;
     fish_hidden(i) = 0;
-    ACTOR_BEGIN_KEY(0x20000u + (uint32_t)i);   /* 개선판: 물고기/뱀장어도 부드럽게 */
+    ACTOR_BEGIN_KEY(0x20000u + (uint32_t)i);   /* enhanced build: fish/eels are smoothed too */
     if (i >= 12) {
         spr = (uint16_t)((((i << 3) + eel_anim) & 0x18) + EEL_SPR);
         blit(fish_new_scr, spr, 0x0202);
@@ -221,7 +221,7 @@ void move_fish(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 37E5  수면 물결 (한 칸씩 무늬를 바꾼다, 숨 쉬는 고양이 머리 근처는 건너뛴다)
+ *  Original: 37E5  surface ripples (change the pattern one cell at a time, skipping near the breathing cat's head)
  * ------------------------------------------------------------------------- */
 void move_waves(void)
 {
@@ -250,7 +250,7 @@ void move_waves(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3850  방 1: 어항 속 물고기 그림 돌리기, 고양이가 어항에 닿으면 들어간다
+ *  Original: 3850  room 1: animate the fish in the bowl; the cat goes in when it touches the bowl
  * ------------------------------------------------------------------------- */
 void fishbowl_splash(void)
 {

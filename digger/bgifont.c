@@ -1,5 +1,5 @@
-/* 로더의 BGI SMALL 글꼴 크기 4 (tools/fontcap.py 가 에뮬레이터에서 떠 온 것) */
-/* 글자마다: 폭(다음 글자까지), 점 수, 점들(dx, dy) - (x, y) 는 outtextxy 의 기준점 */
+/* The loader's BGI SMALL font, size 4 (captured from the emulator by tools/fontcap.py) */
+/* Per glyph: width (advance to next glyph), dot count, dots (dx, dy) - (x, y) is the outtextxy reference point */
 #include "bgi.h"
 
 const signed char bgi_font_data[] = {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 플레이 영상 도구 movie.exe (MSYS2 mingw gcc) - tools/movie.c 참고
+# Gameplay video tool movie.exe (MSYS2 mingw gcc) - see tools/movie.c
 export PATH=/c/MSYS2/mingw64/bin:$PATH
 cd "$(dirname "$0")"
 gcc -O2 -Wall -Wno-unused-function -fno-strict-aliasing -DCATVGA -o movie.exe \

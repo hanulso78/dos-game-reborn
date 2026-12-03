@@ -1,5 +1,5 @@
-# 에뮬레이터만 폴 모델로 돌려 실행 블록을 커버리지 파일에 더한다 (대조 없이, 빠르게)
-#   python tools/cover2.py 대본 틱수   -> 새 블록 수 출력
+# Runs only the emulator with the poll model and adds executed blocks to the coverage file (no comparison, fast)
+#   python tools/cover2.py script ticks   -> prints number of new blocks
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image, emu, cover

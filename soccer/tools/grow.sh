@@ -1,6 +1,6 @@
 #!/bin/sh
-# 대본 하나로 커버리지 넓히기: 에뮬레이터로 돌려 새 블록이 나오면 다시 번역하고 대조한다
-#   sh tools/grow.sh 대본 틱수 이름     (SOCGAME=in|out)
+# Widen coverage with one script: run it in the emulator, and if new blocks show up, retranslate and compare
+#   sh tools/grow.sh script ticks name     (SOCGAME=in|out)
 cd "$(dirname "$0")/.."
 P=/c/python-3.12.10-embed-amd64/python.exe
 export PYTHONIOENCODING=utf-8

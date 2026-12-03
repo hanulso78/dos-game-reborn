@@ -130,8 +130,8 @@ Names in parentheses are the original 1990 source file names.
 | `korea.h` | Common declarations. Contains a cross-reference of the original function and variable names in comments |
 | `listing.asm` | Disassembled machine-code listing of the original executable (with explanatory comments) |
 
-Above each function, the original name and location are noted in the form `원래: 이름 (파일:줄, 코드 위치)`
-(original: name (file:line, code address)), and code not present in the original is marked `(새로 넣음)` (newly added).
+Above each function, the original name and location are noted in the form `original: name (file:line, code address)`,
+and code not present in the original is marked `(newly added)`.
 
 ### Data files
 

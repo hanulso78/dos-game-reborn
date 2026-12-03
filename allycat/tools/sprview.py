@@ -1,4 +1,4 @@
-# 데이터 세그먼트의 그림 보기: python tools/sprview.py out.png ofs:w:h[:label] ...  (w=워드, h=줄)
+# View sprites in the data segment: python tools/sprview.py out.png ofs:w:h[:label] ...  (w=words, h=lines)
 import sys, struct
 from PIL import Image, ImageDraw
 E = open('allycat.exe', 'rb').read(); D = E[0x200 + 0x100:0x200 + 0x7230]

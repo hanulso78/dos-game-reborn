@@ -1,8 +1,8 @@
 /* ============================================================================
- *  gamelib.c  -  게임 유닛 (원본 세그먼트 08E2)
+ *  gamelib.c  -  game unit (original segment 08E2)
  * ----------------------------------------------------------------------------
- *  점수판, 방 사이 이동, 던진 단검, 방 다시 그리기, 물건 줍기, 출구에 들어가기,
- *  큰 글씨.  미라는 mummy.c, 인터럽트 처리기는 system.c.
+ *  Status bar, moving between rooms, thrown dagger, room redraw, picking up items, entering the exit,
+ *  big text.  Mummies are in mummy.c, interrupt handlers in system.c.
  * ========================================================================== */
 #include <stdio.h>
 #include <string.h>
@@ -10,9 +10,9 @@
 #include "kv.h"
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:0118  (안에 중첩 프로시저 08E2:00CD - 앞에 '0' 채우기)
- *  상태줄 숫자: 1 스테이지(2자리), 2 점수(8자리, 최고 점수도 고친다), 3 목숨.
- *  숫자 그림 = SPR(0x8B + 숫자).  점수를 쓰는 동안 scratch 를 for 변수로 쓴다.
+ *  originally 08E2:0118  (contains nested procedure 08E2:00CD - zero padding)
+ *  Status bar numbers: 1 stage (2 digits), 2 score (8 digits, also updates the high score), 3 lives.
+ *  Digit image = SPR(0x8B + digit).  While writing the score, scratch is used as the for variable.
  * ------------------------------------------------------------------------- */
 void draw_status_number(int which)
 {
@@ -46,22 +46,22 @@ void draw_status_number(int which)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:029B
- *  무엇이든(플레이어, 단검, 돌, 미라) 화면 가장자리를 넘으면 3x3 방 배치표에서
- *  그쪽으로 이웃한 방을 찾고(없으면 줄/열을 한 바퀴 돌아서), 좌표를 반대편
- *  가장자리로 옮긴다.  배치표 칸 k(1..9): 줄 = (k-1)/3, 칸 = (k-1)%3.
+ *  originally 08E2:029B
+ *  When anything (player, dagger, stone, mummy) crosses a screen edge, find the room
+ *  adjacent on that side in the 3x3 room layout (wrapping around the row/column if none),
+ *  and move the coordinate to the opposite edge.  Layout cell k (1..9): row = (k-1)/3, column = (k-1)%3.
  * ------------------------------------------------------------------------- */
 void move_to_next_room(uint8_t *room, int16_t *x, int16_t *y)
 {
-    static uint8_t cell;        /* 원래 [bp-1].  배치표에서 못 찾으면 쓰레기 값 그대로 쓴다 */
-    uint8_t line[7];            /* [1..6] = 같은 줄(또는 열)의 방 셋을 두 번 */
+    static uint8_t cell;        /* originally [bp-1].  If not found in the layout, the garbage value is used as is */
+    uint8_t line[7];            /* [1..6] = the three rooms of the same row (or column), twice */
     uint8_t k;
 
     FOR_TO(k, 1, 9)
         if (room_grid[k] == *room)
             cell = k;
 
-    if (*x < 0x14) {                            /* 왼쪽으로 나감 */
+    if (*x < 0x14) {                            /* left off the left edge */
         FOR_TO(k, 1, 3) {
             uint8_t g = (uint8_t)(((cell - 1) / 3) * 3 + k);
             line[k] = room_grid[g];
@@ -74,7 +74,7 @@ void move_to_next_room(uint8_t *room, int16_t *x, int16_t *y)
                 goto found;
             }
     }
-    if (*x > 0x26C) {                           /* 오른쪽으로 나감 */
+    if (*x > 0x26C) {                           /* left off the right edge */
         FOR_TO(k, 1, 3) {
             uint8_t g = (uint8_t)(((cell - 1) / 3) * 3 + k);
             line[k] = room_grid[g];
@@ -87,7 +87,7 @@ void move_to_next_room(uint8_t *room, int16_t *x, int16_t *y)
                 goto found;
             }
     }
-    if (*y < 0x0A) {                            /* 위로 나감 */
+    if (*y < 0x0A) {                            /* left off the top */
         FOR_TO(k, 1, 3) {
             uint8_t g = (uint8_t)((k - 1) * 3 + (cell - 1) % 3 + 1);
             line[k] = room_grid[g];
@@ -100,7 +100,7 @@ void move_to_next_room(uint8_t *room, int16_t *x, int16_t *y)
                 goto found;
             }
     }
-    if (*y > 0xB4) {                            /* 아래로 나감 */
+    if (*y > 0xB4) {                            /* left off the bottom */
         FOR_TO(k, 1, 3) {
             uint8_t g = (uint8_t)((k - 1) * 3 + (cell - 1) % 3 + 1);
             line[k] = room_grid[g];
@@ -118,10 +118,10 @@ found:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:06C3   던진 단검 한 걸음
- *  벽에 닿으면 가로로 멈추고, 20 프레임 넘게 멈춰 있으면 떨어진다.
- *  빈손인 플레이어가 닿으면 다시 줍는다.  미라를 맞힌 뒤(dagger_hit)에는
- *  비명을 지르고 점수를 주고 튕겨 오른다.  바닥에 닿으면 그 칸에 단검을 남긴다.
+ *  originally 08E2:06C3   one step of the thrown dagger
+ *  Stops horizontally when it hits a wall, and falls after being stopped for more than 20 frames.
+ *  An empty-handed player touching it picks it up again.  After hitting a mummy (dagger_hit) it
+ *  screams, awards points and bounces up.  When it reaches the floor it leaves a dagger in that cell.
  * ------------------------------------------------------------------------- */
 static int16_t abs16(int16_t v)
 {
@@ -181,7 +181,7 @@ void move_dagger(void)
     if (dagger_hit) {
         dagger_hit_step++;
         switch (dagger_hit_step) {
-        case 2:                                 /* 비명 - 인터럽트를 잠깐 풀고 */
+        case 2:                                 /* scream - briefly re-enable interrupts */
             hook_keyboard(0);
             hook_timer(0);
             pcm_play(pcm_scream, PCM_SCREAM_SIZE, 0);
@@ -194,7 +194,7 @@ void move_dagger(void)
             break;
         case 3:
             score += 100;
-            draw_status_number(3);              /* 점수가 아니라 목숨을 다시 쓴다 (원본 그대로) */
+            draw_status_number(3);              /* redraws lives, not the score (as in the original) */
             break;
         case 4:  dagger_dx = -dagger_dx;  break;
         case 5:  dagger_dy = -1;          break;
@@ -208,7 +208,7 @@ void move_dagger(void)
         }
     }
 
-    /* 0A48: 바닥에 떨어졌다 */
+    /* 0A48: fell to the floor */
     if (IN(DAGGER_CELL((dagger_x + 16) / 32, (dagger_y + 8) / 8),
            42, 43, 46, 47, 50, 51, 52, 53, 54, 101, 102, 111, 151, 152, 161, 175, 201, 202, 222, 251, 252) &&
         dagger_dx == 0 && dagger_dy == 1) {
@@ -224,7 +224,7 @@ void move_dagger(void)
         }
 
         if (IN(DAGGER_CELL(col, row), 51, 52, 56, 101, 102, 106, 111, 151, 152, 156, 161, 201, 202))
-            DAGGER_CELL(col, row) += 50;        /* 단검이 한 개 더 */
+            DAGGER_CELL(col, row) += 50;        /* one more dagger */
         else
             DAGGER_CELL(col, row) = T_DAGGER;
         crt_sound(30);
@@ -247,9 +247,9 @@ void move_dagger(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:28F1
- *  플레이어가 가장자리를 넘었으면 옆 방으로 옮기고 화면을 모두 다시 그린다.
- *  칸 값 100 이상: 밟은 사다리(111 계열), 단검이 쌓인 칸(+50*n), 다리.
+ *  originally 08E2:28F1
+ *  If the player crossed an edge, move to the neighboring room and redraw the whole screen.
+ *  Cell values 100 and up: stepped-on ladder (111 family), cell with stacked daggers (+50*n), bridge.
  * ------------------------------------------------------------------------- */
 void check_room_change(void)
 {
@@ -326,12 +326,12 @@ void check_room_change(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:2DEB (08E2:34E0 안의 중첩 프로시저)
- *  (col, row) 칸의 물건을 줍는다.
- *      곡괭이 셋  - 빈손일 때만
- *      영혼석    - 점수 200.  마지막 것이면 화면을 20번 뒤집어 번쩍인다
- *      단검      - 빈손일 때만, 쌓인 것 중 하나
- *  소리를 내는 사이사이에도 단검과 미라를 움직인다.
+ *  originally 08E2:2DEB (nested procedure inside 08E2:34E0)
+ *  Pick up the item in cell (col, row).
+ *      three pickaxes - only when empty-handed
+ *      soul stone     - 200 points.  If it is the last one, flash by inverting the screen 20 times
+ *      dagger         - only when empty-handed, one of the stack
+ *  Daggers and mummies keep moving between the sounds.
  * ------------------------------------------------------------------------- */
 static void chime(uint8_t from, uint8_t to, int mul, int ms)
 {
@@ -344,7 +344,7 @@ static void chime(uint8_t from, uint8_t to, int mul, int ms)
 
 static void pick_up_item(uint8_t col, uint8_t row)
 {
-    static uint8_t saved[0x3EE5], inverted[0x3EE5];     /* 원래 34E0 의 지역 변수 (스택 32KB) */
+    static uint8_t saved[0x3EE5], inverted[0x3EE5];     /* originally locals of 34E0 (32KB stack) */
     uint8_t c;
     int16_t i;
 
@@ -398,7 +398,7 @@ static void pick_up_item(uint8_t col, uint8_t row)
                 inverted[i] = (uint8_t)~saved[i];
             for (i = 1; i <= 20; i++) {
 #ifdef KVVGA
-                graph_flash(i & 1);             /* 256색은 팔레트를 뒤집는다 */
+                graph_flash(i & 1);             /* 256-color inverts the palette */
                 (void)inverted;
 #else
                 if (i & 1)
@@ -443,9 +443,9 @@ static void pick_up_item(uint8_t col, uint8_t row)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:34E0   플레이어 몸 위쪽 칸과 아래쪽 칸에 주울 것이 있나
+ *  originally 08E2:34E0   is there something to pick up in the cell at the player's upper or lower body
  * ------------------------------------------------------------------------- */
-static int pickable(uint8_t c)          /* 원래 집합 CS:34C0 */
+static int pickable(uint8_t c)          /* originally set CS:34C0 */
 {
     return IN(c, 30, 33, 34, 35, 56, 101, 102, 106, 151, 152, 156, 161, 201, 202, 206, 211, 251, 252);
 }
@@ -463,7 +463,7 @@ void check_pickup(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:3587, 08E2:3630 (36D9 안의 중첩 프로시저)  빰- 빰 빰 빰 빰
+ *  originally 08E2:3587, 08E2:3630 (nested procedures inside 36D9)  ba- ba ba ba ba
  * ------------------------------------------------------------------------- */
 static void fanfare(uint16_t first, uint16_t rest)
 {
@@ -475,7 +475,7 @@ static void fanfare(uint16_t first, uint16_t rest)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:36D9   출구 문이 열리고 들어간 뒤 화면을 지운다 (스테이지 깸)
+ *  originally 08E2:36D9   the exit door opens, the player enters, then the screen is cleared (stage clear)
  * ------------------------------------------------------------------------- */
 void enter_exit(void)
 {
@@ -489,14 +489,14 @@ void enter_exit(void)
     graph_put_image(player_x - 17, player_y - 8, SPR(97), PUT_COPY);
     fanfare(53, 54);
 
-    graph_put_image(exit_x - 32, exit_y - 24, SPR(89), PUT_COPY);   /* 문 반쯤 열림 */
+    graph_put_image(exit_x - 32, exit_y - 24, SPR(89), PUT_COPY);   /* door half open */
     graph_put_image(exit_x,      exit_y - 24, SPR(90), PUT_COPY);
     graph_put_image(exit_x - 32, exit_y - 8,  SPR(91), PUT_COPY);
     graph_put_image(exit_x,      exit_y - 8,  SPR(92), PUT_COPY);
     graph_put_image(player_x - 17, player_y - 8, SPR(97), PUT_COPY);
     fanfare(50, 50);
 
-    graph_put_image(exit_x - 32, exit_y - 24, SPR(93), PUT_COPY);   /* 문 다 열림 */
+    graph_put_image(exit_x - 32, exit_y - 24, SPR(93), PUT_COPY);   /* door fully open */
     graph_put_image(exit_x,      exit_y - 24, SPR(94), PUT_COPY);
     graph_put_image(exit_x - 32, exit_y - 8,  SPR(95), PUT_COPY);
     graph_put_image(exit_x,      exit_y - 8,  SPR(96), PUT_COPY);
@@ -508,7 +508,7 @@ void enter_exit(void)
     crt_delay(500);
     crt_nosound();
 
-    FOR_TO(loop_i, 1, 5) {                      /* 문 안으로 걸어 들어간다 */
+    FOR_TO(loop_i, 1, 5) {                      /* walk into the door */
         crt_delay(500);
         graph_put_image(player_x - 17, player_y - 8, SPR(loop_i + 0x60), PUT_XOR);
         graph_put_image(player_x - 17, player_y - 8, SPR(loop_i + 0x61), PUT_XOR);
@@ -519,7 +519,7 @@ void enter_exit(void)
     loop_j = 0;
     FOR_TO(loop_i, 1, 32)
         SPR(SPR_BLANK_CELL)[3 + loop_i] = 0;
-    FOR_TO(loop_i, 0, 11)                       /* 위에서 아래로, 아래에서 위로 동시에 */
+    FOR_TO(loop_i, 0, 11)                       /* top to bottom and bottom to top at the same time */
         FOR_TO(loop_j, 0, 19) {
             graph_put_image(loop_j << 5, loop_i << 3, SPR(SPR_BLANK_CELL), PUT_COPY);
             crt_delay(5);
@@ -528,9 +528,9 @@ void enter_exit(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 08E2:39BC   큰 글씨 (19x7 글꼴, OR 로 찍는다)
- *  x = (col + i - 1) * 20,  y = row * 10  (row 가 20 이면 y = 192)
- *  글꼴에 없는 글자는 바로 앞 글자의 그림을 다시 쓴다 (loop_j 가 남아 있어서).
+ *  originally 08E2:39BC   big text (19x7 font, drawn with OR)
+ *  x = (col + i - 1) * 20,  y = row * 10  (if row is 20, y = 192)
+ *  A character missing from the font reuses the image of the preceding character (because loop_j is left over).
  * ------------------------------------------------------------------------- */
 void draw_text(int col, int row, const char *s)
 {

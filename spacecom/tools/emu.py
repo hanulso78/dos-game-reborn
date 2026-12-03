@@ -1,9 +1,9 @@
-# Space Commanders (Data Products 1983, IBM CGA) 원판을 unicorn 실모드로 돌리는 기준 에뮬레이터
-#   - CGA 화면은 B800 평면 메모리 그대로 (모드 4/5, 320x200 4색)
-#   - 시계 (옮긴 C 의 scrt.c 와 같은 규칙, 결정적):
-#       폴 자리 (tools/polls.py 의 대기 루프, int 16h 자리) 에서만 인터럽트를 넣는다.
-#       폴마다: 키가 있으면 게임 int 9 (포트 60h), 없으면 틱 하나 + 게임 int 8 (910Hz).
-#       게임 처리기가 BIOS 로 넘기면 (F000:0020 / F000:0024) int 8 은 아무것도, int 9 는 BIOS 자판 버퍼로.
+# Reference emulator running the original Space Commanders (Data Products 1983, IBM CGA) in unicorn real mode
+#   - CGA screen is the B800 flat memory as is (modes 4/5, 320x200 4 colors)
+#   - Clock (same rules as scrt.c of the translated C, deterministic):
+#       interrupts are injected only at poll spots (wait loops from tools/polls.py, int 16h spots).
+#       At each poll: the game's int 9 (port 60h) if there is a key, otherwise one tick + the game's int 8 (910Hz).
+#       When a game handler chains to the BIOS (F000:0020 / F000:0024), int 8 does nothing, int 9 goes to the BIOS keyboard buffer.
 import struct, sys, os
 from unicorn import *
 from unicorn.x86_const import *
@@ -78,7 +78,7 @@ class Machine:
         mu.hook_add(UC_HOOK_INTR, self.on_int)
         mu.hook_add(UC_HOOK_INSN, self.on_in, None, 1, 0, UC_X86_INS_IN)
         mu.hook_add(UC_HOOK_INSN, self.on_out, None, 1, 0, UC_X86_INS_OUT)
-        self.keys = sorted(keys or [], key=lambda e: e[0])     # (틱, 스캔코드; 뗌은 |0x80)
+        self.keys = sorted(keys or [], key=lambda e: e[0])     # (tick, scan code; release is |0x80)
         self.ticks = 0
         self.log = []
         self.vmode = 3
@@ -100,7 +100,7 @@ class Machine:
         self.polled16 = 0
         self.kctrl = self.kshift = self.kalt = 0
 
-    # ---- 포트 ----
+    # ---- Ports ----
     def on_out(self, mu, port, size, value, ud):
         if port in (0x61, 0x42, 0x43):
             if port == 0x61:
@@ -157,7 +157,7 @@ class Machine:
         if len(self.bioskeys) < 15:
             self.bioskeys.append((k << 8) | a)
 
-    # ---- 시계 / 폴 (scrt.c sc_poll 과 같은 규칙) ----
+    # ---- Clock / polls (same rules as sc_poll in scrt.c) ----
     def plat_key(self):
         if self.keys and self.keys[0][0] <= self.ticks:
             return self.keys.pop(0)[1]
@@ -272,7 +272,7 @@ class Machine:
                     v ^= old[0] << 8 | old[1]
                 mu.mem_write(a, bytes([v >> 8, v & 0xFF]))
 
-    # ---- 돌리기 ----
+    # ---- Running ----
     def run(self, maxticks, trace=None, shots=None, every=1, blocks=None):
         from unicorn import UC_HOOK_CODE, UC_HOOK_BLOCK
         mu = self.mu
@@ -445,7 +445,7 @@ for _k in range(1, 10):
 
 
 def parse_keys(fn):
-    """대본 (hosttest.c 와 같은 꼴): '틱 스캔16진' 또는 '틱 +키 [누름틱수]' (누름 뒤 뗌), '#' 주석"""
+    """Script (same form as hosttest.c): 'tick scan-hex' or 'tick +key [hold ticks]' (release after the press), '#' comments"""
     keys = []
     for ln in open(fn, encoding='utf-8'):
         p = ln.split('#')[0].split()

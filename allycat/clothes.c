@@ -1,25 +1,25 @@
 /* ============================================================================
- *  clothes.c  -  골목의 빨랫줄 세 가닥
+ *  clothes.c  -  The three clotheslines in the alley
  * ----------------------------------------------------------------------------
- *  원본 코드 04A0..06FF, 17AD..1829, 2A80..2B23.
+ *  Original code 04A0..06FF, 17AD..1829, 2A80..2B23.
  *
- *  빨랫줄은 화면 위쪽에 세 줄(행 y=08, 28, 48 근처) 있고, 한 번에 한 줄만
- *  옆으로 한 바이트(4점)씩 흘러간다.  0, 2번 줄은 오른쪽으로, 1번 줄은 왼쪽으로.
- *  빨래 조각은 4바이트 x 16줄짜리 그림(데이터 세그먼트 04D7)을 만들어 두고
- *  들어오는 가장자리에 한 바이트 열씩 그려 넣는다.
+ *  There are three clotheslines at the top of the screen (near rows y=08, 28, 48), and only one line
+ *  at a time scrolls sideways one byte (4 pixels) at a time.  Lines 0 and 2 go right, line 1 goes left.
+ *  Laundry pieces are prepared as 4-byte x 16-line sprites (data segment 04D7) and
+ *  drawn one byte column at a time at the incoming edge.
  *
- *  고양이가 빨래를 딛고 설 수 있도록 줄마다 40비트(5바이트)짜리 지도를
- *  가진다 (line_bits, 원래 1016).  빨래 조각 하나 = 2비트 (왼쪽 반, 오른쪽 반).
- *  줄이 흐르면 이 지도도 한 비트씩 밀어 넣는다 (원본은 CF 를 rcr/rcl 로 흘렸다).
- *  고양이가 서 있는 줄이 흐르면 고양이도 같이 실려 간다.
+ *  So the cat can stand on the laundry, each line has a 40-bit (5-byte) map
+ *  (line_bits, originally 1016).  One laundry piece = 2 bits (left half, right half).
+ *  When a line scrolls, this map is shifted one bit too (the original rotated CF through rcr/rcl).
+ *  When the line the cat is standing on scrolls, the cat is carried along.
  * ========================================================================== */
 #include "allycat.h"
 
 /* ---------------------------------------------------------------------------
- *  원래: 0658  이 줄을 흘려도 되나
- *  고양이 발이 줄 높이에 없으면 된다.  줄 높이에 있으면 줄에 서 있을 때만
- *  되고, 그때는 cat_on_line 을 켜서 고양이도 같이 옮긴다.
- *  (원본은 ZF 로 돌려주었다: 1 = ZF)
+ *  Original: 0658  may this line scroll
+ *  Yes if the cat's feet are not at line height.  If they are at line height, only when it is standing
+ *  on the line, and then cat_on_line is set so the cat moves along.
+ *  (the original returned it in ZF: 1 = ZF)
  * ------------------------------------------------------------------------- */
 static int line_can_scroll(int line)
 {
@@ -33,9 +33,9 @@ static int line_can_scroll(int line)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0633  빨래 비트 하나를 줄 지도에 밀어 넣기 (bit = 원본의 CF)
- *  오른쪽으로 흐르는 줄(0, 2)은 앞 바이트의 윗비트로, 왼쪽으로 흐르는
- *  줄(1)은 뒷 바이트의 아랫비트로 넣어서 5바이트를 한 칸씩 민다.
+ *  Original: 0633  push one laundry bit into the line map (bit = the original's CF)
+ *  Lines scrolling right (0, 2) insert at the top bit of the first byte, the line scrolling
+ *  left (1) at the low bit of the last byte, shifting the 5 bytes by one position.
  * ------------------------------------------------------------------------- */
 static void push_line_bit(int bit)
 {
@@ -58,7 +58,7 @@ static void push_line_bit(int bit)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 06DE  빨래 조각 한쪽 반 (1워드 x 8줄, 한 줄 걸러) - 없으면 0
+ *  Original: 06DE  one half of a laundry piece (1 word x 8 lines, every other line) - 0 if none
  * ------------------------------------------------------------------------- */
 static uint8_t make_half_item(uint16_t dst)
 {
@@ -77,10 +77,10 @@ static uint8_t make_half_item(uint16_t dst)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 067D  빨래 조각 하나 만들기 -> CLOTHES_PIECE (2워드 x 16줄)
- *      chance   난이도별 문턱 (원래 bl)   rate  줄별 문턱 (원래 bh)
- *  빈 배경에 줄(4444)만 긋고, 난수가 문턱을 넘으면 빨래를 건다.
- *  piece_bits = 걸린 빨래 (비트1 왼쪽 반, 비트0 오른쪽 반)
+ *  Original: 067D  build one laundry piece -> CLOTHES_PIECE (2 words x 16 lines)
+ *      chance   threshold per difficulty (originally bl)   rate  threshold per line (originally bh)
+ *  Draws only the line (4444) on an empty background and hangs laundry when the random number exceeds the threshold.
+ *  piece_bits = laundry hung (bit1 left half, bit0 right half)
  * ------------------------------------------------------------------------- */
 static void make_clothes_piece(uint8_t chance, uint8_t rate)
 {
@@ -88,16 +88,16 @@ static void make_clothes_piece(uint8_t chance, uint8_t rate)
 
     piece_bits = 0;
     ds_fill_word(dst, 0xAAAA, 0x20);
-    ds_fill_word(dst + 4, 0x4444, 2);                   /* 줄 */
+    ds_fill_word(dst + 4, 0x4444, 2);                   /* line */
     r = random16();
     if ((uint8_t)r < chance || (uint8_t)(r >> 8) <= rate)
         return;
     r = random16();
     if ((uint8_t)r < 0x18) {
-        ds_copy(dst, CLOTHES_BIG_SPR, 0x40);            /* 큰 빨래 (이불) */
+        ds_copy(dst, CLOTHES_BIG_SPR, 0x40);            /* big laundry (blanket) */
         piece_bits = 3;
     } else if ((uint8_t)r < 0x60) {
-        ds_copy(dst, CLOTHES_TOP_SPR, 0x20);            /* 윗부분만 넓은 빨래 */
+        ds_copy(dst, CLOTHES_TOP_SPR, 0x20);            /* laundry wide only at the top */
         piece_bits = 3;
     } else {
         piece_bits = (uint8_t)(make_half_item(dst) << 1);
@@ -106,7 +106,7 @@ static void make_clothes_piece(uint8_t chance, uint8_t rate)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 04A0  빨랫줄 흘리기 (골목 고리에서 매번)
+ *  Original: 04A0  scroll the clotheslines (every pass of the alley loop)
  * ------------------------------------------------------------------------- */
 void scroll_clotheslines(void)
 {
@@ -128,12 +128,12 @@ void scroll_clotheslines(void)
 
     d = line_scroll_speed(level);
     if (cat_y <= 0x60)
-        d >>= 2;                        /* 고양이가 위에 있으면 빨리 */
+        d >>= 2;                        /* faster if the cat is on it */
     line_scroll_delay = d;
 
     line = active_line;
     if (!line_can_scroll(line)) {
-        /* 고양이가 줄에 걸쳐 있어 못 흘린다: 조각 경계면 다른 줄로 */
+        /* the cat straddles the line so it cannot scroll: at a piece boundary switch to another line */
         if ((uint8_t)(line_column + line_column_step(line)) < 4)
             return;
         do {
@@ -145,7 +145,7 @@ void scroll_clotheslines(void)
     line_column += line_column_step(line);
     if (line_column < 4)
         goto scroll;
-    /* 조각 하나를 다 넣었다: 새 조각 (가끔 다른 줄로 바꾼다) */
+    /* one piece fully inserted: new piece (sometimes switch to another line) */
     if ((uint8_t)random16() > 0x40)
         goto new_piece;
     do {
@@ -160,7 +160,7 @@ new_piece:
     line_column = line_column_start(line);
     make_clothes_piece(clothes_rate(level), line_clothes_chance(line));
     if (active_line != 1) {
-        /* 오른쪽 반 먼저 넣어서 왼쪽 반이 앞으로 */
+        /* insert the right half first so the left half leads */
         push_line_bit(piece_bits & 1);
         piece_bits >>= 1;
         push_line_bit(piece_bits & 1);
@@ -174,7 +174,7 @@ new_piece:
 
 scroll:
     if (cat_on_line) {
-        /* 고양이도 줄과 같이 */
+        /* the cat moves with the line */
         x = cat_x;
         if ((uint8_t)line == 1) {
             cat_scr--;
@@ -202,15 +202,15 @@ move:
     if (line == 1) {
         vram_move(src - 1, src, 0x27F, +1);
         vram_move(src + 0x2000 - 1, src + 0x2000, 0x280, +1);
-        ACTOR_LINE_SCROLL(line, src, -1);       /* 개선판: 줄 띠를 1점씩 이어서 */
+        ACTOR_LINE_SCROLL(line, src, -1);       /* enhanced build: line strip smoothly 1 pixel at a time */
     } else {
         vram_move(src + 1, src, 0x27F, -1);
         vram_move(src + 0x2000 + 1, src + 0x2000, 0x280, -1);
-        ACTOR_LINE_SCROLL(line, src - 0x27E, +1);  /* 띠의 첫 바이트 (src 는 끝 바이트) */
+        ACTOR_LINE_SCROLL(line, src - 0x27E, +1);  /* first byte of the strip (src is the last byte) */
     }
-    /* 개선판: 줄을 탄 고양이는 옮겨진 자리로 모양을 다시 뜬다 (다른 줄이면 그대로) */
+    /* enhanced build: a cat riding the line has its shape recaptured at the moved position (unchanged on other lines) */
     ACTOR_END(0, cat_scr, cat_x, cat_sprite);
-    /* 들어오는 가장자리에 조각의 한 열 */
+    /* one column of the piece at the incoming edge */
     dst = line_entry;
     col = CLOTHES_PIECE + line_column;
     for (rows = 0; rows < 16; rows++) {
@@ -223,7 +223,7 @@ move:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2AC6  줄 하나를 빨래 조각 20개로 채우기 (골목을 새로 그릴 때)
+ *  Original: 2AC6  fill one line with 20 laundry pieces (when redrawing the alley)
  * ------------------------------------------------------------------------- */
 static void fill_line(uint16_t dst, uint8_t rate, int bits_base)
 {
@@ -238,7 +238,7 @@ static void fill_line(uint16_t dst, uint8_t rate, int bits_base)
     }
 }
 
-/* 원래: 2A80  빨랫줄 세 가닥 새로 채우기 */
+/* Original: 2A80  refill all three clotheslines */
 void reset_clotheslines(void)
 {
     int i;
@@ -254,9 +254,9 @@ void reset_clotheslines(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 17AD  떨어지는 고양이가 빨래를 딛나 (디디면 1)
- *  고양이 발 높이가 줄 높이(08, 28, 48)일 때 x 위치의 비트를 본다.
- *  지금 흐르는 줄이면 들어오다 만 조각 몫만큼 x 를 보정한다.
+ *  Original: 17AD  does the falling cat land on laundry (1 if so)
+ *  When the cat's feet are at line height (08, 28, 48), checks the bit at the x position.
+ *  If it is the line currently scrolling, x is corrected by the part of the piece still coming in.
  * ------------------------------------------------------------------------- */
 int cat_land_on_line(void)
 {

@@ -1,19 +1,19 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 원본이 하드웨어를 만지던 곳
+ *  sys_dos.c  -  DOS (djgpp) platform: where the original touched the hardware
  * ----------------------------------------------------------------------------
- *  빠르기  원본은 타이머 없이 CPU 빠르기로 돌았다 (4.77MHz PC 기준).  번역된 코드가
- *          어림한 8088 사이클(cyc)을 세므로, PIT 시계(1193182 Hz = 4.77MHz / 4)로
- *          "cyc / 4" 틱이 지날 때까지 기다리며 따라간다.  => 원래 PC 의 빠르기.
- *  소리    원본은 포트 61h 의 스피커 비트를 손으로 뒤집어 소리를 냈다.  뒤집는 순간을
- *          위의 시계에 맞춰 실제 포트로 보낸다 => 음 높이, 길이가 원본과 같다.
- *  화면    게임은 M[] 안의 CGA 메모리(B800)에 그린다.  1/70 초마다 진짜 B800 로 옮긴다.
- *  자판    인터럽트 9 를 잡아 스캔코드를 모아 두었다가 게임이 키를 읽는 곳(폴 지점)에서
- *          원본 ISR 의 효과(hh_irq)를 낸다.
- *  -DHHVGA 이면 화면/소리를 vga.c 가 맡는다 (게임 논리는 같다).
- *  느린 기계(386/486)  그리기가 게임을 늦추지 않게:
- *      - 바뀐 줄만 다시 만들어(vga.c) 그 줄만 화면에 옮긴다.
- *      - 한 장 그리는 데 걸린 시간을 재 두고 그만큼은 쉬었다가 다음 장을 그린다.
- *      - 8088 시간보다 뒤처져 있으면 그리기를 건너뛴다 (게임 빠르기가 먼저).
+ *  Speed   The original had no timer and ran at CPU speed (based on a 4.77MHz PC).  The translated code
+ *          counts estimated 8088 cycles (cyc), so with the PIT clock (1193182 Hz = 4.77MHz / 4)
+ *          we follow along by waiting until "cyc / 4" ticks have passed.  => the original PC's speed.
+ *  Sound   The original made sound by toggling the speaker bit of port 61h by hand.  The toggles are
+ *          sent to the real port timed by the clock above => pitch and duration match the original.
+ *  Video   The game draws into the CGA memory (B800) inside M[].  It is copied to the real B800 every 1/70 s.
+ *  Keys    Interrupt 9 is hooked and scan codes are queued; where the game reads keys (poll points)
+ *          the effect of the original ISR (hh_irq) is applied.
+ *  With -DHHVGA, vga.c handles video/sound (game logic is the same).
+ *  Slow machines (386/486)  so drawing does not slow the game down:
+ *      - only changed rows are rebuilt (vga.c) and only those rows are copied to the screen.
+ *      - the time taken to draw a frame is measured and that long is waited before drawing the next one.
+ *      - drawing is skipped when behind 8088 time (game speed comes first).
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,7 +37,7 @@ typedef uint32_t u32;
 
 static _go32_dpmi_seginfo old_int8, new_int8, old_int9, new_int9;
 static int hooked;
-static volatile u32 pit_clock;          /* 인터럽트 8 마다 65536 */
+static volatile u32 pit_clock;          /* 65536 per interrupt 8 */
 static volatile uint8_t kq[64];
 static volatile int kq_head, kq_tail;
 static int vmode = 3;
@@ -45,7 +45,7 @@ static volatile int ctrl_down, quit_req;      /* Ctrl+Q */
 static void quit_now(void);
 static int stage_move(int dir);
 
-/* ---- 시간 --------------------------------------------------------------------- */
+/* ---- time --------------------------------------------------------------------- */
 static u32 pit_now(void)
 {
     u32 c, cnt, el;
@@ -78,7 +78,7 @@ static void kbd_handler(void)
     int n;
     outportb(0x61, v | 0x80);
     outportb(0x61, v);
-    /* Ctrl+Q = 끝내기 (원본에는 없는 키: 게임에는 넘기지 않는다) */
+    /* Ctrl+Q = quit (a key not in the original: not passed to the game) */
     if ((sc & 0x7F) == 0x1D)
         ctrl_down = !(sc & 0x80);
     if (sc == 0x10 && ctrl_down) {
@@ -95,19 +95,19 @@ static void kbd_handler(void)
 }
 
 static u32 t_base, c_base, t_present;
-static u32 present_gap = 1193182 / 70;  /* 한 장 그리는 데 걸린 시간 (재서 고친다) */
-static long n_present, n_skip;          /* 그린 장 수 / 건너뛴 수 (시험 기록용) */
-static u32 t_compose, t_xfer;           /* 합성 / 화면 전송에 쓴 시간 */
+static u32 present_gap = 1193182 / 70;  /* time taken to draw a frame (measured and adjusted) */
+static long n_present, n_skip;          /* frames drawn / skipped (for test logs) */
+static u32 t_compose, t_xfer;           /* time spent compositing / transferring to the screen */
 static long n_rows, n_bytes;
-static int pace_behind;                 /* 8088 시간보다 뒤처졌다 */
-int hh_speed = 1;                       /* 1 = 4.77MHz PC 빠르기 */
+static int pace_behind;                 /* behind 8088 time */
+int hh_speed = 1;                       /* 1 = 4.77MHz PC speed */
 
-/* cyc 만큼 흐른 때까지 기다린다 (너무 뒤처지면 기준을 다시 잡는다) */
+/* wait until cyc worth of time has passed (reset the reference if too far behind) */
 static void pace(void)
 {
     u32 target = t_base + (cyc - c_base) / 4 / hh_speed;
     u32 now = pit_now();
-    if ((i32)(now - target) > 1193182 / 8) {    /* 너무 뒤졌으면 따라잡지 않는다 */
+    if ((i32)(now - target) > 1193182 / 8) {    /* too far behind: do not catch up */
         t_base = now;
         c_base = cyc;
         pace_behind = 1;
@@ -129,28 +129,28 @@ static void present(void)
 #endif
     t_present = pit_now();
     cost = t_present - t0;
-    if (cost > 1193182 / 10)            /* 잰 값이 이상하면 버린다 */
+    if (cost > 1193182 / 10)            /* discard implausible measurements */
         cost = 1193182 / 10;
-    present_gap = (present_gap * 3 + cost * 2) / 4;   /* 그린 값의 두 배는 쉰다 */
+    present_gap = (present_gap * 3 + cost * 2) / 4;   /* rest twice the drawing time */
 #ifdef HHVGA
-    /* 한 장이 아주 오래 걸릴 때만 다음 장의 줄 수를 줄인다 (386 처럼 느린 기계).
-       줄이면 화면이 나뉘어 갱신되어 움직이는 물체의 지난 자리가 잠깐 남아 보이므로,
-       486 정도(한 장 25ms 안쪽)에서는 줄이지 않는다. */
+    /* reduce the next frame's row count only when a frame takes very long (slow machines like a 386).
+       Reducing it updates the screen in pieces, so trails of moving objects briefly remain visible;
+       on a 486-class machine (under 25ms per frame) it is not reduced. */
     if (cost > 1193182 / 40 && vga_budget > 64)
         vga_budget -= 8;
     else if (cost < 1193182 / 60 && vga_budget < 200)
         vga_budget += 16;
 #endif
-    if (present_gap < 1193182 / 70)     /* 아무리 빨라도 70Hz 넘게는 그리지 않는다 */
+    if (present_gap < 1193182 / 70)     /* never draw faster than 70Hz */
         present_gap = 1193182 / 70;
     if (present_gap > 1193182 / 10)
         present_gap = 1193182 / 10;
 }
 
-/* 화면은 게임이 키를 읽는 곳(폴: 한 프레임을 다 그린 뒤)에서 내보낸다.
-   움직이는 물체는 "옛 자리 XOR 지우기 -> 새 자리 XOR 그리기" 라서, 아무 때나 내보내면
-   지운 뒤 그리기 전을 잡아 깜빡인다.  폴이 한동안(1/8 초) 없을 때만 시간 기준으로. */
-static int no_draw;                     /* HHNODRAW=1: 그리기 없이 (속도 재기) */
+/* The screen is output where the game reads keys (poll: after a whole frame is drawn).
+   Moving objects are "XOR-erase old position -> XOR-draw new position", so outputting at arbitrary times
+   can catch them between erase and draw and flicker.  Time-based only when there is no poll for a while (1/8 s). */
+static int no_draw;                     /* HHNODRAW=1: no drawing (speed measurement) */
 
 static void poll_present(void)
 {
@@ -159,10 +159,10 @@ static void poll_present(void)
         return;
     now = pit_now();
     if ((i32)(now - t_present) < (i32)present_gap)
-        return;                         /* 앞선 장을 그리느라 걸린 만큼은 쉰다 */
+        return;                         /* rest as long as the previous frame took to draw */
     if (pace_behind && (i32)(now - t_present) < 1193182 / 4) {
         n_skip++;
-        return;                         /* 게임이 8088 시간보다 뒤처졌다: 이 장은 건너뛴다 */
+        return;                         /* the game is behind 8088 time: skip this frame */
     }
     n_present++;
     present();
@@ -173,8 +173,8 @@ void hh_sync(void)
     if (quit_req)
         quit_now();
     pace();
-    /* 폴이 한동안 없을 때를 대비한 길.  여기서도 그리기 값(present_gap)과 뒤처짐을 지킨다
-       (안 지키면 느린 기계에서 이 길이 CPU 를 다 먹는다) */
+    /* path for when there is no poll for a while.  The drawing cost (present_gap) and lag are respected here too
+       (otherwise this path eats all the CPU on slow machines) */
     if (!no_draw) {
         u32 now = pit_now(), d = now - t_present;
         u32 want = present_gap > 1193182 / 8 ? present_gap : 1193182 / 8;
@@ -187,9 +187,9 @@ void hh_sync(void)
 }
 
 #ifdef HHVGA
-/* ---- VGA 판 출력: 모드 13h 에 합성한 한 장 ---------------------------------------- */
+/* ---- VGA build output: one composited frame in mode 13h ---------------------------------------- */
 static uint8_t fb[64000];
-static uint8_t prev[64000];             /* 지금 화면에 들어 있는 내용 */
+static uint8_t prev[64000];             /* what is currently on the screen */
 static int vga_on;
 
 static void set_mode(int m)
@@ -227,7 +227,7 @@ void vga_present(int vm)
         dosmemput(M + VRAM, 4000, 0xB8000);
         return;
     }
-    {   /* 합성/전송 시간 따로 재기 (시험 기록용) */
+    {   /* time compositing/transfer separately (for test logs) */
         u32 t0 = pit_now();
         vga_compose(fb);
         t_compose += pit_now() - t0;
@@ -244,9 +244,9 @@ void vga_present(int vm)
         for (i = 0; i < 768; i++)
             outportb(0x3C9, vga_palette[i]);
     }
-    /* 다시 만든 줄 가운데, 지난 장과 정말 달라진 곳만 옮긴다.
-       (VGA 메모리 쓰기는 ISA 카드에서 가장 느리다: 한 장 통째로 64000 바이트를 쓰면
-        486 에서도 수십 ms 가 걸린다) */
+    /* among the rebuilt rows, copy only spots that really differ from the last frame.
+       (VGA memory writes are the slowest thing on ISA cards: writing a whole 64000-byte frame
+        takes tens of ms even on a 486) */
     t_xfer -= pit_now();
     for (i = 0; i < vga_nspan; i++) {
         int y;
@@ -262,7 +262,7 @@ void vga_present(int vm)
                     break;
                 k0 = k;
                 gap = 0;
-                while (k < 80 && gap < 4) {     /* 사이가 조금 벌어진 건 묶어서 한 번에 */
+                while (k < 80 && gap < 4) {     /* merge spans with small gaps into one */
                     if (a[k] == b[k])
                         gap++;
                     else
@@ -300,7 +300,7 @@ void vga_shot(const char *fn)
 }
 #endif
 
-/* ---- 끝내기 -------------------------------------------------------------------- */
+/* ---- exit -------------------------------------------------------------------- */
 static void unhook(void)
 {
     __dpmi_regs r;
@@ -332,10 +332,10 @@ void hh_fault(uint16_t at)
     exit(3);
 }
 
-/* ---- 원본이 쓰던 하드웨어 ---------------------------------------------------------- */
+/* ---- hardware the original used ---------------------------------------------------------- */
 uint8_t io_in(uint16_t port)
 {
-    return inportb(port);               /* 61 (스피커), 201 (조이스틱), 40 (PIT 0) */
+    return inportb(port);               /* 61 (speaker), 201 (joystick), 40 (PIT 0) */
 }
 
 void io_out(uint16_t port, uint8_t v)
@@ -369,7 +369,7 @@ void int10(void)
     }
 }
 
-/* ---- 시험 모드 (HHTEST=스크립트): 줄마다 "폴번호 sc 16진 | shot 이름 | quit" ---- */
+/* ---- test mode (HHTEST=script): per line "pollno sc hex | shot name | quit" ---- */
 static FILE *tscr;
 static long npoll, tnext = -1;
 static char tcmd[16], targ[32];
@@ -457,7 +457,7 @@ static int test_poll(uint16_t at)
     return r;
 }
 
-/* ---- 단계 옮기기 (Alt+<- / Alt+->, hh_stage_move) ---- */
+/* ---- level switch (Alt+<- / Alt+->, hh_stage_move) ---- */
 static int alt_down, alt_used;
 
 static int stage_move(int dir)
@@ -483,7 +483,7 @@ int kbd_poll(uint16_t at)
         if (vga_key(sc))
             continue;
 #endif
-        /* Alt+<- / Alt+-> : 단계 옮기기.  Alt 만 눌렀다 떼면 원본대로 Alt(설정 메뉴)를 게임에 준다 */
+        /* Alt+<- / Alt+-> : level switch.  Alt pressed and released alone goes to the game as in the original (setup menu) */
         if (sc == 0x38) {
             if (!alt_down) {
                 alt_down = 1;

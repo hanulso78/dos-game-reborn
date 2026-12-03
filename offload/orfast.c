@@ -1,12 +1,12 @@
 /* ============================================================================
- *  orfast.c  -  자주 도는 원판 함수 두 개를 손으로 옮긴 빠른 판
+ *  orfast.c  -  hand-translated fast versions of two frequently run original functions
  * ----------------------------------------------------------------------------
- *  에뮬레이터로 세어 보니 한 프레임 일의 3/4 이 이 둘 (+ 둘이 부르는 24FA 줄 주소) 이었다.
- *    2455  XOR 스프라이트: DS:[0036] 자료, DL 폭 바이트, CH 줄, [002C] 바이트 x, [002E] 줄, [003A] ror 수
- *    2987  산 능선: 높이표 DS:417E 를 [417A] 부터 한 점씩 XOR (80 바이트 x 4 점)
- *  끝난 뒤 레지스터, 메모리 (화면, 변수, 스택에 남는 24FA 복귀 주소까지), 8088 클럭 어림(CYC)이
- *  번역판(or_code.c)과 같다.  플래그는 돌아간 뒤 쓰이지 않는다 (번역판도 계산하지 않음).
- *  tools/asm2c.py FAST 가 함수 첫 명령 앞에서 부른다: 0 이 아니면 돌아갈 곳 (ret 끝낸 뒤).
+ *  Counting with the emulator showed 3/4 of a frame's work is these two (+ the 24FA row address they call).
+ *    2455  XOR sprite: data DS:[0036], DL width bytes, CH rows, [002C] byte x, [002E] row, [003A] ror count
+ *    2987  mountain ridge: XOR the height table DS:417E from [417A], one dot each (80 bytes x 4 dots)
+ *  Afterwards registers, memory (screen, variables, even the 24FA return address left on the stack) and the 8088 clock estimate (CYC)
+ *  match the translated version (or_code.c).  Flags are not used after returning (the translation does not compute them either).
+ *  Called by tools/asm2c.py FAST before the function's first instruction: nonzero = where to continue (after the ret).
  * ========================================================================== */
 #include <string.h>
 #include "cpu.h"
@@ -17,7 +17,7 @@
 
 #define CODEL 0x089D0u
 
-/* 24FA: bx = [667E + 2*bx] + [002C] (부르는 쪽이 넣은 복귀 주소가 SS:SP-2 에 남는다) */
+/* 24FA: bx = [667E + 2*bx] + [002C] (the return address pushed by the caller stays at SS:SP-2) */
 static inline uint16_t rowaddr(uint16_t bx)
 {
     return (uint16_t)(RW(DS_, (uint16_t)(bx + bx + 0x667E)) + RW(DS_, 0x2C));
@@ -84,7 +84,7 @@ static uint32_t fast_2987(void)
         }
         CYC(67);
     }
-    /* 변수/레지스터 끝 모습: [417C]=8000, [002C]=50, AX = 마지막 [417C] 값 0002, CX = 0002 */
+    /* Final state of variables/registers: [417C]=8000, [002C]=50, AX = last [417C] value 0002, CX = 0002 */
     WW(DS_, 0x417C, 0x8000);
     WW(DS_, 0x2C, 0x50);
     AX = 0x0002;
@@ -99,7 +99,7 @@ static uint32_t fast_2987(void)
     }
 }
 
-/* 2A42 난수: AL = PIT0 + [4DFA] + [4DFB], 그리고 [4DF9..4DFB] 를 한 칸씩 민다 (AH 그대로) */
+/* 2A42 random: AL = PIT0 + [4DFA] + [4DFB], then shift [4DF9..4DFB] by one (AH unchanged) */
 static uint32_t fast_2a42(void)
 {
     uint8_t a, b, s;
@@ -109,7 +109,7 @@ static uint32_t fast_2a42(void)
     b = RB(DS_, 0x4DFB);
     s = (uint8_t)(s + a + b);
     AL = s;
-    WW(SS_, (uint16_t)(SP - 2), AX);          /* push ax 가 남긴 값 */
+    WW(SS_, (uint16_t)(SP - 2), AX);          /* value left by push ax */
     WB(DS_, 0x4DF9, a);
     WB(DS_, 0x4DFA, b);
     WB(DS_, 0x4DFB, s);
@@ -119,7 +119,7 @@ static uint32_t fast_2a42(void)
     }
 }
 
-/* 30F0 화면 21..179 줄 지우기 */
+/* 30F0 clear screen rows 21..179 */
 static uint32_t fast_30f0(void)
 {
     uint16_t row;
@@ -130,7 +130,7 @@ static uint32_t fast_30f0(void)
         WW(DS_, 0x44, row);
         bx = rowaddr(row);
 #ifdef ORVGA
-        /* 256색판: 꼬리표를 바이트마다 따라가지 않고 줄째로 (orvga_clear_row) */
+        /* 256-color build: track tags per row instead of per byte (orvga_clear_row) */
         if (LIN(ES_, bx) >= 0xB8000u && LIN(ES_, bx) + 0x50 <= 0xBC000u && (uint16_t)(bx + 0x4F) > bx) {
             memset(M + LIN(ES_, bx), 0, 0x50);
             orvga_clear_row(row);

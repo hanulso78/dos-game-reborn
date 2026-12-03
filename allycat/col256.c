@@ -1,14 +1,14 @@
 /* ============================================================================
- *  col256.c  -  개선판 256색: ALLEY256.SPR 읽기와 화면 합성 (도스/PC 공용)
+ *  col256.c  -  Enhanced 256 colors: reading ALLEY256.SPR and composing the screen (shared by DOS/PC)
  * ----------------------------------------------------------------------------
- *  ALLEY256.SPR (tools/mkspr256.py 가 만든다)
+ *  ALLEY256.SPR (made by tools/mkspr256.py)
  *      0..7      "ALLEY256"
- *      8..775    팔레트 256색 x RGB (0..63).  16 번부터 새로 칠한 색
- *      776..823  CGA 16색을 대신할 색 16 x RGB (원래 CGA 색 그대로인 점에 쓴다)
- *      824..     데이터 세그먼트 점마다의 색 번호 (DS_IMAGE_SIZE x 4 바이트)
+ *      8..775    palette 256 colors x RGB (0..63).  Newly painted colors from 16 on
+ *      776..823  16 colors x RGB replacing the CGA 16 colors (used for pixels left in original CGA colors)
+ *      824..     color index for each data segment pixel (DS_IMAGE_SIZE x 4 bytes)
  *
- *  화면 합성: vram_col 의 색 번호가 0..3 이면 지금 CGA 팔레트(포트 3D9h)의
- *  네 색 중 하나 -> VGA 0..3 번에 그 색을 넣어 둔다.  16 이상은 그대로.
+ *  Screen compose: a vram_col color index of 0..3 is one of the four colors of the current CGA palette
+ *  (port 3D9h) -> those colors are put in VGA 0..3.  16 and above stay as they are.
  * ========================================================================== */
 #include <stdio.h>
 #include <string.h>
@@ -27,7 +27,7 @@ uint8_t cga_remaster[16][3] = {
     {0x3F, 0x15, 0x15}, {0x3F, 0x15, 0x3F}, {0x3F, 0x3F, 0x15}, {0x3F, 0x3F, 0x3F},
 };
 
-/* 원래 CGA 색 그대로 (파일이 없을 때) */
+/* Original CGA colors as is (when the file is missing) */
 static void logical_colors(void)
 {
     unsigned o;
@@ -69,7 +69,7 @@ int col256_load(const char *fn)
         fread(cga_remaster, 1, sizeof cga_remaster, f) == sizeof cga_remaster &&
         fread(ds_col, 1, DS_IMAGE_SIZE * 4, f) == DS_IMAGE_SIZE * 4)
         ok = 1;
-    /* 덧붙임: 사이 동작 그림 "TWEN" (tools/tweens.py) */
+    /* extension: in-between frame sprites "TWEN" (tools/tweens.py) */
     if (ok && fread(magic, 1, 4, f) == 4 && !memcmp(magic, "TWEN", 4)) {
         uint8_t n[2], hd[6];
         int i, cnt;
@@ -96,7 +96,7 @@ int col256_load(const char *fn)
     return ok;
 }
 
-/* 지금 CGA 팔레트의 네 색 -> 팔레트 0..3 */
+/* The four colors of the current CGA palette -> palette 0..3 */
 void col256_update_cga(void)
 {
     uint8_t sel = cga_color_select;
@@ -111,21 +111,21 @@ void col256_update_cga(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 CGA 색 그대로인 점(0..3)은 지금 보이는 방(theme_room)의 색 테마로 칠한다.
- *  테마는 팔레트 16 + 방*16 + 띠*4 + 색 (띠 = 화면 높이를 넷으로 나눈 것).
- *  바탕색을 바꿔 깜빡이는 동안(포트 3D9h 아래 4비트가 0 이 아님)의 색 0 은
- *  CGA 색 그대로 둔다.
+ *  Pixels left in original CGA colors (0..3) are painted with the color theme of the visible room (theme_room).
+ *  The theme is palette 16 + room*16 + band*4 + color (band = screen height split in four).
+ *  While flashing by changing the background color (low 4 bits of port 3D9h nonzero), color 0
+ *  stays the CGA color.
  * ------------------------------------------------------------------------- */
 int theme_room;
-short col256_lx[200], col256_rx[200];   /* 마지막으로 칠한 줄 구간 */
+short col256_lx[200], col256_rx[200];   /* line spans painted last */
 
 static const signed char bayer[4][4] = {
     { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 }
 };
 
 /* ---------------------------------------------------------------------------
- *  테마 색 표: 줄(y)과 위상(x&3)마다 원래 CGA 색 0..3 을 어떤 팔레트 번호로 칠할지.
- *  그릴 때(gfx.c) 바로 이 번호를 색판에 적는다.  그래서 화면을 합칠 때는 복사만 한다.
+ *  Theme color table: for each line (y) and phase (x&3), which palette index to paint original CGA colors 0..3 with.
+ *  Drawing (gfx.c) writes this index straight into the color plane, so composing the screen only copies.
  * ------------------------------------------------------------------------- */
 uint8_t theme_tab[200][16];
 
@@ -139,10 +139,10 @@ static void theme_build(void)
             map[band][v] = (uint8_t)(16 + ((theme_room & 7) << 4) + (band << 2) + v);
     if (cga_color_select & 0x0F)
         for (band = 0; band < 4; band++)
-            map[band][0] = 0;           /* 바탕색을 바꿔 깜빡이는 동안은 CGA 색 그대로 */
+            map[band][0] = 0;           /* while flashing the background color, keep the CGA color */
     for (y = 0; y < 200; y++)
         for (k = 0; k < 4; k++) {
-            /* 띠 경계는 16줄에 걸쳐 4x4 순서 디더로 섞는다 */
+            /* band boundaries are blended over 16 lines with a 4x4 ordered dither */
             yy = y + bayer[y & 3][k] - 8;
             band = yy < 0 ? 0 : yy >= 150 ? 3 : yy / 50;
             for (v = 0; v < 4; v++)
@@ -150,8 +150,8 @@ static void theme_build(void)
         }
 }
 
-/* 방(색 테마)이나 바탕색이 바뀌었다: 화면에 이미 칠해 둔 테마 색을 다시 계산한다.
-   그림에서 온 색(144 이상)은 그대로 둔다. */
+/* The room (color theme) or background color changed: recompute the theme colors already painted on screen.
+   Colors from sprites (144 and above) are left as they are. */
 void col256_theme_refresh(void)
 {
     unsigned o;
@@ -179,7 +179,7 @@ void col256_compose(uint8_t *frame)
     static int last_theme = -1, last_sel = -1;
     int y, x0, x1;
 
-    /* 다시 칠할 곳: 게임이 바꾼 줄 구간 + 배우가 있던/있을 자리 */
+    /* areas to repaint: line spans changed by the game + where actors were/will be */
     actor_prepare(actor_clock);
     if (theme_room != last_theme || (int)cga_color_select != last_sel) {
         last_theme = theme_room;
@@ -201,10 +201,10 @@ void col256_compose(uint8_t *frame)
                    (size_t)(x1 - x0 + 1));
     }
     vram_dirty_clear();
-    actor_compose(frame, actor_clock);         /* 고양이와 불독 (actor.c) */
+    actor_compose(frame, actor_clock);         /* cat and bulldog (actor.c) */
 }
 
-/* 팔레트에서 가장 가까운 색 (0..63 성분, 테마 색 0..15 는 빼고) */
+/* Closest color in the palette (0..63 components, excluding theme colors 0..15) */
 uint8_t col256_nearest(int r, int g, int b)
 {
     int i, best = COL_SPRITE, bd = 1 << 30;

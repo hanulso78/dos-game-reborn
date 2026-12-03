@@ -1,37 +1,37 @@
 /* ============================================================================
- *  swkeys.c  -  자판, 조이스틱, 키 기록/재생 (원본은 어셈블리, 코드 031A..0556,
+ *  swkeys.c  -  keyboard, joystick, key recording/playback (assembly in the original, code 031A..0556,
  *               841E..86AE)
  * ----------------------------------------------------------------------------
- *  IBM 자판이면 원본은 인터럽트 9 를 가로채 포트 60h 를 직접 읽고, 키 10 개의
- *  "눌렸었다" 비트를 모은다.  프레임마다 swgetinput() 이 그 비트를 가져간다.
- *  누르고 뗀 사이에 한 번도 못 가져간 키도 한 번은 알려 준다.
- *  IBM 이 아닌 자판이면 BIOS 가 준 아스키 글자를 표에서 찾는다.
+ *  With an IBM keyboard the original hooks interrupt 9, reads port 60h directly and collects
+ *  "was pressed" bits for 10 keys.  Every frame swgetinput() takes those bits.
+ *  A key pressed and released before it could be taken is still reported once.
+ *  With a non-IBM keyboard the ASCII character given by the BIOS is looked up in a table.
  *
- *  기록/재생 (-h 파일 / -v 파일)
- *      파일 = 난수 씨앗(워드), 빈 워드, 그 뒤로 {gamecount, 키 비트} 워드 쌍.
- *      키 값이 바뀔 때만 적는다 (메뉴에서 누른 키도 gamecount 0 으로 적힌다).
- *      재생 중에 진짜 키를 누르면 재생이 멈춘다.  -v 와 -h 를 같이 주면
- *      재생이 끝난 뒤 이어서 기록해 새 파일에 모두 쓴다.
+ *  Recording/playback (-h file / -v file)
+ *      file = random seed (word), empty word, then pairs of {gamecount, key bits} words.
+ *      Written only when the key value changes (keys pressed in menus are written with gamecount 0).
+ *      Pressing a real key during playback stops playback.  Giving both -v and -h
+ *      continues recording after playback ends and writes everything to the new file.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
 #include "sw.h"
 
-volatile unsigned short kbdstate;       /* 0806 지난번 가져간 키 */
-volatile unsigned short kbdlatch1;      /* 0808 지금 눌린 키 */
-volatile unsigned short kbdlatch2;      /* 080A 지난번 뒤로 눌렸던 키 */
+volatile unsigned short kbdstate;       /* 0806 keys taken last time */
+volatile unsigned short kbdlatch1;      /* 0808 keys currently down */
+volatile unsigned short kbdlatch2;      /* 080A keys pressed since last time */
 static unsigned short joylast;          /* 080C */
 static unsigned short joycur;           /* 080E */
 static unsigned short joyacc;           /* 0810 */
-volatile unsigned char kbdevent;        /* 0812 조이스틱을 재는 동안 자판 인터럽트 */
+volatile unsigned char kbdevent;        /* 0812 keyboard interrupt while measuring the joystick */
 
 static unsigned short histkey(unsigned short key);
-static volatile int escflag;          /* [원본에 없던 것] Esc 를 눌렀다 */
+static volatile int escflag;          /* [not in original] Esc was pressed */
 
-/* [원본에 없던 것] 화살표 키 - 원래 키와 같은 일을 한다 (원래 키도 그대로 쓴다)
- *      위 = ,  기수 올리기     아래 = /  기수 내리기
- *      오른쪽 = X  빠르게      왼쪽 = Z  느리게
- * 스캔 코드 48 50 4D 4B (확장 자판은 앞에 E0 이 오는데 표에 없으니 그냥 지나간다) */
+/* [not in original] arrow keys - do the same as the original keys (original keys still work)
+ *      Up = ,  nose up         Down = /  nose down
+ *      Right = X  faster       Left = Z  slower
+ * scan codes 48 50 4D 4B (extended keyboards send E0 first, which is not in the table, so it is skipped) */
 static const unsigned char arrowcodes[4] = { 0x48, 0x50, 0x4D, 0x4B };
 static const unsigned short arrowbits[4] = { K_FLAPU, K_FLAPD, K_ACCEL, K_DEACC };
 
@@ -46,7 +46,7 @@ static unsigned short arrowkey(unsigned char scan)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 031A  자판 인터럽트 (IBM 자판) - 플랫폼이 스캔 코드를 넘겨준다
+ *  original: 031A  keyboard interrupt (IBM keyboard) - the platform passes the scan code
  * ------------------------------------------------------------------------- */
 void kbdisr(unsigned char code)
 {
@@ -54,10 +54,10 @@ void kbdisr(unsigned char code)
     int i;
 
     kbdevent = 1;
-    if (code == 0x01)               /* [원본에 없던 것] Esc - 곧바로 끝낸다 */
+    if (code == 0x01)               /* [not in original] Esc - quit immediately */
         escflag = 1;
     if (code == 0x46)               /* Scroll Lock (Break) */
-        ctlbrk1 = ctlbrk2 = 1;      /* 원본: int 1Bh -> 02FB 가 끊긴 주소를 적는다 */
+        ctlbrk1 = ctlbrk2 = 1;      /* original: int 1Bh -> 02FB records the interrupted address */
     for (i = 0; i < 10; ++i)
         if (kbdcodes[i] == (code & 0x7F))
             break;
@@ -65,7 +65,7 @@ void kbdisr(unsigned char code)
         bits = kbdbits[i];
     else if ((bits = arrowkey(code & 0x7F)) == 0)
         return;
-    if (code & 0x80) {              /* 뗐다 */
+    if (code & 0x80) {              /* released */
         if (kbdstate & bits)
             kbdlatch2 &= ~bits;
         kbdlatch1 &= ~bits;
@@ -75,7 +75,7 @@ void kbdisr(unsigned char code)
     }
 }
 
-/* 원래: 0453  BIOS 자판 버퍼에서 (없으면 0) */
+/* original: 0453  from the BIOS keyboard buffer (0 if empty) */
 static unsigned short biosgetkey(void)
 {
     if (!sys_kbhit())
@@ -84,7 +84,7 @@ static unsigned short biosgetkey(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 03C3  키 비트 (게임 중이 아니면 BIOS 키 값을 그대로)
+ *  original: 03C3  key bits (raw BIOS key value when not in a game)
  * ------------------------------------------------------------------------- */
 unsigned short swgetinput(void)
 {
@@ -93,11 +93,11 @@ unsigned short swgetinput(void)
 
     if (!inplay) {
         key = biosgetkey();
-        if ((key & 0xFF) == 0x1B)   /* [원본에 없던 것] 메뉴에서 Esc 면 끝 */
+        if ((key & 0xFF) == 0x1B)   /* [not in original] Esc in a menu quits */
             swend(NULL, 0);
         return histkey(key);
     }
-    if (escflag)                    /* [원본에 없던 것] 게임 중 Esc (IBM 자판) */
+    if (escflag)                    /* [not in original] Esc in game (IBM keyboard) */
         swend(NULL, 0);
 
     if (ibmkeybd) {
@@ -108,9 +108,9 @@ unsigned short swgetinput(void)
         intson();
     } else {
         key = biosgetkey();
-        if ((key & 0xFF) == 0x1B)   /* [원본에 없던 것] 게임 중 Esc (다른 자판) */
+        if ((key & 0xFF) == 0x1B)   /* [not in original] Esc in game (other keyboards) */
             swend(NULL, 0);
-        if (key) {                  /* 원래: 0439  아스키 표 두 개에서 찾기 */
+        if (key) {                  /* original: 0439  look up in the two ASCII tables */
             for (i = 0; i < 10 && asckeys[0][i] != (key & 0xFF); ++i)
                 ;
             if (i == 10)
@@ -119,7 +119,7 @@ unsigned short swgetinput(void)
             if (i < 10)
                 key = kbdbits[i];
             else if ((key & 0xFF) == 0 || (key & 0xFF) == 0xE0)
-                key = arrowkey(key >> 8);   /* 화살표: 아스키 0 (또는 E0) + 스캔 코드 */
+                key = arrowkey(key >> 8);   /* arrows: ASCII 0 (or E0) + scan code */
             else
                 key = 0;
         }
@@ -134,13 +134,13 @@ unsigned short swgetinput(void)
     return histkey(key);
 }
 
-/* 메뉴에서 쓰는 이름 */
+/* name used in menus */
 int swgetc(void)
 {
     return swgetinput();
 }
 
-/* 원래: 0524  BIOS 자판 버퍼 비우기 (IBM 자판으로 게임 중이면 할 것 없다) */
+/* original: 0524  flush the BIOS keyboard buffer (nothing to do in game with an IBM keyboard) */
 void flushkeys(void)
 {
     if (inplay && ibmkeybd)
@@ -150,8 +150,8 @@ void flushkeys(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0461  조이스틱 (주 루프가 한 프레임에 세 번 부른다)
- *  축 값(PIT 틱)이 280h 이하면 -, 780h 이상이면 +.  단추 1 = 쏘기, 2 = 폭탄.
+ *  original: 0461  joystick (main loop calls it three times per frame)
+ *  axis value (PIT ticks) at or below 280h is -, at or above 780h is +.  button 1 = fire, 2 = bomb.
  * ------------------------------------------------------------------------- */
 void swjoy(void)
 {
@@ -171,7 +171,7 @@ void swjoy(void)
     else if (x >= 0x780)
         idx += 1;
     bits = joybits[idx];
-    b = sys_joybuttons();           /* 포트 201h: 누르면 0 */
+    b = sys_joybuttons();           /* port 201h: 0 when pressed */
     if (!(b & 0x10))
         bits |= K_SHOT;
     if (!(b & 0x20))
@@ -182,14 +182,14 @@ void swjoy(void)
 }
 
 /* ============================================================================
- *  기록 / 재생
+ *  recording / playback
  * ========================================================================== */
-#define HISTMAX     (1024L * 1024L)     /* 원본은 남은 도스 메모리를 다 잡았다 */
+#define HISTMAX     (1024L * 1024L)     /* the original grabbed all remaining DOS memory */
 
 static unsigned short *histbuf;         /* 2489 */
-static long histpos;                    /* 2495/2497 (워드 단위) */
-static long histleft;                   /* 249B/249D (바이트) */
-static long histcap;                    /* 248F/2491 재생이 끝나면 여기서 기록을 잇는다 */
+static long histpos;                    /* 2495/2497 (in words) */
+static long histleft;                   /* 249B/249D (bytes) */
+static long histcap;                    /* 248F/2491 recording continues from here after playback ends */
 static unsigned short histlast;         /* 2499 */
 static int histdirty;                   /* 249F */
 static FILE *histfp;                    /* 2493 */
@@ -201,7 +201,7 @@ static void histfail(const char *msg)
     sys_exit(0);
 }
 
-/* 원래: 8629  한 칸 나아가기 - 남은 자리가 없으면 0 */
+/* original: 8629  advance one slot - 0 if no room left */
 static int histadv(void)
 {
     histpos += 2;
@@ -210,7 +210,7 @@ static int histadv(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 841E  (explseed 를 받아 재생이면 기록의 씨앗으로 바꾼다)
+ *  original: 841E  (takes explseed and replaces it with the recorded seed on playback)
  * ------------------------------------------------------------------------- */
 void inithist(void)
 {
@@ -254,12 +254,12 @@ void inithist(void)
     }
 }
 
-/* 원래: 858D */
+/* original: 858D */
 static unsigned short histkey(unsigned short key)
 {
     if (histin) {
         if (key)
-            histin = NULL;          /* 진짜 키를 누르면 재생을 그만둔다 */
+            histin = NULL;          /* pressing a real key stops playback */
         else {
             if ((short)histbuf[histpos] != gamecount)
                 return histlast;
@@ -282,7 +282,7 @@ static unsigned short histkey(unsigned short key)
     return key;
 }
 
-/* 원래: 8652  기록을 파일로 */
+/* original: 8652  write the recording to a file */
 void endhist(void)
 {
     if (histdirty && histfp)

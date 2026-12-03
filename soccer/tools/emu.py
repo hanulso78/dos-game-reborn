@@ -1,9 +1,9 @@
-# MicroProse Soccer 원판(EXEPACK 푼 것 + EGAIO 드라이버)을 unicorn 실모드로 돌리는 기준 에뮬레이터
-#   - 메모리 그림은 image.py (게임 LOADSEG, 드라이버 DRVSEG, 드라이버 점프표 미리 채움)
-#   - A0000 은 EGA 평면 메모리 흉내
-#   - 시계: IRQ 는 정해진 '폴 자리'(POLL, 대기 되돌이) 에서만 넣는다 -> 결정적
-#       (POLL 이 비어 있으면 탐색용으로 명령 CHUNK 개마다 넣는다)
-#   - 자판: 게임이 건 int 9 처리기에 스캔 코드를 넣는다 (포트 60h)
+# Reference emulator running the original MicroProse Soccer (EXEPACK unpacked + EGAIO driver) in unicorn real mode
+#   - memory image comes from image.py (game at LOADSEG, driver at DRVSEG, driver jump table pre-filled)
+#   - A0000 is the EGA planar memory emulation
+#   - clock: IRQs are injected only at fixed 'poll points' (POLL, wait loops) -> deterministic
+#       (if POLL is empty, every CHUNK instructions, for exploration)
+#   - keyboard: scan codes go to the int 9 handler the game installed (port 60h)
 import struct, sys, os
 from unicorn import *
 from unicorn.x86_const import *
@@ -129,7 +129,7 @@ class VGA:
 
 
 def ega64(c):
-    # EGA 64색 번호 -> RGB (rgbRGB)
+    # EGA 64-color index -> RGB (rgbRGB)
     r = ((c >> 2) & 1) * 2 + ((c >> 5) & 1)
     g = ((c >> 1) & 1) * 2 + ((c >> 4) & 1)
     b = (c & 1) * 2 + ((c >> 3) & 1)
@@ -150,12 +150,12 @@ class Machine:
             v = struct.unpack('<H', image.IMG[r:r + 2])[0]
             mu.mem_write(LOADSEG * 16 + r, struct.pack('<H', (v + LOADSEG) & 0xFFFF))
         h = image.GH
-        # PSP + 명령 꼬리: [80]=길이, [82]=어댑터 글자, [83]/[85] = 불러 준 쪽 자료 far 포인터
+        # PSP + command tail: [80]=length, [82]=adapter letter, [83]/[85] = far pointer to the caller's data
         mu.mem_write(PSP * 16, b'\xcd\x20')
         mu.mem_write(PSP * 16 + 2, struct.pack('<H', MEMTOP + 1))
         mu.mem_write(PSP * 16 + 0x2C, struct.pack('<H', 0x0F00))
         mu.mem_write(0xF000, b'PATH=C:\\\0COMSPEC=C:\\COMMAND.COM\0\0\x01\0C:\\SOCCER.EXE\0')
-        self.comm = 0x0E00          # SOCCER.COM 이 넘기는 자료 (세그먼트 0E00:0000)
+        self.comm = 0x0E00          # data passed on by SOCCER.COM (segment 0E00:0000)
         mu.mem_write(PSP * 16 + 0x80, bytes([6, 0x20]) + adapter + struct.pack('<HH', 0, self.comm) + b'\r')
         for n in range(256):
             mu.mem_write(n * 4, struct.pack('<HH', n * 4, BIOSSEG))
@@ -180,7 +180,7 @@ class Machine:
         mu.hook_add(UC_HOOK_INTR, self.on_int)
         mu.hook_add(UC_HOOK_INSN, self.on_in, None, 1, 0, UC_X86_INS_IN)
         mu.hook_add(UC_HOOK_INSN, self.on_out, None, 1, 0, UC_X86_INS_OUT)
-        self.keys = list(keys or [])        # (틱, 스캔코드)
+        self.keys = list(keys or [])        # (tick, scancode)
         self.chunk = chunk
         self.handles = {}
         self.ticks = 0
@@ -202,7 +202,7 @@ class Machine:
         shutil.rmtree(self.savedir, ignore_errors=True)
         os.makedirs(self.savedir, exist_ok=True)
 
-    # ---- 메모리 ----
+    # ---- memory ----
     def low_r(self, uc, off, size, ud):
         return int.from_bytes(self.low[off:off + size], 'little')
 
@@ -220,7 +220,7 @@ class Machine:
         if size == 2:
             self.vga.write(off + 1, value >> 8 & 0xFF)
 
-    # ---- 포트 ----
+    # ---- ports ----
     def on_out(self, mu, port, size, value, ud):
         if port == 0x43:
             self.pit_lohi = 0 if (value & 0xC0) == 0 else self.pit_lohi
@@ -258,12 +258,12 @@ class Machine:
             return 0xB8
         return 0xFF
 
-    # ---- 인터럽트 넣기 ----
+    # ---- interrupt injection ----
     def ivt(self, n):
         return struct.unpack('<HH', self.low[n * 4:n * 4 + 4])
 
     def call_isr(self, n):
-        """지금 자리에서 n 번 처리기를 부르고 돌아올 때까지 돌린다"""
+        """call handler n at the current location and run until it returns"""
         mu = self.mu
         o, sg = self.ivt(n)
         if sg == BIOSSEG:
@@ -272,7 +272,7 @@ class Machine:
         cs, ip = mu.reg_read(UC_X86_REG_CS), mu.reg_read(UC_X86_REG_IP)
         ss, sp = mu.reg_read(UC_X86_REG_SS), mu.reg_read(UC_X86_REG_SP)
         sp = (sp - 6) & 0xFFFF
-        # 돌아올 자리: F000:0400 의 hlt 같은 것 대신 BIOS 영역의 'int FFh' 로 멈춘다
+        # return spot: stops on an 'int FFh' in the BIOS area instead of something like a hlt at F000:0400
         mu.mem_write(ss * 16 + sp, struct.pack('<HHH', 0x0800, BIOSSEG, (fl & 0x0600) | 0x0002))
         mu.mem_write(BIOSSEG * 16 + 0x800, b'\xf4')
         mu.reg_write(UC_X86_REG_SP, sp)
@@ -332,7 +332,7 @@ class Machine:
                 w(UC_X86_REG_BX, 0x0003)
                 w(UC_X86_REG_CX, 0x0009)
             elif ah == 0x1A:
-                w(UC_X86_REG_AX, 0x0000)        # VGA 아님 (EGA 로 보이게)
+                w(UC_X86_REG_AX, 0x0000)        # not VGA (so it looks like EGA)
             elif ah == 0x10:
                 bx = r(UC_X86_REG_BX)
                 if al == 0:
@@ -396,7 +396,7 @@ class Machine:
             seg, fac = struct.unpack('<HH', mu.mem_read(pb, 4))
             self.log.append('overlay %s at %04X/%04X' % (name, seg, fac))
             assert seg == DRVSEG and fac == DRVSEG, (hex(seg), hex(fac))
-            # 이미 image.IMG 에 올려 두었다
+            # already placed in image.IMG
         elif ah == 0x3D or ah == 0x3C:
             p = self.path(r(UC_X86_REG_DS), r(UC_X86_REG_DX), True)
             try:
@@ -465,7 +465,7 @@ class Machine:
             self.log.append('int21 ah=%02X al=%02X' % (ah, al))
         self.setcf(not ok)
 
-    # ---- 돌리기 (탐색용: 명령 chunk 개마다 타이머 IRQ) ----
+    # ---- running (for exploration: timer IRQ every chunk instructions) ----
     def run_ticks(self, nticks, shot_every=0, shot_prefix='_s'):
         mu = self.mu
         for t in range(nticks):
@@ -492,7 +492,7 @@ class Machine:
                 self.shots.append(fn)
         return 'ok'
 
-    # ---- 폴 지점 모델 (옮긴 C 와 같은 규칙: socrt.c soc_poll) ----
+    # ---- poll point model (same rules as the translated C: socrt.c soc_poll) ----
     def run_poll(self, maxticks, trace=None, shots=None, every=1, blocks=None):
         import zlib, polls
         from unicorn import UC_HOOK_CODE, UC_HOOK_BLOCK
@@ -529,7 +529,7 @@ class Machine:
             mu.hook_add(UC_HOOK_BLOCK, hb)
         res = 'stopped'
         self.stopped = False
-        # 감시견: 명령 5 천만 개 동안 폴이 하나도 없으면 폴 없는 대기 루프에 걸린 것으로 보고 멈춘다
+        # watchdog: if no poll happens in 50 million instructions, assume it is stuck in a wait loop without a poll and stop
         idle = 0
         while True:
             cs = mu.reg_read(UC_X86_REG_CS)
@@ -575,7 +575,7 @@ class Machine:
         fl = mu.reg_read(UC_X86_REG_EFLAGS)
         if not cond(fl) or not fl & 0x200:
             return
-        # socrt.c soc_poll 과 같은 규칙
+        # same rules as socrt.c soc_poll
         self.npoll += 1
         if self.kbuf < 0:
             self.kbuf = self.plat_key()
@@ -605,7 +605,7 @@ class Machine:
                 n = 8
         if not n:
             return
-        # IRQ: FLAGS(IF|DF), CS, 루프 머리 를 넣고 처리기로
+        # IRQ: push FLAGS(IF|DF), CS, loop head and go to the handler
         self.nirq += 1
         ss, sp = mu.reg_read(UC_X86_REG_SS), mu.reg_read(UC_X86_REG_SP)
         cs = mu.reg_read(UC_X86_REG_CS)

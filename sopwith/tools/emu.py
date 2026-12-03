@@ -1,10 +1,10 @@
-# SOPWITH2.EXE 를 unicorn(8086 실모드)으로 돌리는 기준 에뮬레이터
-#   - BIOS/DOS 는 필요한 만큼만 흉내 낸다 (int 10h 글자, int 16h 빈 자판, int 21h 파일/메모리).
-#   - 타이머 틱(인터럽트 1Ch)은 게임이 틱을 기다리는 곳에서만 넣는다.  C 판의 시험
-#     백엔드(tools/hosttest.c)도 같은 규칙이라 같은 입력(-v 기록)이면 같은 상태가 나온다.
-#   - 주 루프 맨 위(0x027C: 판 준비 직후와 매 프레임 끝)에서 상태를 캡처한다.
+# reference emulator that runs SOPWITH2.EXE on unicorn (8086 real mode)
+#   - BIOS/DOS are imitated only as much as needed (int 10h text, int 16h empty keyboard, int 21h files/memory).
+#   - timer ticks (interrupt 1Ch) are injected only where the game waits for a tick.  The C version's test
+#     backend (tools/hosttest.c) follows the same rule, so the same input (-v recording) gives the same state.
+#   - state is captured at the top of the main loop (0x027C: right after round setup and at the end of every frame).
 #
-#   python tools/emu.py 기록.his 프레임수 [인자...]      (시험: 상태 요약을 찍는다)
+#   python tools/emu.py recording.his frames [args...]      (test: prints a state summary)
 import struct, sys, os, zlib
 from unicorn import *
 from unicorn.x86_const import *
@@ -17,13 +17,13 @@ FONT = open(os.path.join(ROOT, 'test', 'font.bin'), 'rb').read()
 PSP = 0x1000
 DSEG = PSP + 0x9C6
 BIOSSEG = 0xF000
-HEAPSEG = 0x3000                        # 기록 파일용 메모리 (int 21h 48h)
+HEAPSEG = 0x3000                        # memory for the recording file (int 21h 48h)
 HEAPMAX = 0x6000
 
-A_WAIT = 0x0283                         # 주 루프: movetick < 2 기다리기
-A_FRAME = 0x027C                        # 주 루프 맨 위 (판 준비 직후와 매 프레임 끝)
-A_RWAIT = 0x3325                        # swrestart: counttick < tick 기다리기
-A_EXIT = 0x9872                         # 끝
+A_WAIT = 0x0283                         # main loop: wait for movetick < 2
+A_FRAME = 0x027C                        # top of the main loop (right after round setup and at the end of every frame)
+A_RWAIT = 0x3325                        # swrestart: wait for counttick < tick
+A_EXIT = 0x9872                         # exit
 
 
 class Exit(Exception):
@@ -40,7 +40,7 @@ class Machine:
         mu.mem_write(PSP * 16 + 2, struct.pack('<H', 0xA000))
         tail = (' ' + ' '.join(args)).encode()
         mu.mem_write(PSP * 16 + 0x80, bytes([len(tail)]) + tail + b'\r')
-        # 인터럽트 벡터 -> F000:n*4 의 "int n; iret"
+        # interrupt vectors -> "int n; iret" at F000:n*4
         for n in range(256):
             mu.mem_write(n * 4, struct.pack('<HH', n * 4, BIOSSEG))
             mu.mem_write(BIOSSEG * 16 + n * 4, bytes([0xCD, n, 0xCF, 0x90]))
@@ -66,13 +66,13 @@ class Machine:
         self.on_frame = None
         self.pending = None
         self.text = []
-        self.nframe = 0                 # 캡처한 프레임 수
-        self.keys = []                  # (프레임, 'down'/'up'/'bios', 값) - 프레임을 캡처한 뒤 넣는다
+        self.nframe = 0                 # number of frames captured
+        self.keys = []                  # (frame, 'down'/'up'/'bios', value) - injected after the frame is captured
         self.kp = 0
         self.port60 = 0
         self.biosq = []
 
-    # ---- 메모리 ------------------------------------------------------------------
+    # ---- memory ------------------------------------------------------------------
     def ds(self, off, n):
         return bytes(self.mu.mem_read(DSEG * 16 + off, n))
 
@@ -91,7 +91,7 @@ class Machine:
             s += bytes([c])
             off += 1
 
-    # ---- 인터럽트 넣기 --------------------------------------------------------------
+    # ---- interrupt injection ---------------------------------------------------------
     def vector(self, n, ret_ip=None):
         mu = self.mu
         cs = mu.reg_read(UC_X86_REG_CS)
@@ -101,7 +101,7 @@ class Machine:
         sp = (mu.reg_read(UC_X86_REG_SP) - 6) & 0xFFFF
         mu.mem_write(ss * 16 + sp, struct.pack('<HHH', ip, cs, fl))
         mu.reg_write(UC_X86_REG_SP, sp)
-        mu.reg_write(UC_X86_REG_EFLAGS, fl & ~0x0300)       # IF, TF 끄기
+        mu.reg_write(UC_X86_REG_EFLAGS, fl & ~0x0300)       # clear IF, TF
         off, seg = struct.unpack('<HH', mu.mem_read(n * 4, 4))
         mu.reg_write(UC_X86_REG_CS, seg)
         mu.reg_write(UC_X86_REG_IP, off)
@@ -116,7 +116,7 @@ class Machine:
             self.nframe += 1
             self.capture()
         elif a == A_WAIT:
-            # 이 프레임에 넣을 키가 남았으면 하나씩 (자판 인터럽트는 게임이 걸었을 때만)
+            # if keys remain for this frame, one at a time (keyboard interrupt only if the game hooked it)
             while self.kp < len(self.keys) and self.keys[self.kp][0] <= self.nframe:
                 f, kind, v = self.keys[self.kp]
                 self.kp += 1
@@ -158,14 +158,14 @@ class Machine:
                     mu.reg_write(UC_X86_REG_AX, self.biosq[0])
                     mu.reg_write(UC_X86_REG_EFLAGS, r(UC_X86_REG_EFLAGS) & ~0x40)
                 else:
-                    mu.reg_write(UC_X86_REG_EFLAGS, r(UC_X86_REG_EFLAGS) | 0x40)   # ZF: 키 없음
+                    mu.reg_write(UC_X86_REG_EFLAGS, r(UC_X86_REG_EFLAGS) | 0x40)   # ZF: no key
             elif ah == 0:
                 mu.reg_write(UC_X86_REG_AX, self.biosq.pop(0) if self.biosq else 0)
         elif n == 0x21:
             self.int21(ah, al)
         elif n == 0x20:
             raise Exit(0)
-        # 그 밖(1Ch, 1Bh, 5 ...)은 할 일 없다
+        # nothing to do for the others (1Ch, 1Bh, 5 ...)
 
     def setcf(self, on):
         f = self.mu.reg_read(UC_X86_REG_EFLAGS)
@@ -303,14 +303,14 @@ class Machine:
             print('int 21h AH=%02X ?' % ah, file=sys.stderr)
         self.setcf(not ok)
 
-    # ---- 포트 ------------------------------------------------------------------------
+    # ---- ports -------------------------------------------------------------------------
     def on_in(self, mu, port, size, ud):
         if port == 0x60:
             return self.port60
         if port == 0x61:
             return self.port61
         if port == 0x40:
-            return 0x5A                 # getseed: 0 이 아니면 된다 (기록이 씨앗을 바꾼다)
+            return 0x5A                 # getseed: anything nonzero will do (the recording replaces the seed)
         if port == 0x201:
             return 0xF0
         return 0xFF
@@ -327,7 +327,7 @@ class Machine:
         elif port == 0x43:
             self.pit_mode = 0
 
-    # ---- 실행 --------------------------------------------------------------------------
+    # ---- execution ---------------------------------------------------------------------
     def capture(self):
         if self.on_frame:
             self.on_frame(self)

@@ -1,12 +1,12 @@
 /* ============================================================================
- *  win.c  -  판을 깼을 때, 사랑의 방에서 실패했을 때, 개에게 쫓겨났을 때의 장면
+ *  win.c  -  Scenes for clearing a level, failing in the love room, and being chased out by the dog
  * ----------------------------------------------------------------------------
- *  원본 코드 5060..52CC, 5313..53A4, 5BE0..5C5B, 6040..60F2.
+ *  Original code 5060..52CC, 5313..53A4, 5BE0..5C5B, 6040..60F2.
  * ========================================================================== */
 #include "allycat.h"
 
 /* ---------------------------------------------------------------------------
- *  원래: 5060  고양이가 하트를 타고 화면 가운데로 올라간다 (끝나면 판 보너스)
+ *  Original: 5060  the cat rides a heart up to the center of the screen (level bonus when done)
  * ------------------------------------------------------------------------- */
 static void cat_rises_on_heart(void)
 {
@@ -58,7 +58,7 @@ static void cat_rises_on_heart(void)
     }
 }
 
-/* 원래: 522A  하트 하나 움직이기 (가장자리에 닿으면 hearts_done 을 센다) */
+/* Original: 522A  move one heart (counts hearts_done when it reaches the edge) */
 static void move_heart(int i)
 {
     uint16_t v;
@@ -98,7 +98,7 @@ static void move_heart(int i)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 519B  하트 8개를 한 점에서 사방으로 퍼뜨린다 (그리기만 하고 지우지 않는다)
+ *  Original: 519B  spread 8 hearts in all directions from one point (only drawn, never erased)
  * ------------------------------------------------------------------------- */
 static void burst_hearts(void)
 {
@@ -129,7 +129,7 @@ static void burst_hearts(void)
     } while (hearts_done == 0);
 }
 
-/* 원래: 514A  작은, 중간, 큰 하트 차례로 */
+/* Original: 514A  small, medium, big hearts in turn */
 static void hearts_fireworks(void)
 {
     int k;
@@ -149,7 +149,7 @@ static void hearts_fireworks(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 528B  판을 깼다: 하트, 보너스, 목숨 하나 더, 다음 판
+ *  Original: 528B  level cleared: hearts, bonus, one extra life, next level
  * ------------------------------------------------------------------------- */
 void level_won(void)
 {
@@ -169,7 +169,7 @@ void level_won(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5313, 5368  판을 깨고 골목으로 돌아올 때: 그림 틀을 번갈아 그리며 곡
+ *  Original: 5313, 5368  returning to the alley after clearing a level: a tune while alternately drawing picture frames
  * ------------------------------------------------------------------------- */
 static void draw_win_frame(void)
 {
@@ -215,7 +215,7 @@ void love_won_tune(void)
     speaker_off();
 }
 
-/* 원래: 52D0  판 끝 곡 한 음 (틱마다) */
+/* Original: 52D0  one note of the end-of-level tune (every tick) */
 void win_tune_step(void)
 {
     uint16_t t, div;
@@ -237,7 +237,7 @@ void win_tune_step(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5BE0  개에게 쫓겨났을 때: 주인이 "HERE KITTY KITTY" 하고 부른다
+ *  Original: 5BE0  chased out by the dog: the owner calls "HERE KITTY KITTY"
  * ------------------------------------------------------------------------- */
 void chased_out_scene(void)
 {
@@ -266,7 +266,7 @@ void chased_out_scene(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 6040  사랑의 방에서 떨어져 나왔을 때: 졸린 얼굴이 내려오고 코를 곤다
+ *  Original: 6040  fell out of the love room: a sleepy face comes down and snores
  * ------------------------------------------------------------------------- */
 void love_failed(void)
 {

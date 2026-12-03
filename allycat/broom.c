@@ -1,16 +1,16 @@
 /* ============================================================================
- *  broom.c  -  방 안의 빗자루와 발자국
+ *  broom.c  -  The broom and footprints in the rooms
  * ----------------------------------------------------------------------------
- *  원본 코드 3150..349B.
+ *  Original code 3150..349B.
  *
- *  골목에서 온 고양이는 방바닥(y>=B4)을 걸으면 진흙 발자국을 남긴다
- *  (바닥 40칸, 칸마다 0..4 단계).  빗자루는 방을 돌아다니며 발자국을 쓸고,
- *  고양이에 닿으면 고양이를 창문 쪽으로 쓸어 낸다.
- *  빗자루는 OR 로 그린다.
+ *  A cat coming from the alley leaves muddy footprints when walking on the floor (y>=B4)
+ *  (40 floor cells, 0..4 levels per cell).  The broom roams the room sweeping footprints,
+ *  and when it touches the cat it sweeps the cat toward the window.
+ *  The broom is drawn with OR.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 3405 */
+/* Original: 3405 */
 void reset_broom(void)
 {
     int i;
@@ -28,14 +28,14 @@ void reset_broom(void)
     broom_count = 0x6C;
 }
 
-/* 원래: 347F  발자국 그리기 (칸 col, 단계 n) */
+/* Original: 347F  draw footprints (cell col, level n) */
 static void draw_footprint(int col, uint8_t n)
 {
     blit((uint16_t)(col * 2 + 0x1E00), (uint16_t)(n * 10 + FOOTPRINT_SPR), 0x0501);
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3445  고양이가 바닥을 걸으면 발자국 (칸마다 4단계까지)
+ *  Original: 3445  footprints when the cat walks on the floor (up to 4 levels per cell)
  * ------------------------------------------------------------------------- */
 void make_footprint(void)
 {
@@ -55,14 +55,14 @@ void make_footprint(void)
     draw_footprint(col, n);
 }
 
-/* 원래: 33A0  빗자루 지우기 */
+/* Original: 33A0  erase the broom */
 void erase_broom(void)
 {
     if (broom_hidden == 0)
         blit(broom_scr, BROOM_SAVE, 0x1E02);
 }
 
-/* 원래: 3339  빗자루 그리기 (다음 그림으로) */
+/* Original: 3339  draw the broom (advance to the next sprite) */
 void draw_broom(void)
 {
     uint16_t spr;
@@ -79,7 +79,7 @@ void draw_broom(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 33BA  빗자루가 고양이에 닿았나 (닿으면 1, 고양이를 튕긴다)
+ *  Original: 33BA  did the broom touch the cat (1 if so, knocks the cat away)
  * ------------------------------------------------------------------------- */
 int broom_hits_cat(void)
 {
@@ -96,9 +96,9 @@ int broom_hits_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3150  빗자루 움직이기 (방마다 정한 틱마다)
- *  발자국이 있는 칸으로 가서 쓸고, 없으면 기분(broom_mood)에 따라 헤매거나
- *  고양이 쪽으로 간다.  시간이 갈수록 고양이를 더 잘 쫓는다.
+ *  Original: 3150  move the broom (every tick count set per room)
+ *  Goes to cells with footprints and sweeps them; if there are none it wanders or heads
+ *  toward the cat depending on its mood (broom_mood).  Over time it chases the cat better.
  * ------------------------------------------------------------------------- */
 void move_broom(void)
 {
@@ -159,7 +159,7 @@ void move_broom(void)
             broom_dy = broom_toward_y;
         }
     } else {
-        /* 발자국 칸으로 가서 바닥까지 내려와 쓴다 */
+        /* go to the footprint cell, come down to the floor and sweep */
         broom_dy = 1;
         x = (uint16_t)(col << 3);
         if (broom_x != x) {

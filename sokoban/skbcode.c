@@ -1,9 +1,9 @@
-/* skbcode.c - SKB.EXE 코드 세그먼트를 tools/asm2c.py 로 옮긴 것 (손대지 말 것) */
+/* skbcode.c - SKB.EXE code segment translated by tools/asm2c.py (do not edit) */
 #include "cpu.h"
 #include "skbcode.h"
 #include "skbvars.h"
 
-/* 0020 load_pic: 그림 파일(RLE)을 풀어 ES:DI 에 (이름은 cs:[0] 먼 포인터) */
+/* 0020 load_pic: unpack a picture file (RLE) to ES:DI (name is the far pointer at cs:[0]) */
 void load_pic(void)
 {
     VGA_ENTER(0x0020);
@@ -56,7 +56,7 @@ L0065:
     VGA_LEAVE(0x0020); SP += 2; return;                          /* 006d ret  */
 }
 
-/* 0a8c skb_main: 시작: 디스크 찾기, 기록 읽기, 시스템/입력 장치 묻기, 타이틀, 로비로 */
+/* 0a8c skb_main: start: find disk, read records, ask system/input device, title, then lobby */
 void skb_main(void)
 {
     PUSH(DS_);                                                   /* 0a8c push ds */
@@ -681,7 +681,7 @@ L101c:
     far_return(); return;                                        /* 1032 retf  */
 }
 
-/* 103e check_disk: 디스크가 준비될 때까지 알림 */
+/* 103e check_disk: alert until the disk is ready */
 void check_disk(void)
 {
     PUSH(AX);                                                    /* 103e push ax */
@@ -746,7 +746,7 @@ L109a:
     SP += 2; return;                                             /* 10ae ret  */
 }
 
-/* 10af save_rect: 뒷화면 사각형을 58CC+3A98 에 (CX=위치 BX=줄 BP=폭 DX=줄 사이) */
+/* 10af save_rect: back-screen rectangle to 58CC+3A98 (CX=position BX=rows BP=width DX=row stride) */
 void save_rect(void)
 {
     PUSH(DS_);                                                   /* 10af push ds */
@@ -771,7 +771,7 @@ L10cf:
     SP += 2; return;                                             /* 10d1 ret  */
 }
 
-/* 10d2 restore_rect: save_rect 의 반대 */
+/* 10d2 restore_rect: inverse of save_rect */
 void restore_rect(void)
 {
     PUSH(DS_);                                                   /* 10d2 push ds */
@@ -794,7 +794,7 @@ L10f1:
     SP += 2; return;                                             /* 10f2 ret  */
 }
 
-/* 10f3 build_tandy_table: CGA 바이트 -> Tandy 워드 표 만들기 */
+/* 10f3 build_tandy_table: build CGA byte -> Tandy word table */
 void build_tandy_table(void)
 {
     BX = 0xff;                                                   /* 10f3 mov bx, 0xff */
@@ -811,7 +811,7 @@ L10f6:
     SP += 2; return;                                             /* 1107 ret  */
 }
 
-/* 1108 tandy_expand: AL 의 네 점 -> DX (4비트씩) */
+/* 1108 tandy_expand: four pixels of AL -> DX (4 bits each) */
 void tandy_expand(void)
 {
     BX = 0x3;                                                    /* 1108 mov bx, 3 */
@@ -854,7 +854,7 @@ void tandy_expand(void)
     SP += 2; return;                                             /* 1165 ret  */
 }
 
-/* 1166 wait_ticks: 시계를 0 으로 하고 [0x226] 틱까지 기다리기 */
+/* 1166 wait_ticks: set the clock to 0 and wait until [0x226] ticks */
 void wait_ticks(void)
 {
     PUSH(AX);                                                    /* 1166 push ax */
@@ -879,7 +879,7 @@ L1177:
     SP += 2; return;                                             /* 1185 ret  */
 }
 
-/* 1186 joy_axis: 조이스틱 축 하나의 시간 재기 */
+/* 1186 joy_axis: time one joystick axis */
 void joy_axis(void)
 {
     CX = 0x400;                                                  /* 1186 mov cx, 0x400 */
@@ -893,7 +893,7 @@ L118c:
     SP += 2; return;                                             /* 1193 ret  */
 }
 
-/* 1194 joy_read: 조이스틱 -> AH 에 스캔 코드처럼 (단추=1C, 방향=48/50/4B/4D) */
+/* 1194 joy_read: joystick -> AH like a scan code (button=1C, directions=48/50/4B/4D) */
 void joy_read(void)
 {
     PUSH(CX);                                                    /* 1194 push cx */
@@ -983,7 +983,7 @@ L1218:
     SP += 2; return;                                             /* 121e ret  */
 }
 
-/* 121f speaker_sweep: SI->{반주기, 횟수, 늘림}: 스피커를 직접 켜고 끄는 효과음 */
+/* 121f speaker_sweep: SI->{half period, count, increment}: sound effect toggling the speaker directly */
 void speaker_sweep(void)
 {
     BX = RW(DS_, SI);                                            /* 121f mov bx, word ptr [si] */
@@ -1008,7 +1008,7 @@ L122c:
     SP += 2; return;                                             /* 1242 ret  */
 }
 
-/* 1243 delay: BX 틱 기다리기 (AT 가 아니면 빈 루프) */
+/* 1243 delay: wait BX ticks (busy loop if not an AT) */
 void delay(void)
 {
     PUSH(ES_);                                                   /* 1243 push es */
@@ -1058,7 +1058,7 @@ L1299:
     SP += 2; return;                                             /* 1299 ret  */
 }
 
-/* 129a lobby: 로비: 사람이 EXIT/EDIT/PLAY 문 사이를 걷는다 */
+/* 129a lobby: lobby: the man walks between the EXIT/EDIT/PLAY doors */
 void lobby(void)
 {
     PUSH(DS_);                                                   /* 129a push ds */
@@ -1909,7 +1909,7 @@ L1bd7:
     goto L1371;                                                  /* 1c2c jmp 0x1371 */
 }
 
-/* 1c30 lobby_walk: 로비 사람 걷기 애니메이션 */
+/* 1c30 lobby_walk: lobby man walking animation */
 void lobby_walk(void)
 {
     CX = RW(ES_, man_bg_ofs);                                    /* 1c30 mov cx, word ptr es:[0x256] */
@@ -2120,7 +2120,7 @@ L1e8e:
     SP += 2; return;                                             /* 1ea3 ret  */
 }
 
-/* 1ea4 elevator_screen: elev.bin 층 선택: 숫자/L/C/A 키, 검증, 층이동 애니, 레벨 로드 -> game_loop 또는 edit_loop */
+/* 1ea4 elevator_screen: elev.bin floor select: digit/L/C/A keys, validation, floor travel anim, level load -> game_loop or edit_loop */
 void elevator_screen(void)
 {
     PUSH(DS_);                                                   /* 1ea4 push ds */
@@ -3468,7 +3468,7 @@ L2c25:
     SP += 2; return;                                             /* 2c33 ret  */
 }
 
-/* 2c34 elev_joy_nav: [0x22e] 버튼ID와 AH 방향 -> DL=이웃 버튼ID (표 0x17a9) */
+/* 2c34 elev_joy_nav: [0x22e] button ID and AH direction -> DL=neighbor button ID (table 0x17a9) */
 void elev_joy_nav(void)
 {
     CX = 0xd;                                                    /* 2c34 mov cx, 0xd */
@@ -3500,7 +3500,7 @@ L2c71:
     SP += 2; return;                                             /* 2c71 ret  */
 }
 
-/* 2c72 elev_man_cross: BX=±0x54 사람 좌/우 열 전환 */
+/* 2c72 elev_man_cross: BX=±0x54 switch man between left/right column */
 void elev_man_cross(void)
 {
                                                                  /* 2c72 cmp byte ptr cs:[0x70], 0 */
@@ -3586,7 +3586,7 @@ L2d42:
     SP += 2; return;                                             /* 2d43 ret  */
 }
 
-/* 2d44 elev_press_button: BX=버튼행*2, [0x276]=열오프셋; 손뻗기 자세 */
+/* 2d44 elev_press_button: BX=button row*2, [0x276]=column offset; reaching pose */
 void elev_press_button(void)
 {
     SI = 0x820c;                                                 /* 2d44 mov si, 0x820c */
@@ -3686,7 +3686,7 @@ L2e68:
     SP += 2; return;                                             /* 2e68 ret  */
 }
 
-/* 2e69 elev_update_entry: 입력창 숫자/L/공백 그리기 */
+/* 2e69 elev_update_entry: draw digit/L/blank in the entry box */
 void elev_update_entry(void)
 {
                                                                  /* 2e69 cmp bx, 8 */
@@ -3769,7 +3769,7 @@ L2f23:
     SP += 2; return;                                             /* 2f24 ret  */
 }
 
-/* 2f25 button_beep: 단추 삐 소리 (speaker_sweep) */
+/* 2f25 button_beep: button beep sound (speaker_sweep) */
 void button_beep(void)
 {
     PUSH(DS_);                                                   /* 2f25 push ds */
@@ -3791,7 +3791,7 @@ L2f42:
     SP += 2; return;                                             /* 2f47 ret  */
 }
 
-/* 2f48 draw_floor_glyph: BX=글자*2(0x180c:0xe 표), DX=백버퍼 오프셋, 3바이트x8줄 */
+/* 2f48 draw_floor_glyph: BX=glyph*2 (table 0x180c:0xe), DX=back buffer offset, 3 bytes x 8 rows */
 void draw_floor_glyph(void)
 {
     PUSH(DS_);                                                   /* 2f48 push ds */
@@ -3816,7 +3816,7 @@ L2f6b:
     SP += 2; return;                                             /* 2f6c ret  */
 }
 
-/* 2f6d elev_travel_anim: 층 표시 올라가기/내려가기 애니 */
+/* 2f6d elev_travel_anim: floor indicator going up/down animation */
 void elev_travel_anim(void)
 {
     AL = RB(ES_, cur_level);                                     /* 2f6d mov al, byte ptr es:[0x235] */
@@ -3982,7 +3982,7 @@ L30e2:
     SP += 2; return;                                             /* 30ea ret  */
 }
 
-/* 30eb edit_loop: 편집기: 커서 이동, Enter=도구로 셀 토글, Esc=editor_icon_menu */
+/* 30eb edit_loop: editor: cursor movement, Enter=toggle cell with tool, Esc=editor_icon_menu */
 void edit_loop(void)
 {
     BP = 0x48c;                                                  /* 30eb mov bp, 0x48c */
@@ -6413,7 +6413,7 @@ L47cf:
     SP += 2; return;                                             /* 47d4 ret  */
 }
 
-/* 47d5 draw_level_map: 맵 19x16을 [0x223]에 따라 0x17EA 또는 0x58D0에 그림, 0x5555로 지운 뒤 타일 6x16 마스크, [0x228]/[0x229]/[0x22a] 셈, 끝에 f_5313 */
+/* 47d5 draw_level_map: draws the 19x16 map to 0x17EA or 0x58D0 depending on [0x223], clears with 0x5555 then masks 6x16 tiles, counts [0x228]/[0x229]/[0x22a], f_5313 at the end */
 void draw_level_map(void)
 {
     VGA_ENTER(0x47d5);
@@ -6505,7 +6505,7 @@ L48ab:
     VGA_LEAVE(0x47d5); SP += 2; return;                          /* 48ab ret  */
 }
 
-/* 48ac present_backbuffer: 0x17EA 또는 0x58D0 16000바이트를 CGA B800(2뱅크)이나 Tandy(f_4b29)로 */
+/* 48ac present_backbuffer: 16000 bytes at 0x17EA or 0x58D0 to CGA B800 (2 banks) or Tandy (f_4b29) */
 void present_backbuffer(void)
 {
     PUSH(DS_);                                                   /* 48ac push ds */
@@ -6544,7 +6544,7 @@ L48f3:
     SP += 2; return;                                             /* 48f4 ret  */
 }
 
-/* 48f5 blit_rect_cells: AX=폭 BX=줄 [0x9bcb]=원본 [0x22b]/[0x22c]=셀 열/행 -> 화면, 이어서 상태바 줄도 */
+/* 48f5 blit_rect_cells: AX=width BX=rows [0x9bcb]=source [0x22b]/[0x22c]=cell column/row -> screen, then the status bar rows too */
 void blit_rect_cells(void)
 {
     PUSH(DS_);                                                   /* 48f5 push ds */
@@ -6694,7 +6694,7 @@ L4a30:
     SP += 2; return;                                             /* 4a36 ret  */
 }
 
-/* 4a37 blit_rect: AX=폭 BX=줄 [0x9bcb]=백버퍼 원본 -> 같은 위치의 화면 */
+/* 4a37 blit_rect: AX=width BX=rows [0x9bcb]=back buffer source -> screen at the same position */
 void blit_rect(void)
 {
     PUSH(DS_);                                                   /* 4a37 push ds */
@@ -6819,7 +6819,7 @@ L4b25:
     SP += 2; return;                                             /* 4b28 ret  */
 }
 
-/* 4b29 present_tandy: DS:SI 선형 2bpp -> Tandy B800 4뱅크, cs:[0x8a] 워드 변환표 */
+/* 4b29 present_tandy: DS:SI linear 2bpp -> Tandy B800 4 banks, word conversion table at cs:[0x8a] */
 void present_tandy(void)
 {
     DI = 0xb800;                                                 /* 4b29 mov di, 0xb800 */
@@ -6853,7 +6853,7 @@ L4b60:
     SP += 2; return;                                             /* 4b60 ret  */
 }
 
-/* 4b61 draw_sprite_masked: DS:SI 마스크, +[0x243] 이미지, DI 목적지, [0x23d]줄 [0x23f]폭 [0x241]줄마다 건너뛰기, AND/OR */
+/* 4b61 draw_sprite_masked: DS:SI mask, +[0x243] image, DI destination, [0x23d] rows [0x23f] width [0x241] skip per row, AND/OR */
 void draw_sprite_masked(void)
 {
     VGA_ENTER(0x4b61);
@@ -6890,7 +6890,7 @@ L4b7c:
     VGA_LEAVE(0x4b61); SP += 2; return;                          /* 4ba4 ret  */
 }
 
-/* 4ba5 draw_sprite_interleaved: 줄마다 M0[w]I0[w]M1[w]I1[w] -> 2w바이트, w=[0x23f], 줄=[0x23d] */
+/* 4ba5 draw_sprite_interleaved: per row M0[w]I0[w]M1[w]I1[w] -> 2w bytes, w=[0x23f], rows=[0x23d] */
 void draw_sprite_interleaved(void)
 {
     VGA_ENTER(0x4ba5);
@@ -6941,7 +6941,7 @@ L4be8:
     VGA_LEAVE(0x4ba5); SP += 2; return;                          /* 4c0f ret  */
 }
 
-/* 4c10 play_tune: DS:SI 스크립트: t n=템포, n 음 길이 게이트, r 길이=쉼표, x=끝 */
+/* 4c10 play_tune: DS:SI script: t n=tempo, n note length gate, r length=rest, x=end */
 void play_tune(void)
 {
     VGA_ENTER(0x4c10);
@@ -7063,7 +7063,7 @@ L4cfe:
     VGA_LEAVE(0x4c10); SP += 2; return;                          /* 4d04 ret  */
 }
 
-/* 4d05 pit2_set_divisor: CX -> 포트 0x42 */
+/* 4d05 pit2_set_divisor: CX -> port 0x42 */
 void pit2_set_divisor(void)
 {
     PUSH(AX);                                                    /* 4d05 push ax */
@@ -7075,7 +7075,7 @@ void pit2_set_divisor(void)
     SP += 2; return;                                             /* 4d0f ret  */
 }
 
-/* 4d10 speaker_on: 포트 0x61 |= 3 */
+/* 4d10 speaker_on: port 0x61 |= 3 */
 void speaker_on(void)
 {
     PUSH(AX);                                                    /* 4d10 push ax */
@@ -7086,7 +7086,7 @@ void speaker_on(void)
     SP += 2; return;                                             /* 4d18 ret  */
 }
 
-/* 4d19 speaker_off: 포트 0x61 &= 0xFC */
+/* 4d19 speaker_off: port 0x61 &= 0xFC */
 void speaker_off(void)
 {
     PUSH(AX);                                                    /* 4d19 push ax */
@@ -7097,7 +7097,7 @@ void speaker_off(void)
     SP += 2; return;                                             /* 4d21 ret  */
 }
 
-/* 4d22 delay_units: CX*260 빈 루프 */
+/* 4d22 delay_units: CX*260 busy loop */
 void delay_units(void)
 {
     PUSH(CX);                                                    /* 4d22 push cx */
@@ -7125,7 +7125,7 @@ void freq_to_divisor(void)
     SP += 2; return;                                             /* 4d3c ret  */
 }
 
-/* 4d3d note_to_divisor: AL=음번호 -> DX=분주비 */
+/* 4d3d note_to_divisor: AL=note number -> DX=divisor */
 void note_to_divisor(void)
 {
     PUSH(CX);                                                    /* 4d3d push cx */
@@ -7151,7 +7151,7 @@ void note_to_divisor(void)
     SP += 2; return;                                             /* 4d62 ret  */
 }
 
-/* 4d63 step_click: [0x9b97]==0이면 스피커 펄스 5개 */
+/* 4d63 step_click: 5 speaker pulses if [0x9b97]==0 */
 void step_click(void)
 {
                                                                  /* 4d63 cmp byte ptr [0x9b97], 0 */
@@ -7184,7 +7184,7 @@ L4d91:
     SP += 2; return;                                             /* 4d91 ret  */
 }
 
-/* 4d92 pause_draw_record: SI=기록표, 스택 인수 3개 */
+/* 4d92 pause_draw_record: SI=record table, 3 stack arguments */
 void pause_draw_record(void)
 {
     CX = SEG(SEG_DATA);                                          /* 4d92 mov cx, 0xa39 */
@@ -7404,7 +7404,7 @@ L4f77:
     SP += 2; return;                                             /* 4f77 ret  */
 }
 
-/* 4f78 game_clock_tick: 18틱마다 초++, 토너먼트 시간 제한 -> [0x280], BIOS 틱 0으로 */
+/* 4f78 game_clock_tick: seconds++ every 18 ticks, tournament time limit -> [0x280], BIOS ticks to 0 */
 void game_clock_tick(void)
 {
                                                                  /* 4f78 cmp byte ptr [0x225], 0 */
@@ -7496,7 +7496,7 @@ L503f:
     SP += 2; return;                                             /* 5048 ret  */
 }
 
-/* 5049 pause_screen: pause1/pause1a, 기록/점수/이름/시간 표시, Enter=복귀, 왼쪽 버튼="single"에 저장 */
+/* 5049 pause_screen: pause1/pause1a, shows records/score/name/time, Enter=return, left button=save to "single" */
 void pause_screen(void)
 {
     PUSH(DS_);                                                   /* 5049 push ds */
@@ -7826,7 +7826,7 @@ L5303:
     SP += 2; return;                                             /* 5312 ret  */
 }
 
-/* 5313 draw_status_bar: 191-199줄: 레벨 2, 이동 4, 밀기 4, H:MM:SS */
+/* 5313 draw_status_bar: rows 191-199: level 2, moves 4, pushes 4, H:MM:SS */
 void draw_status_bar(void)
 {
     PUSH(DS_);                                                   /* 5313 push ds */
@@ -7933,7 +7933,7 @@ L5410:
     SP += 2; return;                                             /* 5411 ret  */
 }
 
-/* 5412 print_number: es:[0x9bc1]=값 CX=자리수 BP=백버퍼 오프셋, 0x2CA1 숫자 글리프 2x9 */
+/* 5412 print_number: es:[0x9bc1]=value CX=digits BP=back buffer offset, digit glyphs 2x9 at 0x2CA1 */
 void print_number(void)
 {
     PUSH(DS_);                                                   /* 5412 push ds */
@@ -7973,7 +7973,7 @@ L544d:
     SP += 2; return;                                             /* 5452 ret  */
 }
 
-/* 5453 level_complete: 승리 장면, 곡, 약 5초 깜박임, 기록 갱신, 점수 +50, 상위3 삽입, 저장, [0x281]=1 */
+/* 5453 level_complete: victory scene, tune, ~5 s blinking, record update, score +50, top-3 insert, save, [0x281]=1 */
 void level_complete(void)
 {
     AX = 0;                                                      /* 5453 xor ax, ax */
@@ -8570,7 +8570,7 @@ L5b55:
     SP += 2; return;                                             /* 5b5a ret  */
 }
 
-/* 5b5b save_records: move/push/time/score/names 파일 쓰기 */
+/* 5b5b save_records: write move/push/time/score/names files */
 void save_records(void)
 {
     PUSH(0x5b5e); check_disk();                                  /* 5b5b call 0x103e */
@@ -8646,7 +8646,7 @@ void save_records(void)
     SP += 2; return;                                             /* 5c0c ret  */
 }
 
-/* 5c0d save_undo_state: 0x9C81에 18바이트 되돌리기 상태 */
+/* 5c0d save_undo_state: 18-byte undo state at 0x9C81 */
 void save_undo_state(void)
 {
     PUSH(BX);                                                    /* 5c0d push bx */
@@ -8695,7 +8695,7 @@ void save_undo_state(void)
     SP += 2; return;                                             /* 5c8b ret  */
 }
 
-/* 5c8c update_player_area: 플레이어 주변 최대 5x5셀 + 상태바를 f_48f5로 화면에 */
+/* 5c8c update_player_area: up to 5x5 cells around the player + status bar to screen via f_48f5 */
 void update_player_area(void)
 {
                                                                  /* 5c8c cmp byte ptr [0x22c], 0 */
@@ -8798,7 +8798,7 @@ L5db2:
     SP += 2; return;                                             /* 5dc7 ret  */
 }
 
-/* 5dc8 clear_level_records: 현재 레벨 기록을 0으로 (F3) */
+/* 5dc8 clear_level_records: reset the current level's records to 0 (F3) */
 void clear_level_records(void)
 {
     PUSH(DS_);                                                   /* 5dc8 push ds */

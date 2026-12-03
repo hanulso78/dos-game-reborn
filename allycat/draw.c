@@ -1,14 +1,14 @@
 /* ============================================================================
- *  draw.c  -  골목과 방 그리기
+ *  draw.c  -  Drawing the alley and rooms
  * ----------------------------------------------------------------------------
- *  원본 코드 2790..29F6 (방), 2A00..2CA5 (골목), 5400..5447 (창문 장식).
+ *  Original code 2790..29F6 (rooms), 2A00..2CA5 (alley), 5400..5447 (window decorations).
  *
- *  방 그림은 대부분 "그림 목록"(draw_list)으로 그린다.  목록마다 기준 위치를
- *  더해서 같은 가구를 다른 곳에 놓는다.
+ *  Room pictures are mostly drawn with "sprite lists" (draw_list).  Adding a base position to each
+ *  list puts the same furniture in different places.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 2945  목록 2개 (2384, 238C) */
+/* Original: 2945  2 lists (2384, 238C) */
 static void draw_lists_2(uint16_t base)
 {
     room_list_base = base;
@@ -16,7 +16,7 @@ static void draw_lists_2(uint16_t base)
     draw_list(0x238C, room_list_base);
 }
 
-/* 원래: 2958  목록 4개 (2636..263C 표) */
+/* Original: 2958  4 lists (table 2636..263C) */
 static void draw_lists_a(uint16_t base)
 {
     int si;
@@ -26,7 +26,7 @@ static void draw_lists_a(uint16_t base)
         draw_list(DW(0x2634 + si), room_list_base);
 }
 
-/* 원래: 2970  목록 5개 (263E..2646 표) */
+/* Original: 2970  5 lists (table 263E..2646) */
 static void draw_lists_b(uint16_t base)
 {
     int si;
@@ -36,7 +36,7 @@ static void draw_lists_b(uint16_t base)
         draw_list(DW(0x263C + si), room_list_base);
 }
 
-/* 원래: 2988  목록 4개 (2648..264E 표) */
+/* Original: 2988  4 lists (table 2648..264E) */
 static void draw_lists_c(uint16_t base)
 {
     int si;
@@ -47,7 +47,7 @@ static void draw_lists_c(uint16_t base)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 29A0  방 벽과 바닥 (base 만큼 아래로 옮겨서)
+ *  Original: 29A0  room walls and floor (moved down by base)
  * ------------------------------------------------------------------------- */
 static void draw_room_frame(uint16_t base)
 {
@@ -60,7 +60,7 @@ static void draw_room_frame(uint16_t base)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2790  방 그리기.  나가는 곳(창문) 위치도 정한다.
+ *  Original: 2790  draw a room.  Also sets the exit (window) position.
  * ------------------------------------------------------------------------- */
 void draw_room(void)
 {
@@ -68,7 +68,7 @@ void draw_room(void)
 
     SET_THEME(room);
     if (room == ROOM_FISHBOWL) {
-        /* 어항 속: 위 두 줄 수면과 물결 */
+        /* inside the fishbowl: water surface and ripples on the top two lines */
         vram_fill_word(0, 0xAAAA, 0x50);
         vram_fill_word(0x2000, 0xAAAA, 0x50);
         for (wave_draw_col = 0; wave_draw_col < 0x28; wave_draw_col++) {
@@ -133,7 +133,7 @@ void draw_room(void)
         draw_bookshelf();
         return;
     }
-    /* 방 1: 탁자 위 어항 */
+    /* room 1: fishbowl on the table */
     draw_room_frame(0x640);
     draw_list(0x2570, 0x0CA0);
     room_exit_x = 0xA0;
@@ -146,16 +146,16 @@ void draw_room(void)
 }
 
 /* ============================================================================
- *  골목
+ *  Alley
  * ========================================================================== */
 
-/* 원래: 2A68  난이도 표시 (골목 왼쪽 아래) */
+/* Original: 2A68  difficulty display (bottom left of the alley) */
 static void draw_skill_badge(void)
 {
     blit(0x1902, DW(SKILL_BADGES + ((skill & 3) << 1)), 0x0801);
 }
 
-/* 원래: 2B71  창문 네 개 한 줄 */
+/* Original: 2B71  a row of four windows */
 static void draw_window_row(uint16_t dst)
 {
     for (alley_count = 4; alley_count; alley_count--) {
@@ -164,7 +164,7 @@ static void draw_window_row(uint16_t dst)
     }
 }
 
-/* 원래: 2B8B */
+/* Original: 2B8B */
 static void draw_windows(void)
 {
     draw_window_row(0x03C5);
@@ -173,7 +173,7 @@ static void draw_windows(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2B9E  담장 (위 끝은 난수로 다른 판자), 담장의 얼룩, 바닥의 뼈다귀
+ *  Original: 2B9E  fence (top boards vary randomly), stains on the fence, bones on the floor
  * ------------------------------------------------------------------------- */
 static void draw_fence(void)
 {
@@ -197,7 +197,7 @@ static void draw_fence(void)
         blit((uint16_t)((random16() & 0x3E) + 0x3A98), BONE_SPR, 0x0501);
 }
 
-/* 원래: 2C3D  쓰레기통 하나 (뚜껑, 몸통 3칸(아래쪽 줄이면 2칸), 바닥) */
+/* Original: 2C3D  one trash can (lid, body 3 cells (2 on the bottom row), base) */
 static void draw_trash_can(uint16_t dst)
 {
     alley_ptr = dst;
@@ -212,7 +212,7 @@ static void draw_trash_can(uint16_t dst)
     blit(alley_ptr, TRASH_BOTTOM_SPR, 0x0B04);
 }
 
-/* 원래: 2C84  판마다의 쓰레기통 배치 */
+/* Original: 2C84  trash can layout per level */
 static void draw_trash_cans(void)
 {
     uint16_t i = DB(TRASH_LAYOUT_FIRST + level), dst;
@@ -228,7 +228,7 @@ static void draw_trash_cans(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2A00  골목 그리기
+ *  Original: 2A00  draw the alley
  * ------------------------------------------------------------------------- */
 void draw_alley(void)
 {
@@ -243,7 +243,7 @@ void draw_alley(void)
     reset_clotheslines();
 }
 
-/* 원래: 2A30  타이틀의 골목 (창문, 빨랫줄 없이, 쓰레기통은 1판 배치) */
+/* Original: 2A30  alley on the title screen (no windows or clotheslines, trash cans in level 1 layout) */
 void draw_title_alley(void)
 {
     uint16_t save;
@@ -261,7 +261,7 @@ void draw_title_alley(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5400  창문마다 커튼, 화분 같은 장식을 난수로
+ *  Original: 5400  random decorations such as curtains and flowerpots for each window
  * ------------------------------------------------------------------------- */
 void draw_window_decor(void)
 {

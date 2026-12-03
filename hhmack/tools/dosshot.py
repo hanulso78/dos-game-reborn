@@ -1,6 +1,6 @@
-# DOSBox 에서 도스판을 시험 모드(HHTEST)로 돌려 저장된 화면을 한 장으로 모은다
-#   python tools/dosshot.py 스크립트.txt 결과.png [exe]
-# 스크립트 줄: <틀> ch <16진> / <틀> sc <16진> / <틀> shot <이름> / <틀> quit
+# Runs the DOS build in test mode (HHTEST) in DOSBox and combines the saved screens into one image
+#   python tools/dosshot.py script.txt result.png [exe]
+# script lines: <poll> ch <hex> / <poll> sc <hex> / <poll> shot <name> / <poll> quit
 import os, sys, subprocess, glob, tempfile
 from PIL import Image
 

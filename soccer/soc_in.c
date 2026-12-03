@@ -1,4 +1,4 @@
-/* soc_in.c - MicroProse Soccer (IN_UNP.EXE) 를 tools/asm2c.py 로 옮긴 것.  손대지 말 것. */
+/* soc_in.c - MicroProse Soccer (IN_UNP.EXE) translated by tools/asm2c.py.  Do not edit. */
 #include "cpu.h"
 #include "socvga.h"
 uint32_t fast_tile(uint32_t after), fast_scroll(uint32_t after), fast_spr3(uint32_t after);
@@ -27970,7 +27970,7 @@ dispatch:
     case 0x154e3: goto L154e3;
     case 0x154e5: goto L154e5;
     }
-    if (jkey == KEY(PSPSEG, 0)) return;          /* retf 로 PSP:0000 (int 20h) */
+    if (jkey == KEY(PSPSEG, 0)) return;          /* retf to PSP:0000 (int 20h) */
     jkey = soc_unknown(jkey);
     goto dispatch;
 }

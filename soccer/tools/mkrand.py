@@ -1,5 +1,5 @@
-# 무작위 조작 대본: python tools/mkrand.py 앞대본 시작틱 끝틱 씨앗 [2p] > 결과
-#   앞대본(메뉴 고르기) 뒤에 1P(와 2P) 방향/슛 키를 무작위로 누른다
+# Random play script: python tools/mkrand.py prefixscript starttick endtick seed [2p] > result
+#   after the prefix script (menu selection), randomly presses 1P (and 2P) direction/shoot keys
 import sys, random
 pre, t0, t1, seed = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
 two = len(sys.argv) > 5

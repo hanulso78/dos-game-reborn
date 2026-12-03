@@ -1,6 +1,6 @@
 #!/bin/sh
-# 회귀 시험: test/k_*.txt 를 원본(에뮬레이터)과 옮긴 C 로 돌려 대조한다.
-#   원판 빌드(hosttest.exe) 는 자판/조이스틱 둘 다, 개선판 빌드(hostvga.exe) 는 자판으로.
+# Regression test: runs test/k_*.txt on the original (emulator) and the translated C and compares.
+#   The original build (hosttest.exe) with both keyboard and joystick, the remaster build (hostvga.exe) with keyboard.
 cd "$(dirname "$0")/.."
 export PYTHONIOENCODING=utf-8
 P=/c/python-3.12.10-embed-amd64/python.exe

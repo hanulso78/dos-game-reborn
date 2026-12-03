@@ -1,13 +1,13 @@
 # ============================================================================
-#  SOKO-BAN (Spectrum HoloByte, 1988)  -  djgpp 빌드
+#  SOKO-BAN (Spectrum HoloByte, 1988)  -  djgpp build
 # ----------------------------------------------------------------------------
 #      make -f skb.mak            SOKOBAN.EXE
 #      make -f skb.mak clean
 #
-#  SOKOBAN.EXE - 원판 SKB.EXE 를 C 로 옮긴 것 (CGA/Tandy 화면을 VGA 로 보인다)
-#       필요한 파일 : CWSDPMI.EXE 와 원판 자료 파일들 (INTRO1, LOBBY11, TAB*, ...)
-#  SOKOVGA.EXE - 개선판: 같은 게임 코드에 256색 그림자 (skbvga.c), 애드립 음악 (skbopl.c)
-#       필요한 파일 : 위에 더해 SKBVGA.DAT (tools/mkvga.py), SOUND.DAT (tools/mkmusic.py)
+#  SOKOBAN.EXE - the original SKB.EXE translated to C (shows the CGA/Tandy screen on VGA)
+#       Files needed : CWSDPMI.EXE and the original data files (INTRO1, LOBBY11, TAB*, ...)
+#  SOKOVGA.EXE - remaster: same game code with a 256-color shadow (skbvga.c), AdLib music (skbopl.c)
+#       Files needed : the above plus SKBVGA.DAT (tools/mkvga.py), SOUND.DAT (tools/mkmusic.py)
 # ============================================================================
 
 CC      = gcc

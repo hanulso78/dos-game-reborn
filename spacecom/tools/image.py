@@ -1,6 +1,6 @@
-# 메모리 그림: 원판 SPACECOM.EXE (압축 없는 MZ) 를 LOADSEG 에 올린 모습
-#   IMG[선형 - LOADSEG*16] 로 본다.  재배치 값은 모두 "LOADSEG 기준" (실제 세그먼트 = LOADSEG + 값)
-#   코드 세그먼트 = 0000 (0000-13CF), 자료/스택 세그먼트 = 013D
+# Memory image: the original SPACECOM.EXE (uncompressed MZ) loaded at LOADSEG
+#   Viewed as IMG[linear - LOADSEG*16].  Relocation values are all "relative to LOADSEG" (real segment = LOADSEG + value)
+#   code segment = 0000 (0000-13CF), data/stack segment = 013D
 import os, struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,7 +28,7 @@ def load_mz(fn):
 GH, GIMG, GREL = load_mz(os.path.join(ROOT, 'orig', EXE))
 IMG = bytearray(GIMG) + bytearray(0x10000)
 RELOC = set(GREL)
-GSEG_SYS = GH[11]           # 시작 CS
+GSEG_SYS = GH[11]           # initial CS
 CEND = DSEG * 16
 
 

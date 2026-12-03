@@ -1,5 +1,5 @@
-# 원숭이 대본: 메뉴 키와 조작 키를 무작위로 (메뉴 여기저기, 경기, 이름 넣기까지 두루 다니게)
-#   python tools/monkey.py 씨앗 끝틱 [시작대본] > 대본
+# Monkey script: random menu and control keys (wandering through menus, matches, even name entry)
+#   python tools/monkey.py seed endtick [startscript] > script
 import sys, random
 seed, t1 = int(sys.argv[1]), int(sys.argv[2])
 R = random.Random(seed)
@@ -11,7 +11,7 @@ if len(sys.argv) > 3:
             out.append(ln.split('#')[0].strip())
             t = max(t, int(ln.split()[0]) + 40)
 else:
-    out.append('400 +enter')           # 조이스틱 0
+    out.append('400 +enter')           # joystick 0
     t = 460
 MENU = [0x48, 0x50, 0x4B, 0x4D, 0x1C, 0x39]
 GAME1 = [0x11, 0x12, 0x13, 0x1f, 0x21, 0x2d, 0x2e, 0x2f]

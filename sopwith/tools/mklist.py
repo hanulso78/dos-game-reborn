@@ -1,9 +1,9 @@
-# SOPWITH2.EXE 역어셈블 목록 만들기
+# makes the SOPWITH2.EXE disassembly listing
 #   python tools/mklist.py > listing.asm
-# SOPWITH2.EXE 는 이름만 .EXE 이고 MZ 머리가 없는 COM 파일이다 (CS:0100 에 적재).
-# 코드 0100..9C5F, 데이터 세그먼트 DS = CS+09C6 (파일 9B60 부터 2625h 바이트 초기값,
-# 25AD..626C 는 시작할 때 0 으로 채우는 BSS).
-# 이름표 tools/names.txt :  "c 오프셋 이름 # 설명"  /  "d 오프셋 이름 [크기] # 설명"
+# SOPWITH2.EXE is .EXE in name only; it is a COM file with no MZ header (loaded at CS:0100).
+# code 0100..9C5F, data segment DS = CS+09C6 (2625h bytes of initial values from file 9B60,
+# 25AD..626C is BSS zero-filled at startup).
+# label file tools/names.txt :  "c offset name # description"  /  "d offset name [size] # description"
 import re, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from scan import *
@@ -67,7 +67,7 @@ while a < CEND:
         emit('    %04X  %-40s%s' % (a, txt, ('; ' + ', '.join(cm)) if cm else ''))
         if a in switches:
             vals, dflt, tg, end = switches[a]
-            emit('          ; switch: %d 개' % len(vals))
+            emit('          ; switch: %d cases' % len(vals))
             for v, t in zip(vals, tg):
                 emit('          ;   case %d (0x%x) -> %s' % (v if v < 0x8000 else v - 0x10000, v, cname(t)))
             emit('          ;   default -> %s' % cname(dflt))

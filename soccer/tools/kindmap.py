@@ -1,4 +1,4 @@
-# 시험판(hostvga, SOCDBG) 이 남긴 이름.kind 를 색 그림으로: python tools/kindmap.py 이름.bmp 결과.png
+# Turns name.kind left by the test build (hostvga, SOCDBG) into a color image: python tools/kindmap.py name.bmp result.png
 import sys
 from PIL import Image
 NAMES = ['none', 'fill', 'tile', 'spr', 'big', 'char', 'noise', 'radar', 'rest', 'cursor']

@@ -1,36 +1,36 @@
 # -*- coding: utf-8 -*-
-"""PC 스피커 소리를 애드립(OPL2) VGM 으로 바꿔 SOUND.DAT 하나로 묶는다
+"""Converts PC speaker sound to AdLib (OPL2) VGM and bundles it into a single SOUND.DAT
 
    python tools/mksound.py [--wav]
 
-   원판 소리는 채널 4 개짜리 순서기(101a:02f0 이 곡 시작, 03bc 가 1/60 초마다 한 걸음)이고,
-   스피커가 하나라 채널들을 번갈아 낸다.  여기서는 에뮬레이터로 원판 순서기를 곡마다 직접 돌려
-   채널 0 의 음 (PIT 나눗수 [f4], 음 길이 세기 [f8]) 을 1/60 초마다 받아 OPL2 VGM 으로 쓴다.
-   게임은 늘 채널 0 에 곡을 하나씩만 올리므로 곡 하나가 애드립 목소리 9 개를 다 쓴다:
-     목소리 0  리드 (여운이 긴 브라스)      목소리 1  같은 옥타브에서 살짝 어긋나게 (코러스, 두께)
-     목소리 2  베이스: 멜로디 음을 낮은 옥타브로 접어 8 분음표로 밀어 준다 (옥타브 튀지 않게)   (음악 곡만)
-     목소리 3  한 옥타브 아래 브라스, 목소리 4  5 도 아래 깨끗한 브라스: 파워 코드처럼 두껍게 (음악 곡만)
-     6..8     리듬 모드 드럼: 킥 1, 3, 3& / 스네어 2, 4 / 하이햇 없음, 네 마디마다 스네어+탐 필인 (심벌 없음)
-   박자는 원곡의 음 사이 간격에서 가장 흔한 것으로 잡는다 (한 박 20..40 프레임).
-   반복하는 곡은 순서기 상태가 처음 되풀이되는 곳을 VGM 반복 지점으로 적는다.
+   The original sound is a 4-channel sequencer (101a:02f0 starts a song, 03bc advances one step every 1/60 s),
+   and with only one speaker the channels take turns.  Here the original sequencer is run directly per song in the emulator,
+   and channel 0's notes (PIT divisor [f4], note length counter [f8]) are taken every 1/60 s and written as OPL2 VGM.
+   The game always puts only one song at a time on channel 0, so one song uses all 9 AdLib voices:
+     voice 0  lead (brass with a long tail)      voice 1  same octave, slightly detuned (chorus, thickness)
+     voice 2  bass: melody notes folded into a low octave, pushed as eighth notes (no octave jumps)   (music only)
+     voice 3  brass an octave below, voice 4  clean brass a fifth below: thick like a power chord (music only)
+     6..8     rhythm mode drums: kick on 1, 3, 3& / snare on 2, 4 / no hi-hat, snare+tom fill every four bars (no cymbal)
+   The beat is taken from the most common interval between notes of the original (20..40 frames per beat).
+   For looping songs, the first point where the sequencer state repeats is written as the VGM loop point.
 
-   SOUND.DAT : "SOCSND1\\0", 곡 수(2), [이름 8, 자리 4, 길이 4] ..., 자료들
-               이름 = S00..S15: VGM (실내와 실외의 곡 자료가 같아 한 벌만)
-                      P00: 골 함성 (8 비트 부호 없는 PCM, 11025 Hz, 사운드 블래스터로)
-                      P01: 공 차기 "퍽" (같은 형식, 크게)
-                      P02: 심판 휘슬 한 번 (킥오프), P03: 세 번 "삑 삑 삐이익" (쿼터 끝)
-   함성은 여기서 합성한다: 사람 목소리 수십 개 ("와아" 모음을 공명 필터로) + 걸러낸 잡음 + 휘파람.
+   SOUND.DAT : "SOCSND1\\0", count (2), [name 8, offset 4, length 4] ..., data
+               name = S00..S15: VGM (indoor and outdoor share the same song data, so only one set)
+                      P00: goal cheer (8-bit unsigned PCM, 11025 Hz, for the Sound Blaster)
+                      P01: kick "thump" (same format, loud)
+                      P02: one referee whistle (kickoff), P03: three "peep peep peeeep" (end of quarter)
+   The cheer is synthesized here: dozens of human voices ("waah" vowels through resonance filters) + filtered noise + whistles.
 """
 import sys, os, struct, importlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 NSONG = 16
-MAXF = 60 * 90                  # 한 곡 최대 90 초
+MAXF = 60 * 90                  # at most 90 seconds per song
 CLOCK = 3579545                 # YM3812
-SPF = 735                       # 1/60 초 = 735 샘플 (44100)
+SPF = 735                       # 1/60 s = 735 samples (44100)
 
-# 악기: (연산자 자리, 20, 40, 60, 80, E0) 두 개 + C0
+# instrument: two of (operator slot, 20, 40, 60, 80, E0) + C0
 def patch(v, mod, car, c0):
     ofs = (0, 1, 2, 8, 9, 10, 16, 17, 18)[v]
     out = []
@@ -41,17 +41,17 @@ def patch(v, mod, car, c0):
     return out
 
 
-LEAD = patch(0, (0x21, 0x1C, 0xE2, 0x24, 0x00), (0x21, 0x02, 0xE1, 0x14, 0x00), 0x0C)     # 브라스 리드 (여운 길게)
-CHORUS = patch(1, (0x21, 0x2A, 0xD2, 0x24, 0x00), (0x21, 0x0C, 0xD1, 0x14, 0x00), 0x0A)   # 같은 옥타브 코러스 (부드럽게)
-BASS = patch(2, (0x21, 0x18, 0xF3, 0x25, 0x00), (0x21, 0x00, 0xF2, 0x25, 0x00), 0x0A)     # 이어지는 베이스 (굵게)
-LOW = patch(3, (0x21, 0x1A, 0xE2, 0x24, 0x00), (0x21, 0x08, 0xE1, 0x14, 0x00), 0x0C)      # 옥타브 아래 브라스
-POWER = patch(4, (0x21, 0x1C, 0xE2, 0x24, 0x00), (0x21, 0x0E, 0xE1, 0x14, 0x00), 0x08)    # 5 도 아래 (되먹임 4, 깨끗한 브라스: 잡음처럼 지직거리지 않게)
-DRUMS = ([(0x30, 0x00), (0x50, 0x0A), (0x70, 0xA8), (0x90, 0x4C), (0xF0, 0x00),         # 킥 (목소리 6)
+LEAD = patch(0, (0x21, 0x1C, 0xE2, 0x24, 0x00), (0x21, 0x02, 0xE1, 0x14, 0x00), 0x0C)     # brass lead (long tail)
+CHORUS = patch(1, (0x21, 0x2A, 0xD2, 0x24, 0x00), (0x21, 0x0C, 0xD1, 0x14, 0x00), 0x0A)   # same-octave chorus (soft)
+BASS = patch(2, (0x21, 0x18, 0xF3, 0x25, 0x00), (0x21, 0x00, 0xF2, 0x25, 0x00), 0x0A)     # sustained bass (thick)
+LOW = patch(3, (0x21, 0x1A, 0xE2, 0x24, 0x00), (0x21, 0x08, 0xE1, 0x14, 0x00), 0x0C)      # brass an octave below
+POWER = patch(4, (0x21, 0x1C, 0xE2, 0x24, 0x00), (0x21, 0x0E, 0xE1, 0x14, 0x00), 0x08)    # a fifth below (feedback 4, clean brass: no noisy crackle)
+DRUMS = ([(0x30, 0x00), (0x50, 0x0A), (0x70, 0xA8), (0x90, 0x4C), (0xF0, 0x00),         # kick (voice 6)
           (0x33, 0x00), (0x53, 0x00), (0x73, 0xD6), (0x93, 0x4F), (0xF3, 0x00), (0xC6, 0x00),
-          (0x31, 0x01), (0x51, 0x22), (0x71, 0xFB), (0x91, 0xFB), (0xF1, 0x00),         # 하이햇 (목소리 7 앞, 작고 짧게)
-          (0x34, 0x01), (0x54, 0x08), (0x74, 0xF8), (0x94, 0x88), (0xF4, 0x00),         # 스네어 (목소리 7 뒤)
-          (0x32, 0x05), (0x52, 0x0A), (0x72, 0xF6), (0x92, 0x66), (0xF2, 0x00),         # 탐 (목소리 8 앞)
-          (0x35, 0x01), (0x55, 0x3F), (0x75, 0xFF), (0x95, 0xFF), (0xF5, 0x00),         # 심벌 (목소리 8 뒤): 쓰지 않음, 소리 없게
+          (0x31, 0x01), (0x51, 0x22), (0x71, 0xFB), (0x91, 0xFB), (0xF1, 0x00),         # hi-hat (voice 7 first, quiet and short)
+          (0x34, 0x01), (0x54, 0x08), (0x74, 0xF8), (0x94, 0x88), (0xF4, 0x00),         # snare (voice 7 second)
+          (0x32, 0x05), (0x52, 0x0A), (0x72, 0xF6), (0x92, 0x66), (0xF2, 0x00),         # tom (voice 8 first)
+          (0x35, 0x01), (0x55, 0x3F), (0x75, 0xFF), (0x95, 0xFF), (0xF5, 0x00),         # cymbal (voice 8 second): unused, silent
           (0xC7, 0x00), (0xC8, 0x00),
           (0xA6, 0x57), (0xB6, 0x05), (0xA7, 0x03), (0xB7, 0x0A), (0xA8, 0x57), (0xB8, 0x09)])
 BD, SD, TT, CY, HH = 0x10, 0x08, 0x04, 0x02, 0x01
@@ -69,7 +69,7 @@ def machine(game):
 
 
 def call(m, emu, seg, off, ax=0, si=0):
-    """원판 함수 seg:off (retf 로 끝남) 를 부르고 돌아올 때까지"""
+    """call the original function seg:off (ending in retf) and run until it returns"""
     from unicorn.x86_const import UC_X86_REG_CS, UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS, UC_X86_REG_AX, UC_X86_REG_SI
     mu = m.mu
     r, w = mu.reg_read, mu.reg_write
@@ -94,7 +94,7 @@ def capture(m, emu, image, song):
     ds = (emu.LOADSEG + 0x80) * 16
     mu = m.mu
     rd = lambda a, n=2: int.from_bytes(bytes(mu.mem_read(ds + a, n)), 'little')
-    call(m, emu, sys_seg, 0x02F0, ax=0x0A)          # 모두 멈춤
+    call(m, emu, sys_seg, 0x02F0, ax=0x0A)          # stop all
     call(m, emu, sys_seg, 0x02F0, ax=0x00, si=song)
     frames = []
     seen = {}
@@ -135,7 +135,7 @@ def onsets(frames):
 
 
 def tempo(ons):
-    """한 박 (프레임): 흔한 음 간격 중 가장 짧은 것을 두 배씩 늘려 20..40 안으로"""
+    """one beat (frames): the shortest common note interval, doubled until within 20..40"""
     import collections
     ioi = collections.Counter(b - a for a, b in zip(ons, ons[1:]))
     cands = [d for d, n in ioi.items() if d >= 5 and n >= 0.15 * max(1, len(ons) - 1)]
@@ -163,7 +163,7 @@ def to_vgm(frames, loop):
     w(0xBD, 0x20 if beat else 0x00)
     for reg, val in LEAD + CHORUS + BASS + LOW + POWER + (DRUMS if beat else []):
         w(reg, val)
-    on = [None] * 5                  # 목소리 0..4 의 (fnum, block)
+    on = [None] * 5                  # (fnum, block) of voices 0..4
     lastmel = None
     loop_off = None
     grid0 = ons[0] if ons else 0
@@ -210,9 +210,9 @@ def to_vgm(frames, loop):
             hz = 1193182.0 / div
             if cur != div or retrig:
                 press(0, fnum_block(hz))
-                fn, bl = fnum_block(hz)                             # 코러스: 같은 음을 살짝 높게
+                fn, bl = fnum_block(hz)                             # chorus: the same note slightly higher
                 press(1, (min(1023, int(fn * 1.006 + 1)), bl))
-                if beat:                                            # 파워 코드: 옥타브 아래 + 5 도 아래
+                if beat:                                            # power chord: an octave below + a fifth below
                     press(3, fnum_block(hz / 2))
                     press(4, fnum_block(hz / 1.5))
                 cur = div
@@ -221,17 +221,17 @@ def to_vgm(frames, loop):
         if beat and i >= grid0:
             t = i - grid0
             if t % eighth == 0:
-                e = (t // eighth) % 32                      # 네 마디 (8 분음표 32 개)
-                bits = 0                                    # 하이햇 없음 (칙칙 거슬림)
+                e = (t // eighth) % 32                      # four bars (32 eighth notes)
+                bits = 0                                    # no hi-hat (the hiss is grating)
                 if e % 8 in (0, 4, 5):
                     bits |= BD
                 if e % 8 in (2, 6):
                     bits |= SD
-                if e >= 28:                                 # 네 마디 끝 필인: 스네어 + 탐
+                if e >= 28:                                 # fill at the end of four bars: snare + tom
                     bits = (bits & BD) | SD | (TT if e % 2 else 0)
                 w(0xBD, 0x20 | bits)
                 drum_off = True
-                if lastmel:                                   # 베이스: 멜로디 음을 55..110 Hz 로 접어 8 분음표로
+                if lastmel:                                   # bass: melody note folded into 55..110 Hz, as eighth notes
                     bh = lastmel
                     while bh >= 110:
                         bh /= 2
@@ -240,7 +240,7 @@ def to_vgm(frames, loop):
                     press(2, fnum_block(bh))
             elif t % eighth == eighth - 1:
                 release(2)
-        data += b'\x62'                               # 1/60 초
+        data += b'\x62'                               # 1/60 s
     if loop_off is None:
         for v in range(5):
             release(v)
@@ -266,7 +266,7 @@ PCM_RATE = 11025
 
 
 def biquad_bp(x, f, q, rate=PCM_RATE):
-    """2 극 띠 통과 (공명)"""
+    """2-pole band-pass (resonance)"""
     import math
     w = 2 * math.pi * f / rate
     al = math.sin(w) / (2 * q)
@@ -284,12 +284,12 @@ def biquad_bp(x, f, q, rate=PCM_RATE):
 
 
 def crowd_cheer(secs=5.5, seed=1989):
-    """골 함성: 목소리 + 잡음 + 휘파람, 처음에 확 올라 천천히 가라앉는다"""
+    """goal cheer: voices + noise + whistles, rising sharply at first and slowly settling"""
     import math, random
     rnd = random.Random(seed)
     n = int(secs * PCM_RATE)
     out = [0.0] * n
-    # 목소리: 톱니파 -> 모음 공명 두 개 ("아" / "에")
+    # voices: sawtooth -> two vowel resonances ("ah" / "eh")
     for k in range(48):
         st = int(rnd.random() ** 1.8 * 2.6 * PCM_RATE)
         du = int((0.5 + rnd.random() * 1.6) * PCM_RATE)
@@ -312,13 +312,13 @@ def crowd_cheer(secs=5.5, seed=1989):
         g = 0.5 + rnd.random() * 0.5
         for i in range(ln):
             out[st + i] += v[i] * g
-    # 관중 웅성임: 잡음을 500..2500 Hz 로
+    # crowd murmur: noise filtered to 500..2500 Hz
     noise = [rnd.random() * 2 - 1 for _ in range(n)]
     hiss = biquad_bp(noise, 1100, 0.7)
     for i in range(n):
         t = i / PCM_RATE
         out[i] += hiss[i] * 2.2 * min(1.0, t / 0.3) * max(0.0, 1 - t / secs) ** 0.8
-    # 손가락 휘파람 두 번
+    # two finger whistles
     for st_s, f0 in ((0.35, 2300), (1.3, 2600)):
         st, du = int(st_s * PCM_RATE), int(0.55 * PCM_RATE)
         ph = 0.0
@@ -327,7 +327,7 @@ def crowd_cheer(secs=5.5, seed=1989):
             f = f0 * (1 + 0.18 * math.sin(math.pi * t))
             ph = (ph + f / PCM_RATE) % 1.0
             out[st + i] += math.sin(2 * math.pi * ph) * 0.35 * min(1, t * 10) * (1 - t)
-    # 전체 모양: 0.25 초에 꼭대기, 끝으로 가라앉음
+    # overall envelope: peak at 0.25 s, settling toward the end
     pk = max(abs(v) for v in out) or 1.0
     pcm = bytearray(n)
     for i in range(n):
@@ -339,7 +339,7 @@ def crowd_cheer(secs=5.5, seed=1989):
 
 
 def kick_thud(secs=0.16, seed=7):
-    """공 차기: 짧은 잡음 딸깍 + 음높이가 떨어지는 쿵 (크게)"""
+    """kick: short noise click + a thud with falling pitch (loud)"""
     import math, random
     rnd = random.Random(seed)
     n = int(secs * PCM_RATE)
@@ -359,7 +359,7 @@ def kick_thud(secs=0.16, seed=7):
 
 
 def whistle_blasts(blasts, seed=5):
-    """심판 휘슬: 2.6 kHz 음을 구슬이 떨듯 초당 30 번쯤 흔들고 입김 잡음을 섞는다.  blasts = [(시작초, 길이초)]"""
+    """referee whistle: a 2.6 kHz tone warbled about 30 times a second like the pea, mixed with breath noise.  blasts = [(start s, length s)]"""
     import math, random
     rnd = random.Random(seed)
     secs = max(st + du for st, du in blasts) + 0.05
@@ -402,7 +402,7 @@ def main():
                                                             to_vgm.info))
             songs.append((name, v))
     cheer = crowd_cheer()
-    wh = whistle_blasts([(0.0, 0.55)])                  # 골: 심판 휘슬 한 번이 함성 위로
+    wh = whistle_blasts([(0.0, 0.55)])                  # goal: one referee whistle over the cheer
     cheer = bytes(max(0, min(255, int(c + w * 70))) for c, w in zip(cheer, wh + [0.0] * (len(cheer) - len(wh))))
     open(os.path.join(HERE, '..', 'wav', 'cheer.raw'), 'wb').write(cheer)
     songs.append(('P00', cheer))

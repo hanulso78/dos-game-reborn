@@ -1,14 +1,14 @@
 # ============================================================================
-#  STREET SPORTS BASEBALL (Epyx 1988 IBM CGA 판) - djgpp 빌드
+#  STREET SPORTS BASEBALL (Epyx 1988 IBM CGA version) - djgpp build
 # ----------------------------------------------------------------------------
-#      make -f bb.mak            BASEBALL.EXE (원판을 옮긴 것 그대로, CGA 4색)
-#      make -f bb.mak vga        BBVGA.EXE    (256색 개선판, BBVGA.DAT 필요)
+#      make -f bb.mak            BASEBALL.EXE (straight port of the original, CGA 4 colors)
+#      make -f bb.mak vga        BBVGA.EXE    (256-color remaster, needs BBVGA.DAT)
 #      make -f bb.mak clean
 # ============================================================================
 
 CC      = gcc
 CFLAGS  = -O2 -march=i386 -mtune=i486 -Wall -Wno-unused-label -Wno-unused-variable -Wno-unused-but-set-variable -fno-strict-aliasing
-# 옮긴 코드는 함수 하나가 커서 -O1 (hhmack: -O2 가 오히려 느렸다)
+# The translated code is one huge function, so -O1 (hhmack: -O2 was actually slower)
 CODEFLAGS = -O1 -march=i386 -mtune=i486 -w -fno-strict-aliasing
 
 ORIG    = bb_ball.o bb_sel.o bbimg_ball.o bbimg_sel.o bbfont.o bbrt.o sys_dos.o

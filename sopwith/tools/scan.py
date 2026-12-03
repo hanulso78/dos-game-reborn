@@ -1,4 +1,4 @@
-# 코드 흐름 따라가기: 함수 시작점, 코드 바이트, 덮지 못한 구간
+# follow the code flow: function entry points, code bytes, uncovered ranges
 import re, struct, sys
 from capstone import *
 from capstone.x86 import *
@@ -10,7 +10,7 @@ code = {}; funcs = set(); labels = set(); switches = {}
 SWITCH = 0x99d4
 def W(a): return E[a - ORG] | (E[a - ORG + 1] << 8)
 def switch_table(a):
-    # call SWITCH / dw n / dw 값[n] / dw 기본 / dw 목적지[n]
+    # call SWITCH / dw n / dw value[n] / dw default / dw target[n]
     t = a + 3; n = W(t)
     vals = [W(t + 2 + 2 * k) for k in range(n)]
     dflt = W(t + 2 + 2 * n)

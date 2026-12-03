@@ -1,22 +1,22 @@
 /* ============================================================================
- *  graph.c  -  볼랜드 Graph 유닛 + BGI CGA 드라이버 흉내  (CGA 640x200 흑백)
+ *  graph.c  -  emulation of the Borland Graph unit + BGI CGA driver  (CGA 640x200 monochrome)
  * ----------------------------------------------------------------------------
- *  원본은 터보 파스칼 Graph 유닛에 CGA.BGI 를 링크해서 CGAHi 모드(640x200,
- *  2색)로 그렸다.  게임이 쓰는 것은
+ *  The original drew with the Turbo Pascal Graph unit linked with CGA.BGI in CGAHi mode (640x200,
+ *  2 colors).  All the game uses is
  *      PutImage, Line, Rectangle, SetColor, SetViewPort, ClearViewPort,
- *      ClearDevice  와  화면 메모리(B800:0000) 직접 쓰기(타이틀 그림),
- *      BIOS int 10h AH=06 스크롤(제작진 화면)
- *  뿐이다.
+ *      ClearDevice  and  direct writes to video memory (B800:0000) (title picture),
+ *      BIOS int 10h AH=06 scroll (credits screen)
+ *  and nothing else.
  *
- *  이 판은 640x200 1bpp 버퍼(한 줄 80바이트)에 원본과 똑같이 그리고,
- *  graph_present 가 VGA 모드 12h(640x480 16색) 가운데에 한 줄을 두 줄로 늘려
- *  (640x400) 옮긴다.  모드 12h 기본 상태(쓰기 모드 0, 맵 마스크 0Fh)에서는
- *  바이트를 그대로 쓰면 1 비트가 흰색(15), 0 비트가 검정이 된다.
- *  바뀐 것이 있을 때만 옮긴다(dirty).
+ *  This version draws exactly like the original into a 640x200 1bpp buffer (80 bytes per line),
+ *  and graph_present copies it to the middle of VGA mode 12h (640x480 16 colors), doubling each line
+ *  (640x400).  In the default mode 12h state (write mode 0, map mask 0Fh), writing
+ *  bytes as they are makes 1 bits white (15) and 0 bits black.
+ *  Copies only when something changed (dirty).
  * ========================================================================== */
 #ifdef KV_SHADOW
-/* 시험판 KVTESTV.EXE 에서는 이 파일을 shadow_* 이름으로 한 번 더 컴파일해 링크한다.
-   graph256.c 가 원판 흑백 화면을 나란히 그려 두고 색 화면 목록과 맞는지 본다 (화면에는 내보내지 않는다). */
+/* The test build KVTESTV.EXE compiles and links this file a second time under shadow_* names.
+   graph256.c draws the original monochrome screen alongside and checks it against the color scene list (it is not shown on screen). */
 #define screen                  shadow_screen
 #define graph_init              shadow_init
 #define graph_close             shadow_close
@@ -43,13 +43,13 @@
 #include "kv.h"
 
 #define VGA_ADDR    0xA0000
-#define VGA_TOP     40              /* 480 줄 가운데에 400 줄 */
+#define VGA_TOP     40              /* 400 lines in the middle of 480 */
 
-unsigned char screen[SCREEN_H * SCREEN_BPL];     /* 원래 B800:0000 (인터레이스를 풀어 놓은 것) */
+unsigned char screen[SCREEN_H * SCREEN_BPL];     /* originally B800:0000 (de-interlaced) */
 
 static int dirty;
 
-/* Graph 유닛 상태 (원래 DS:CDAA.. 뷰포트, DS:CD96 색) */
+/* Graph unit state (originally DS:CDAA.. viewport, DS:CD96 color) */
 static int vp_x1, vp_y1, vp_x2, vp_y2, vp_clip;
 static int draw_color;
 
@@ -73,8 +73,8 @@ static void put_pixel(int x, int y, int c)
 }
 
 /* ---------------------------------------------------------------------------
- *  InitGraph(CGA, CGAHi)  -  원본 0000:35A7
- *  BGI 가 모드를 바꾸면 화면이 지워지고 뷰포트는 전체 화면, 색은 최대색(1).
+ *  InitGraph(CGA, CGAHi)  -  original 0000:35A7
+ *  When BGI changes the mode, the screen is cleared, the viewport is the full screen, the color is the max color (1).
  * ------------------------------------------------------------------------- */
 void graph_init(void)
 {
@@ -87,7 +87,7 @@ void graph_init(void)
     dirty = 1;
 }
 
-/* CloseGraph - 텍스트 모드로 돌아간다 */
+/* CloseGraph - return to text mode */
 void graph_close(void)
 {
 #ifndef KV_SHADOW
@@ -96,8 +96,8 @@ void graph_close(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원본에 없던 것.  원본은 화면 메모리에 바로 그렸다.
- *  기다리는 곳(Delay, 키 읽기)에서 부른다.
+ *  Not in the original.  The original drew directly into video memory.
+ *  Called from the waiting spots (Delay, key reads).
  * ------------------------------------------------------------------------- */
 void graph_present(void)
 {
@@ -124,9 +124,9 @@ void graph_touch(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원본이 CGA 화면 메모리(B800:0000)를 Move 로 통째로 읽고 쓴 곳 흉내.
- *  화면 메모리 배치: 0000..1F3F 짝수 줄(100줄 x 80), 2000..3F3F 홀수 줄.
- *  n 바이트만 옮긴다 (원본은 $3F48, $3EE4 처럼 끝을 조금 덜 옮기기도 했다).
+ *  Emulates where the original read and wrote the whole CGA video memory (B800:0000) with Move.
+ *  Video memory layout: 0000..1F3F even lines (100 lines x 80), 2000..3F3F odd lines.
+ *  Copies only n bytes (the original sometimes copied slightly less than the end, like $3F48, $3EE4).
  * ------------------------------------------------------------------------- */
 static int cga_to_line(int ofs, int *x)
 {
@@ -134,7 +134,7 @@ static int cga_to_line(int ofs, int *x)
     int rel = ofs & 0x1FFF;
 
     if (rel >= (SCREEN_H / 2) * SCREEN_BPL)
-        return -1;                              /* 뱅크 끝의 빈 곳 */
+        return -1;                              /* gap at the end of a bank */
     *x = rel % SCREEN_BPL;
     return (rel / SCREEN_BPL) * 2 + bank;
 }
@@ -164,8 +164,8 @@ void graph_from_cga(const unsigned char *src, int n)
 }
 
 /* ---------------------------------------------------------------------------
- *  BIOS int 10h AH=06 (창 위로 스크롤) 를 그래픽 모드 6 에서 한 것과 같게.
- *  글자 칸은 8x8, lines=0 이면 창을 지운다.  빈 줄은 attr 의 0비트 색.
+ *  Same as BIOS int 10h AH=06 (scroll window up) in graphics mode 6.
+ *  Character cells are 8x8, lines=0 clears the window.  Blank lines use the color of bit 0 of attr.
  * ------------------------------------------------------------------------- */
 void graph_bios_scroll_up(int lines, int top, int left, int bottom, int right, int attr)
 {
@@ -190,11 +190,11 @@ void graph_bios_scroll_up(int lines, int top, int left, int bottom, int right, i
 }
 
 /* ---------------------------------------------------------------------------
- *  PutImage(x, y, bitmap, op)   Graph 0C93:0E93 + CGA 드라이버 restorebitmap
- *  bitmap = word 폭-1, word 높이-1, 줄마다 (폭+7)/8 바이트.
- *  Graph 유닛은 화면 아래 끝에서만 높이를 자르고, 오른쪽 끝을 넘거나
- *  왼쪽/위가 음수이면 아예 그리지 않는다.
- *  op: 0 COPY, 1 XOR, 2 OR, 3 AND, 4 NOT(뒤집어서 COPY)
+ *  PutImage(x, y, bitmap, op)   Graph 0C93:0E93 + CGA driver restorebitmap
+ *  bitmap = word width-1, word height-1, (width+7)/8 bytes per line.
+ *  The Graph unit clips the height only at the bottom of the screen; if the image goes past the right edge
+ *  or left/top is negative, it is not drawn at all.
+ *  op: 0 COPY, 1 XOR, 2 OR, 3 AND, 4 NOT(COPY inverted)
  * ------------------------------------------------------------------------- */
 void graph_put_image(int x, int y, const unsigned char *img, int op)
 {
@@ -212,10 +212,10 @@ void graph_put_image(int x, int y, const unsigned char *img, int op)
         h1 = lim;
     if ((long)x + (long)w1 > SCREEN_W - 1 || x < 0 || y < 0)
         return;
-    if (y + (int)h1 > SCREEN_H - 1)            /* 원본은 화면 밖을 썼다 - 여기서는 자른다 */
+    if (y + (int)h1 > SCREEN_H - 1)            /* the original wrote off screen - here it is clipped */
         h1 = SCREEN_H - 1 - y;
 
-    /* 드라이버는 COPY/AND/NOT 만 폭 밖의 비트를 막고, XOR/OR 은 마지막 바이트를 통째로 쓴다 */
+    /* The driver masks bits beyond the width only for COPY/AND/NOT; XOR/OR write the whole last byte */
     nbits = (op == 1 || op == 2) ? bpr * 8 : (int)w1 + 1;
 
     for (row = 0; row <= (int)h1; row++, src += bpr) {
@@ -243,14 +243,14 @@ void graph_put_image(int x, int y, const unsigned char *img, int op)
     dirty = 1;
 }
 
-/* SetColor - CGAHi 에서 드라이버는 0 이 아니면 1 로 쓴다 */
+/* SetColor - in CGAHi the driver writes 1 for anything non-zero */
 void graph_set_color(int c)
 {
     draw_color = (c & 0xFF) != 0;
 }
 
 /* ---------------------------------------------------------------------------
- *  Line(x1, y1, x2, y2)  - 뷰포트 기준 좌표, 뷰포트 밖은 잘린다.
+ *  Line(x1, y1, x2, y2)  - viewport-relative coordinates, clipped outside the viewport.
  * ------------------------------------------------------------------------- */
 void graph_line(int x1, int y1, int x2, int y2)
 {
@@ -279,7 +279,7 @@ void graph_line(int x1, int y1, int x2, int y2)
     dirty = 1;
 }
 
-/* Rectangle = 선 넷 (Graph 0C93:0CC2 와 같은 순서) */
+/* Rectangle = four lines (same order as Graph 0C93:0CC2) */
 void graph_rectangle(int x1, int y1, int x2, int y2)
 {
     graph_line(x1, y1, x2, y1);
@@ -288,7 +288,7 @@ void graph_rectangle(int x1, int y1, int x2, int y2)
     graph_line(x1, y2, x1, y1);
 }
 
-/* SetViewPort - 잘못된 값이면 무시 (원본은 GraphResult = grError) */
+/* SetViewPort - ignored if values are invalid (original: GraphResult = grError) */
 void graph_set_viewport(int x1, int y1, int x2, int y2, int clip)
 {
     if (x1 < 0 || y1 < 0 || x2 > SCREEN_W - 1 || y2 > SCREEN_H - 1 || x2 < x1 || y2 < y1)
@@ -297,7 +297,7 @@ void graph_set_viewport(int x1, int y1, int x2, int y2, int clip)
     vp_clip = clip & 0xFF;
 }
 
-/* ClearViewPort - 뷰포트를 배경색(0)으로 */
+/* ClearViewPort - fill the viewport with the background color (0) */
 void graph_clear_viewport(void)
 {
     int y;
@@ -310,14 +310,14 @@ void graph_clear_viewport(void)
     dirty = 1;
 }
 
-/* ClearDevice - 드라이버가 BIOS 스크롤로 화면 전체를 지운다 */
+/* ClearDevice - the driver clears the whole screen with a BIOS scroll */
 void graph_clear_device(void)
 {
     memset(screen, 0, sizeof screen);
     dirty = 1;
 }
 
-/* 시험판(KV_TEST): 지금 화면을 PBM 으로 */
+/* Test build (KV_TEST): current screen as PBM */
 void graph_dump(const char *name)
 {
     char path[80];

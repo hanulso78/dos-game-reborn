@@ -1,10 +1,10 @@
-/* hanfont.h  -  한글 글자 (개선판) */
+/* hanfont.h  -  Hangul text (remaster) */
 #ifndef HANFONT_H
 #define HANFONT_H
 
-#define HAN_H   12      /* 글자 높이 */
-#define HAN_W   12      /* 한글 폭 */
-#define ASC_W   6       /* 로마자 폭 */
+#define HAN_H   12      /* glyph height */
+#define HAN_W   12      /* Hangul width */
+#define ASC_W   6       /* Latin width */
 
 int  han_load(const char *hangul, const char *latin);
 int  han_width(const char *s);

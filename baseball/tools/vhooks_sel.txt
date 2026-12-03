@@ -1,9 +1,9 @@
-; SELECT 256색판 갈고리 (bbvga.c bbvga_hook)
-0000:2357   ; RLE 풀기 시작 (DS:SI -> B800:DI): 제목 8492, 동네 c132, 아이들 9f92
-0000:2384   ; 끝 (ret)
-0000:2607   ; 얼굴 사진 옮기기 시작 (DS:SI 92x70 -> B800:0)
-0000:262b   ; 끝
-0000:240d   ; 위 72 줄 지우기 (검정) 시작 -> 그림자 무효
-0000:242e   ; 끝
-0000:16eb   ; 화면 전체 지우기 시작
-0000:16fc   ; 끝
+; SELECT 256-color build hooks (bbvga.c bbvga_hook)
+0000:2357   ; start of RLE unpack (DS:SI -> B800:DI): title 8492, neighborhood c132, kids 9f92
+0000:2384   ; end (ret)
+0000:2607   ; start of face photo copy (DS:SI 92x70 -> B800:0)
+0000:262b   ; end
+0000:240d   ; start of clearing the top 72 rows (black) -> shadow invalid
+0000:242e   ; end
+0000:16eb   ; start of full screen clear
+0000:16fc   ; end

@@ -1,4 +1,4 @@
-# 1차 흐름 추적: 함수/간접분기/인터럽트/포트 목록
+# First-pass flow trace: list of functions/indirect branches/interrupts/ports
 import struct, sys, collections
 from capstone import *
 from capstone.x86 import *

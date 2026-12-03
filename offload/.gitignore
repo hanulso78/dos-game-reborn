@@ -1,4 +1,4 @@
-# 빌드 결과물
+# Build outputs
 *.o
 *.vo
 /obj_host/
@@ -7,10 +7,10 @@
 /hosttest.exe
 /hostvga.exe
 /hostvgad.exe
-# 원판 실행 파일 (저장소에 넣지 않음 - 직접 구해서 orig/ 에 둔다)
+# Original executable (not kept in the repository - obtain it yourself and put it in orig/)
 /OFFROAD.EXE
 /orig/
-# 시험/작업 찌꺼기
+# Test/work leftovers
 _*
 __pycache__/
 *.BMP

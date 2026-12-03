@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""256색 리마스터 자료 -> orvgatab.c
+"""256-color remaster data -> orvgatab.c
 
    python tools/mkvga.py
 
-   - 팔레트: 0-15 EGA, 16-99 테마 (하늘 32 / 먼 산 8 / 산 몸 16 / 능선 4 / 땅 20 / 별 4),
-             100-255 재질 램프 16 단 x 9 (빨강 도장, 금, 초록, 강철, 불, 돌, 나무, 국방, 보라) + 글자 12
-   - 테마: 레벨 0(제목)~8 마다 하늘/산/땅 색 (팔레트만 바뀐다)
-   - 스프라이트 그림: 원판 CGA 스프라이트(tools/sprites.txt: tools/sprites.py 가 모은 주소)를 재질 램프로
-     입체 칠 (위가 밝고, 윗가장자리 빛, 아랫가장자리 그늘).  둘러싸인 검은 점(타이어, 창)은 어둡게 채운다.
-   - 무늬: 산 몸 (128x64), 땅 (256x20), 먼 산 높이 (1024), 별 (512x160 성긴 점)
+   - Palette: 0-15 EGA, 16-99 theme (sky 32 / far mountains 8 / mountain body 16 / ridge 4 / ground 20 / stars 4),
+             100-255 material ramps 16 steps x 9 (red paint, gold, green, steel, fire, stone, wood, army, purple) + text 12
+   - Themes: sky/mountain/ground colors per level 0 (title)~8 (only the palette changes)
+   - Sprite art: original CGA sprites (tools/sprites.txt: addresses collected by tools/sprites.py) painted with material ramps
+     in 3D (lighter on top, light on the top edge, shadow on the bottom edge).  Enclosed black dots (tires, windows) are filled dark.
+   - Patterns: mountain body (128x64), ground (256x20), far mountain heights (1024), stars (512x160 sparse dots)
 """
 import sys, os, glob, math, random, colorsys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,7 +27,7 @@ def lerp(a, b, t):
 
 
 def ramp(stops, n):
-    """stops: [(t, rgb)...] -> n 색"""
+    """stops: [(t, rgb)...] -> n colors"""
     out = []
     for i in range(n):
         t = i / (n - 1)
@@ -39,7 +39,7 @@ def ramp(stops, n):
     return out
 
 
-# ---- 재질 램프 (어두움 -> 밝음, 16 단) ----
+# ---- material ramps (dark -> bright, 16 steps) ----
 MAT = {
     'red':    [(0, (40, 4, 8)), (0.45, (170, 20, 24)), (0.8, (250, 80, 60)), (1, (255, 220, 200))],
     'gold':   [(0, (50, 28, 0)), (0.45, (190, 130, 10)), (0.8, (255, 215, 60)), (1, (255, 255, 210))],
@@ -53,44 +53,44 @@ MAT = {
 }
 MATS = ['red', 'gold', 'green', 'steel', 'fire', 'stone', 'wood', 'olive', 'purple']
 MBASE = {m: 100 + 16 * k for k, m in enumerate(MATS)}
-TEXT_BASE = 244          # 글자 12: 빨강 4, 금 4, 초록 4 (위 -> 아래 그러데이션)
+TEXT_BASE = 244          # text 12: red 4, gold 4, green 4 (top -> bottom gradient)
 
-# ---- 테마 (레벨 0..8) ----
-#   하늘: 위 -> 아래 32 단, 먼 산 8, 산 몸 16 (능선 쪽 밝음 -> 아래 어두움), 능선 4, 땅 20, 별 4
+# ---- themes (levels 0..8) ----
+#   sky: top -> bottom 32 steps, far mountains 8, mountain body 16 (bright at ridge -> dark below), ridge 4, ground 20, stars 4
 THEMES = [
-    # 0 제목: 노을
+    # 0 title: sunset
     dict(sky=[(0, (20, 10, 60)), (0.55, (150, 50, 110)), (0.85, (250, 130, 70)), (1, (255, 200, 110))],
          far=((90, 50, 110), (130, 70, 120)), mtn=((170, 80, 70), (60, 25, 40)), ridge=(255, 170, 120),
          ground=((150, 100, 50), (90, 55, 25)), grass=(80, 140, 40), stars=0),
-    # 1 사막 낮
+    # 1 desert day
     dict(sky=[(0, (30, 80, 190)), (0.6, (90, 160, 235)), (1, (210, 230, 250))],
          far=((150, 160, 200), (175, 180, 210)), mtn=((205, 140, 80), (120, 70, 35)), ridge=(255, 220, 160),
          ground=((200, 150, 90), (130, 90, 45)), grass=(110, 160, 50), stars=0),
-    # 2 붉은 바위 협곡 (늦은 오후)
+    # 2 red rock canyon (late afternoon)
     dict(sky=[(0, (40, 70, 160)), (0.6, (120, 150, 220)), (1, (250, 210, 160))],
          far=((160, 120, 150), (190, 150, 160)), mtn=((200, 80, 40), (100, 30, 20)), ridge=(255, 160, 100),
          ground=((190, 110, 60), (120, 60, 30)), grass=(120, 150, 40), stars=0),
-    # 3 노을
+    # 3 sunset
     dict(sky=[(0, (30, 20, 80)), (0.5, (170, 60, 100)), (0.85, (255, 140, 60)), (1, (255, 220, 120))],
          far=((110, 50, 100), (150, 70, 100)), mtn=((120, 50, 70), (40, 15, 30)), ridge=(255, 150, 90),
          ground=((140, 80, 50), (70, 35, 20)), grass=(90, 120, 40), stars=0),
-    # 4 밤 (달빛)
+    # 4 night (moonlight)
     dict(sky=[(0, (2, 4, 20)), (0.7, (15, 30, 80)), (1, (40, 70, 130))],
          far=((25, 35, 70), (35, 50, 90)), mtn=((60, 70, 110), (12, 15, 35)), ridge=(170, 200, 255),
          ground=((80, 80, 100), (40, 40, 55)), grass=(40, 90, 60), stars=1),
-    # 5 새벽 안개
+    # 5 dawn fog
     dict(sky=[(0, (60, 80, 140)), (0.6, (170, 160, 190)), (1, (255, 210, 190))],
          far=((150, 150, 180), (180, 175, 200)), mtn=((110, 120, 140), (50, 55, 75)), ridge=(230, 235, 255),
          ground=((150, 140, 120), (90, 80, 70)), grass=(90, 140, 80), stars=0),
-    # 6 초원 낮
+    # 6 grassland day
     dict(sky=[(0, (20, 90, 200)), (0.6, (80, 170, 240)), (1, (190, 230, 255))],
          far=((120, 160, 200), (150, 185, 210)), mtn=((70, 140, 70), (20, 60, 30)), ridge=(190, 255, 160),
          ground=((140, 110, 70), (80, 60, 35)), grass=(70, 170, 50), stars=0),
-    # 7 화산 (붉은 밤)
+    # 7 volcano (red night)
     dict(sky=[(0, (10, 0, 0)), (0.6, (70, 10, 10)), (1, (200, 60, 20))],
          far=((60, 20, 20), (90, 30, 20)), mtn=((70, 40, 40), (20, 10, 12)), ridge=(255, 110, 40),
          ground=((70, 50, 45), (35, 25, 22)), grass=(90, 70, 30), stars=0),
-    # 8 눈 덮인 산 (겨울 낮)
+    # 8 snowy mountains (winter day)
     dict(sky=[(0, (40, 90, 170)), (0.6, (130, 180, 230)), (1, (230, 240, 255))],
          far=((170, 185, 210), (200, 210, 225)), mtn=((235, 240, 250), (110, 125, 150)), ridge=(255, 255, 255),
          ground=((220, 225, 235), (150, 160, 175)), grass=(140, 160, 150), stars=0),
@@ -101,14 +101,14 @@ def theme_colors(th):
     c = []
     c += ramp(th['sky'], 32)                                       # 16-47
     c += ramp([(0, th['far'][0]), (1, th['far'][1])], 8)          # 48-55
-    c += ramp([(0, th['mtn'][1]), (1, th['mtn'][0])], 16)         # 56-71 (어두움 -> 밝음)
+    c += ramp([(0, th['mtn'][1]), (1, th['mtn'][0])], 16)         # 56-71 (dark -> bright)
     r = th['ridge']
     c += [lerp(th['mtn'][0], r, t) for t in (0.4, 0.65, 0.85, 1.0)]   # 72-75
     g0, g1 = th['ground']
-    c += ramp([(0, g1), (1, g0)], 16)                              # 76-91 땅 (어두움 -> 밝음)
+    c += ramp([(0, g1), (1, g0)], 16)                              # 76-91 ground (dark -> bright)
     gr = th['grass']
-    c += [lerp(gr, (0, 0, 0), 0.45), lerp(gr, (0, 0, 0), 0.2), gr, lerp(gr, (255, 255, 200), 0.35)]   # 92-95 풀 가장자리
-    c += [(255, 255, 255), (200, 210, 255), (255, 240, 200), (140, 150, 200)]                  # 96-99 별
+    c += [lerp(gr, (0, 0, 0), 0.45), lerp(gr, (0, 0, 0), 0.2), gr, lerp(gr, (255, 255, 200), 0.35)]   # 92-95 grass edge
+    c += [(255, 255, 255), (200, 210, 255), (255, 240, 200), (140, 150, 200)]                  # 96-99 stars
     assert len(c) == 84
     return c
 
@@ -118,7 +118,7 @@ def base_palette():
     pal += theme_colors(THEMES[0])
     for m in MATS:
         pal += ramp(MAT[m], 16)
-    # 글자: 빨강 4, 금 4, 초록 4 (위 밝음 -> 아래 진함)
+    # text: red 4, gold 4, green 4 (light on top -> deep at bottom)
     pal += [(255, 175, 110), (255, 100, 55), (235, 45, 35), (190, 20, 30)]
     pal += [(255, 255, 200), (255, 230, 90), (240, 170, 20), (170, 100, 0)]
     pal += [(220, 255, 210), (120, 255, 120), (40, 200, 70), (10, 120, 40)]
@@ -126,7 +126,7 @@ def base_palette():
     return pal
 
 
-# ---- 스프라이트 재질 (CGA 색 1=초록 2=빨강 3=노랑) ----
+# ---- sprite materials (CGA color 1=green 2=red 3=yellow) ----
 def mats_for(a):
     if a == 0x6be0:
         return {2: 'red', 3: 'steel', 1: 'green'}, 'truck'
@@ -137,17 +137,17 @@ def mats_for(a):
     if a == 0x6ccf:
         return {3: 'fire', 2: 'fire', 1: 'fire'}, 'glow'
     if 0x6cda <= a <= 0x6de8:
-        return {3: 'fire', 2: 'red', 1: 'fire'}, 'fire'      # 트럭이 부서질 때 먼지/불 구름
+        return {3: 'fire', 2: 'red', 1: 'fire'}, 'fire'      # dust/fire cloud when the truck crashes
     if 0x71ff <= a <= 0x7263 or a == 0x7ab4:
-        return {1: 'gold', 2: 'gold', 3: 'gold'}, 'glow'      # 점수 숫자, NEW LEVEL
+        return {1: 'gold', 2: 'gold', 3: 'gold'}, 'glow'      # score digits, NEW LEVEL
     if 0x728d <= a <= 0x72b3:
-        return {3: 'wood', 2: 'red', 1: 'wood'}, ''          # 새 날갯짓
+        return {3: 'wood', 2: 'red', 1: 'wood'}, ''          # bird wing flap
     if 0x72d7 <= a <= 0x76c3:
         return {3: 'steel', 2: 'red', 1: 'green'}, ''
     if a == 0x7729:
         return {3: 'steel', 2: 'red', 1: 'green'}, ''
     if a == 0x776e:
-        return {2: 'red', 3: 'steel', 1: 'green'}, ''         # 적 버기카
+        return {2: 'red', 3: 'steel', 1: 'green'}, ''         # enemy buggy
     if 0x77ca <= a <= 0x7a6c:
         return {3: 'wood', 2: 'wood', 1: 'wood'}, 'crate'
     if a in (0x7af6, 0x7afe):
@@ -180,7 +180,7 @@ def sprite_pixels(a, w, h):
 
 
 def enclosed(px):
-    """0 인 점 중 테두리에서 0 을 따라 닿지 않는 것 (타이어/창 같은 속)"""
+    """Zero dots that cannot be reached from the border through zeros (interiors like tires/windows)"""
     h, W = len(px), len(px[0])
     out = [[False] * W for _ in range(h)]
     seen = [[False] * W for _ in range(h)]
@@ -216,20 +216,20 @@ def paint(a, w, h):
                 if inside[y][x] and kind not in ('fire',):
                     m = mats.get(2) or 'steel'
                     if kind == 'truck':
-                        art[y * W + x] = MBASE['steel'] + (7 if y < 4 else 1)     # 유리창 / 휠 속
+                        art[y * W + x] = MBASE['steel'] + (7 if y < 4 else 1)     # window glass / wheel interior
                     else:
                         art[y * W + x] = MBASE[m] + 1
                 continue
             m = mats.get(v, 'steel')
-            # 기본 밝기: CGA 색의 밝기 차이를 살린다 (노랑 > 빨강 > 초록 같은 재질 안에서)
+            # Base brightness: keep the brightness differences of CGA colors (yellow > red > green within the same material)
             L = {3: 0.66, 2: 0.52, 1: 0.58}[v] if len(set(mats.values())) == 1 else 0.6
-            L += 0.22 * (0.5 - y / max(1, h - 1))             # 위가 밝다
+            L += 0.22 * (0.5 - y / max(1, h - 1))             # lighter on top
             if not on(x, y - 1):
-                L += 0.22                                     # 윗가장자리 빛
+                L += 0.22                                     # top edge light
             if not on(x - 1, y):
                 L += 0.08
             if not on(x, y + 1):
-                L -= 0.22                                     # 아랫가장자리 그늘
+                L -= 0.22                                     # bottom edge shadow
             if not on(x + 1, y):
                 L -= 0.08
             if kind == 'fire':
@@ -243,7 +243,7 @@ def paint(a, w, h):
             elif kind == 'glow':
                 L += 0.15
             if kind == 'truck':
-                # 바퀴 (8 줄 아래): 노랑 = 고무 타이어, 빨강 = 은색 휠.  위 노랑 = 철제 지붕 틀
+                # Wheels (8 rows down): yellow = rubber tire, red = silver rim.  Yellow above = steel roof frame
                 if y >= 8:
                     if v == 3:
                         m, L = 'steel', 0.12 + (0.12 if not on(x, y - 1) else 0) + (0.06 if y <= 9 else 0)
@@ -252,7 +252,7 @@ def paint(a, w, h):
                 elif v == 3:
                     m, L = 'steel', 0.85 if y == 0 else 0.6
                 elif v == 2 and y >= 4 and x == W - 1:
-                    m, L = 'gold', 0.95       # 전조등
+                    m, L = 'gold', 0.95       # headlight
             k = max(0, min(15, int(round(L * 15))))
             art[y * W + x] = MBASE[m] + k
     return art
@@ -266,7 +266,7 @@ def main():
             spr[int(p[0], 16)] = (int(p[1][1:]), int(p[2][1:]))
     pal = base_palette()
     themes = [theme_colors(t) for t in THEMES]
-    o = ['/* orvgatab.c - tools/mkvga.py 가 만든다 (256색 리마스터 자료).  손대지 말 것. */',
+    o = ['/* orvgatab.c - generated by tools/mkvga.py (256-color remaster data).  Do not edit. */',
          '#include <stdint.h>', '']
     o.append('const uint8_t orv_pal[768] = {')
     o.append(','.join(str(v) for c in pal for v in c) + '};')
@@ -275,7 +275,7 @@ def main():
         o.append('{' + ','.join(str(v) for c in t for v in c) + '},')
     o.append('};')
     o.append('const uint8_t orv_theme_stars[%d] = {%s};' % (len(THEMES), ','.join(str(t['stars']) for t in THEMES)))
-    # 스프라이트
+    # sprites
     pool = []
     rows = []
     for a, (w, h) in sorted(spr.items()):
@@ -289,7 +289,7 @@ def main():
     for k in range(0, len(pool), 40):
         o.append(','.join(str(v) for v in pool[k:k + 40]) + ',')
     o.append('};')
-    # 무늬: 산 몸 128x64 (0..15 더함 값의 흔들림 -8..7 을 0..15 로), 땅 256x20 (0..15), 먼 산 높이 1024
+    # Patterns: mountain body 128x64 (jitter -8..7 of the 0..15 add value stored as 0..15), ground 256x20 (0..15), far mountain heights 1024
     tm = []
     for y in range(64):
         for x in range(128):
@@ -302,11 +302,11 @@ def main():
         for x in range(256):
             base = 13 - y * 0.45
             n = R.uniform(-1.6, 1.6) + math.sin(x * 0.7 + y) * 0.6
-            # 바퀴 자국 두 줄
+            # two lines of tire tracks
             if y in (6, 7, 13, 14):
                 n -= 3
             if (x * 7 + y * 13) % 37 == 0:
-                n += 3          # 자갈
+                n += 3          # gravel
             tg.append(max(0, min(15, int(round(base + n)))))
     o.append('const uint8_t orv_tex_gnd[20 * 256] = {' + ','.join(map(str, tg)) + '};')
     fh = []

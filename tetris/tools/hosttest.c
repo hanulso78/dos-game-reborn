@@ -1,15 +1,15 @@
 /* ============================================================================
- *  hosttest.c  -  옮긴 C(ttcode.c)를 PC(mingw)에서 돌리는 대조 시험판
+ *  hosttest.c  -  comparison test build running the translated C (ttcode.c) on the PC (mingw)
  * ----------------------------------------------------------------------------
- *  tools/emu.py 와 똑같은 규칙으로 BIOS/DOS 를 흉내 낸다:
- *    - 시계(int 1Ah AH=0)는 읽을 때마다 한 틱
- *    - 키는 목록에서: (기다릴 폴 수, 키).  int 16h AH=1 이 "없음"을 그만큼 돌려준 뒤 낸다
- *    - 게임이 BIOS 자판 버퍼를 비우면(0:041C 쓰기) 들여다본 키를 버린다
- *    - 파일은 게임 폴더에서 읽기만 한다 (쓰기는 메모리 안에서만)
- *  인터럽트마다 레지스터를, 키 입력 때마다 메모리 CRC 를 기록한다 (emu.py 와 같은 형식)
+ *  Emulates BIOS/DOS by exactly the same rules as tools/emu.py:
+ *    - the clock (int 1Ah AH=0) advances one tick per read
+ *    - keys come from a list: (polls to wait, key).  int 16h AH=1 returns "none" that many times, then delivers it
+ *    - when the game flushes the BIOS keyboard buffer (writing 0:041C), the peeked key is dropped
+ *    - files are only read from the game folder (writes stay in memory)
+ *  Logs registers at every interrupt and a memory CRC at every key input (same format as emu.py)
  *
- *  hosttest 기록파일 조이스틱(y/n) 키목록파일 [게임폴더]
- *     키목록: 줄마다 "기다릴폴수 키값(16진)"
+ *  hosttest logfile joystick(y/n) keylistfile [gamefolder]
+ *     key list: per line "pollstowait keyvalue(hex)"
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +22,7 @@
 static const char *shotdir;
 static int nshot;
 
-/* 배경음악은 도스 판에만 있다 (애드립).  PC 대조 시험판에서는 빈 껍데기 */
+/* Background music exists only in the DOS build (AdLib).  Empty stubs in the PC comparison test build */
 long music_writes, music_us, music_polls;
 void music_want(int w) { (void)w; }
 void music_poll(void) { }
@@ -30,7 +30,7 @@ void music_off(void) { }
 int music_found(void) { return 0; }
 int music_done(int w) { (void)w; return 1; }
 
-/* 개선판 화면을 BMP 로 (키를 기다릴 때마다) */
+/* remaster screen to BMP (every time a key is awaited) */
 static void vga_shot(void)
 {
     static uint8_t buf[64000];
@@ -79,7 +79,7 @@ static FILE *trace;
 static unsigned long nint, dumpat;
 static const char *gamedir = ".";
 
-/* ---- 키 ---- */
+/* ---- keys ---- */
 static int nkeys, kp;
 static unsigned kwait[4096], kval[4096];
 static unsigned waitcnt, polls;
@@ -87,13 +87,13 @@ static int peeked, ext = -1;
 static char answers[2];
 static int nans;
 
-/* ---- 시계, 포트 ---- */
+/* ---- clock, ports ---- */
 static uint32_t ticks;
 static uint8_t port61;
 static uint8_t vmode = 3;
 static int row, col;
 
-/* ---- 파일 ---- */
+/* ---- files ---- */
 typedef struct {
     int used;
     uint8_t *data;
@@ -151,7 +151,7 @@ static int peek_key(int blocking)
 {
     if (kp >= nkeys)
         return -1;
-    if (kwait[kp] == 0xFFFFFFFFu)           /* 막고 읽을 때만 내는 키 */
+    if (kwait[kp] == 0xFFFFFFFFu)           /* key delivered only on blocking reads */
         return blocking ? (int)kval[kp] : -1;
     if (waitcnt < kwait[kp]) {
         waitcnt++;
@@ -211,7 +211,7 @@ void int16(void)
 
     trace_int(0x16);
 #ifdef TTVGA
-    {   /* TTSHOTPOLL=N: 들여다보기 N 번마다 화면도 */
+    {   /* TTSHOTPOLL=N: also capture the screen every N peeks */
         static long every = -1, cnt;
         if (every < 0)
             every = getenv("TTSHOTPOLL") ? atol(getenv("TTSHOTPOLL")) : 0;
@@ -248,7 +248,7 @@ void int1a(void)
 {
     trace_int(0x1A);
 #ifdef TTVGA
-    {   /* TTSHOTTICK=N: 시계 읽기 N 번마다 화면도 */
+    {   /* TTSHOTTICK=N: also capture the screen every N clock reads */
         static long every = -1, cnt;
         if (every < 0)
             every = getenv("TTSHOTTICK") ? atol(getenv("TTSHOTTICK")) : 0;
@@ -266,7 +266,7 @@ void int1a(void)
     }
 }
 
-/* 0040:xxxx 를 읽기 앞서: 시계는 읽을 때마다 한 틱 (에뮬레이터와 같은 규칙) */
+/* before reading 0040:xxxx: the clock advances one tick per read (same rule as the emulator) */
 void bios_sync(uint16_t at)
 {
     if (at != 0x046C)
@@ -351,7 +351,7 @@ void int21(void)
         FILE *fp = NULL;
         long len = 0;
         uint8_t *data = NULL;
-        {   /* 도스 8.3: 이름 8 자, 확장자 3 자로 자른다 */
+        {   /* DOS 8.3: truncate to an 8-char name and 3-char extension */
             char b[16], *q = b, *dot = strchr(nm, '.');
             int n = 0;
             while (nm[n] && nm[n] != '.' && n < 8)
@@ -446,7 +446,7 @@ void int21(void)
             files[h].used = 0;
         }
         break;
-    case 0x48: {                            /* 메모리 할당 */
+    case 0x48: {                            /* memory allocation */
         static uint16_t freeseg;
         if (!freeseg)
             freeseg = (uint16_t)(PSPSEG + 0xA8C + 1);
@@ -457,7 +457,7 @@ void int21(void)
     case 0x49:
     case 0x4A:
         break;
-    case 0x2C:                              /* 시각: 늘 같은 값 */
+    case 0x2C:                              /* time: always the same value */
         CX = 0x0C1E;
         DX = 0x0B2D;
         break;

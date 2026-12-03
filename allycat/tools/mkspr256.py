@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
-"""ALLEYVGA.EXE 256색 그림 - ALLEY256.SPR 만들기
+"""ALLEYVGA.EXE 256-color sprites - building ALLEY256.SPR
 
-   쓰는 법 :  python tools/mkspr256.py            -> ALLEY256.SPR
-              python tools/mkspr256.py --sheet 파일.png   -> 칠한 그림 모아 보기도
+   Usage :  python tools/mkspr256.py            -> ALLEY256.SPR
+              python tools/mkspr256.py --sheet file.png   -> also a contact sheet of the painted sprites
 
-   원판 그림은 점마다 2비트(색 0..3)다.  여기서는 그림마다
-       - 색 번호별 새 색 (VALUE)   None = 원래 CGA 색 그대로 (배경이 비치는 곳)
-       - 위아래 그러데이션 (GRAD)
-       - 윗가장자리 밝게 (EDGE)    - 검은 실루엣 그림에 입체감
-       - 줄 구간마다 다른 색 (ROWS)
-       - 체크무늬 디더를 두 색의 중간색으로 (SMOOTH, 기본 켬)
-   를 정해서 데이터 세그먼트 점마다의 색 번호(팔레트 16..255)를 만든다.
+   Original sprites are 2 bits per pixel (colors 0..3).  Here, for each sprite,
+       - new color per color index (VALUE)   None = original CGA color as is (where the background shows through)
+       - top-to-bottom gradient (GRAD)
+       - brightened top edge (EDGE)    - depth for black silhouette sprites
+       - different colors per line range (ROWS)
+       - checkerboard dither turned into the midpoint of the two colors (SMOOTH, on by default)
+   are specified, producing a color index (palette 16..255) for each data segment pixel.
 
-   원래 CGA 색 그대로인 점(벽, 하늘, 담장처럼 채우기로 그린 곳)은 방마다의 색
-   테마로 칠한다 (THEME: 방 8 x 높이 띠 4 x 색 4 = 팔레트 16..143).
+   Pixels left in original CGA colors (areas drawn by filling, like walls, sky and fence) are painted with
+   each room's color theme (THEME: 8 rooms x 4 height bands x 4 colors = palette 16..143).
 
-   파일 구조는 col256.c 참고.
+   See col256.c for the file layout.
 """
 import os, sys, struct
 
@@ -26,7 +26,7 @@ DS_SIZE = len(D)
 
 
 def rgb(h):
-    """'#RRGGBB' -> 6비트 (r, g, b)"""
+    """'#RRGGBB' -> 6-bit (r, g, b)"""
     h = h.lstrip('#')
     return tuple(int(h[i:i + 2], 16) * 63 // 255 for i in (0, 2, 4))
 
@@ -36,35 +36,35 @@ def mix(a, b, t=0.5):
 
 
 # ============================================================================
-#  CGA 16색을 대신할 색 (테마 밖에서 원래 색이 보일 때: 깜빡이는 바탕 등)
+#  Colors replacing the CGA 16 colors (when original colors show outside a theme: flashing background etc.)
 # ============================================================================
 CGA_REMASTER = ['#000008', '#0c1878', '#1c781c', '#18a0a8', '#a81c18', '#8c2c90', '#a86018', '#b4aca4',
                 '#404048', '#5864f0', '#60e864', '#5ce8f0', '#f06058', '#e860e0', '#f0e060', '#fcfcf4']
 
 # ============================================================================
-#  방마다의 색 테마: 색 0..3 을 높이 띠 넷(위에서 아래로)에 따라
-#  방 0 골목, 1 탁자(어항), 2 어항 속, 3 책장, 4 치즈, 5 새장, 6 개, 7 사랑
-#  팔레트 1 방: 1 청록 2 자홍 3 흰 / 팔레트 0 방(4,5,7): 1 녹색 2 빨강 3 갈색
+#  Per-room color themes: colors 0..3 by four height bands (top to bottom)
+#  room 0 alley, 1 table (fishbowl), 2 inside the fishbowl, 3 bookshelf, 4 cheese, 5 birdcage, 6 dogs, 7 love
+#  palette 1 rooms: 1 cyan 2 magenta 3 white / palette 0 rooms (4,5,7): 1 green 2 red 3 brown
 # ============================================================================
 THEME = {
-    0: [('#07060e', '#07060e', '#08070f', '#0a0810'),                  # 검정
-        ('#5e7e8a', '#546f7c', '#4a6068', '#3e5058'),                  # 청록: 담장 판자, 빨랫줄
-        ('#2a1c48', '#3c2458', '#553068', '#6b3a70'),                  # 자홍: 해 질 녘 하늘
-        ('#d8d0c8', '#d0c8c0', '#c8c0b8', '#c0b8b0')],                 # 흰
+    0: [('#07060e', '#07060e', '#08070f', '#0a0810'),                  # black
+        ('#5e7e8a', '#546f7c', '#4a6068', '#3e5058'),                  # cyan: fence boards, clotheslines
+        ('#2a1c48', '#3c2458', '#553068', '#6b3a70'),                  # magenta: dusk sky
+        ('#d8d0c8', '#d0c8c0', '#c8c0b8', '#c0b8b0')],                 # white
     1: [('#08060a',) * 4,
         ('#2c8c8c', '#288080', '#247474', '#206868'),
-        ('#7a4a5a', '#704454', '#5a3040', '#4a2834'),                  # 벽지 -> 아래는 바닥
+        ('#7a4a5a', '#704454', '#5a3040', '#4a2834'),                  # wallpaper -> floor below
         ('#e8e0d0',) * 4],
     2: [('#02101c', '#021020', '#020c1c', '#020818'),
-        ('#2a78b8', '#1f60a0', '#184c88', '#123a70'),                  # 물
-        ('#a8e0f8', '#90d0f0', '#80c0e8', '#70b0e0'),                  # 수면
+        ('#2a78b8', '#1f60a0', '#184c88', '#123a70'),                  # water
+        ('#a8e0f8', '#90d0f0', '#80c0e8', '#70b0e0'),                  # water surface
         ('#c8f0ff', '#b8e0f0', '#a8d0e8', '#98c0e0')],
     3: [('#08060a',) * 4,
         ('#3c8c78', '#347c6c', '#2c6c60', '#245c50'),
-        ('#6c5438', '#644c34', '#4c3824', '#3c2c1c'),                  # 서재: 나무 벽
+        ('#6c5438', '#644c34', '#4c3824', '#3c2c1c'),                  # study: wooden walls
         ('#ece0c8',) * 4],
     4: [('#08060a',) * 4,
-        ('#e8b828', '#e0b020', '#d8a818', '#d0a010'),                  # 치즈
+        ('#e8b828', '#e0b020', '#d8a818', '#d0a010'),                  # cheese
         ('#5a2a2a', '#522626', '#3e1c1c', '#341818'),
         ('#a06828', '#986020', '#905818', '#885010')],
     5: [('#08060a',) * 4,
@@ -76,16 +76,16 @@ THEME = {
         ('#7c6a8a', '#746282', '#564868', '#4a3e5a'),
         ('#ece4dc',) * 4],
     7: [('#10040a', '#10040a', '#12050c', '#14060e'),
-        ('#5a1a3a', '#6a2044', '#7c284e', '#8c3058'),                  # 사랑의 방 바탕
-        ('#e83858', '#e03050', '#d82848', '#d02040'),                  # 하트 칸
+        ('#5a1a3a', '#6a2044', '#7c284e', '#8c3058'),                  # love room background
+        ('#e83858', '#e03050', '#d82848', '#d02040'),                  # heart cells
         ('#f0c060', '#e8b858', '#e0b050', '#d8a848')],
 }
 
 # ============================================================================
-#  그림 목록
-#  (이름, [(자리, 워드 수, 줄 수), ...], 설정)
-#     VALUE {값: 색}   GRAD {값: (위, 아래)}   EDGE {값: 색}
-#     ROWS [(첫 줄, 끝 줄, {값: 색}), ...]    SMOOTH 기본 True    BYTES 워드 대신 바이트 수
+#  Sprite list
+#  (name, [(offset, word count, line count), ...], settings)
+#     VALUE {value: color}   GRAD {value: (top, bottom)}   EDGE {value: color}
+#     ROWS [(first line, last line, {value: color}), ...]    SMOOTH default True    BYTES byte count instead of words
 # ============================================================================
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from spr256spec import SPRITES
@@ -93,7 +93,7 @@ from tweens import TWEENS
 
 
 def quantize(assign, pal, first, count):
-    """assign 의 색들을 count 색 이하로 줄여 pal[first..] 에 넣고, assign 값을 색 번호로 바꾼다"""
+    """Reduce the colors in assign to at most count colors, put them in pal[first..], and turn the assign values into color indices"""
     uniq = sorted(set(assign.values()))
     if len(uniq) <= count:
         table = {c: first + i for i, c in enumerate(uniq)}
@@ -101,7 +101,7 @@ def quantize(assign, pal, first, count):
             pal[first + i] = c
     else:
         from PIL import Image
-        vals = uniq                     # 색마다 한 번씩 (적게 쓰인 눈 색 같은 것도 남게)
+        vals = uniq                     # once per color (so rarely used ones like eye colors survive)
         img = Image.new('RGB', (len(vals), 1))
         img.putdata([tuple(v * 4 for v in c) for c in vals])
         q = img.quantize(colors=count, method=Image.Quantize.MEDIANCUT)
@@ -118,7 +118,7 @@ def quantize(assign, pal, first, count):
 
 
 def colorize(px, cfg, ofs):
-    """점 값 격자 px 를 cfg(spr256spec 의 설정)대로 칠한다 -> 색 (r,g,b) / None / 'CLEAR'"""
+    """Paint the pixel value grid px according to cfg (settings from spr256spec) -> color (r,g,b) / None / 'CLEAR'"""
     h, width = len(px), len(px[0])
     value = {k: (rgb(v) if isinstance(v, str) else v) for k, v in cfg.get('VALUE', {}).items()}
     grad = {k: (rgb(a), rgb(b)) for k, (a, b) in cfg.get('GRAD', {}).items()}
@@ -128,7 +128,7 @@ def colorize(px, cfg, ofs):
                 for a, b, m in cfg.get('ROWS', [])]
     smooth = cfg.get('SMOOTH', True)
 
-    # BG 값 중 가장자리와 이어진 점은 배경 (원래 색 그대로)
+    # BG-value pixels connected to the border are background (original colors as is)
     outside = [[False] * width for _ in range(h)]
     bg = cfg.get('BG', set())
     inner = {k: rgb(v) for k, v in cfg.get('INNER', {}).items()}
@@ -146,8 +146,8 @@ def colorize(px, cfg, ofs):
     inner_rows = cfg.get('INNER_ROWS')
     if inner_rows:
         inner_rows = (inner_rows[0], rgb(inner_rows[1]))
-    outline = cfg.get('OUTLINE')                 # (몸 값, 색): 몸 옆의 바깥 점
-    clear = cfg.get('CLEAR', False)              # 바깥 점은 칠하지 않는다 (색 번호 4)
+    outline = cfg.get('OUTLINE')                 # (body value, color): outer pixels next to the body
+    clear = cfg.get('CLEAR', False)              # outer pixels are not painted (color index 4)
     if outline:
         ov, oc = outline[0], rgb(outline[1])
 
@@ -193,22 +193,22 @@ def colorize(px, cfg, ofs):
 def build():
     pal = [(0, 0, 0)] * 256
     col = bytearray(DS_SIZE * 4)
-    # 원래 CGA 색 그대로 (0..3)
+    # original CGA colors as is (0..3)
     for o in range(DS_SIZE):
         v = D[o]
         col[o * 4:o * 4 + 4] = bytes(((v >> 6) & 3, (v >> 4) & 3, (v >> 2) & 3, v & 3))
-    # 테마: 16 + 방*16 + 띠*4 + 값
+    # theme: 16 + room*16 + band*4 + value
     for r in range(8):
         for v in range(4):
             for b in range(4):
                 pal[16 + r * 16 + b * 4 + v] = rgb(THEME[r][v][b])
-    assign = {}                         # (위치*4+점) -> 색 (r, g, b)
-    clear_px = set()                    # 투명 (색 번호 4: 그릴 때 밑의 색을 그대로 둔다)
+    assign = {}                         # (offset*4+pixel) -> color (r, g, b)
+    clear_px = set()                    # transparent (color index 4: keep the color underneath when drawing)
 
     used = []
     for name, regions, cfg in SPRITES:
         for (ofs, w, h) in regions:
-            bpr = cfg.get('BYTES', 2 * w)       # 한 줄의 바이트 수
+            bpr = cfg.get('BYTES', 2 * w)       # bytes per line
             width = w * 8
             px = [[(D[ofs + y * bpr + (x >> 2)] >> (6 - 2 * (x & 3))) & 3 for x in range(width)] for y in range(h)]
             out = colorize(px, cfg, ofs)
@@ -226,7 +226,7 @@ def build():
                         assign[o * 4 + (x & 3)] = c
             used.append((name, ofs, w, h, bpr))
 
-    # 사이 동작 그림 (tools/tweens.py): 원판 그림과 같은 규칙으로 칠한다
+    # in-between frame sprites (tools/tweens.py): painted with the same rules as the original sprites
     cfg_by_name = {n: c for n, r, c in SPRITES}
     tween_list = []
     for name, frm, to, cname, rows, mirror in TWEENS:
@@ -242,7 +242,7 @@ def build():
                 for x in range(len(rr[0])):
                     if isinstance(out[y][x], tuple):
                         assign[('T', k, y, x)] = out[y][x]
-    # 그림 색은 팔레트 144..255 (112색) 에 맞게 줄인다
+    # sprite colors are reduced to fit palette 144..255 (112 colors)
     n = quantize(assign, pal, 144, 112)
     tpix = [bytearray(w * h) for (f, t, w, h) in tween_list]
     for k, c in assign.items():
@@ -255,7 +255,7 @@ def build():
         col[k] = 4
     remaster = b''.join(bytes(rgb(h)) for h in CGA_REMASTER)
     data = b'ALLEY256' + b''.join(bytes(c) for c in pal) + remaster + bytes(col)
-    # 덧붙임: "TWEN" 개수(2) + (앞 그림 2, 뒤 그림 2, 너비 1, 높이 1, 점 너비*높이 - 0 = 투명)
+    # extension: "TWEN" count (2) + (from sprite 2, to sprite 2, width 1, height 1, width*height pixels - 0 = transparent)
     data += b'TWEN' + struct.pack('<H', len(tween_list))
     for (f, t, w, h), pixels in zip(tween_list, tpix):
         data += struct.pack('<HHBB', f, t, w, h) + bytes(pixels)

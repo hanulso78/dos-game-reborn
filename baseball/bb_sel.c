@@ -1,4 +1,4 @@
-/* bb_sel.c - Street Sports Baseball (SELECT.EXE) 를 tools/asm2c.py 로 옮긴 것.  손대지 말 것. */
+/* bb_sel.c - Street Sports Baseball (SELECT.EXE) translated by tools/asm2c.py.  Do not edit. */
 #include "cpu.h"
 #include "bbvga.h"
 
@@ -7264,7 +7264,7 @@ dispatch:
     case 0x03486: goto L03486;
     case 0x034c0: goto L034c0;
     }
-    if (jkey == KEY(PSPSEG, 0)) return;          /* retf 로 PSP:0000 (int 20h) */
+    if (jkey == KEY(PSPSEG, 0)) return;          /* retf to PSP:0000 (int 20h) */
     jkey = bb_unknown(jkey);
     goto dispatch;
 }

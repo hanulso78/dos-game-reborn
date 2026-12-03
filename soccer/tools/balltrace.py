@@ -1,5 +1,5 @@
-# 공 찾기: 대본을 돌리며 틱마다 스프라이트 그리기(드라이버 API 9: BP 프레임, SI x, DI y)와 게임 자료(DS 0080) 를 모은다
-#   python tools/balltrace.py 대본.txt 시작틱 끝틱 결과.pkl
+# Ball hunting: runs a script and collects sprite draws (driver API 9: BP frame, SI x, DI y) and game data (DS 0080) per tick
+#   python tools/balltrace.py script.txt starttick endtick result.pkl
 import sys, os, pickle
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image, cover

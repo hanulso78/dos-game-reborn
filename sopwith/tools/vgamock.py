@@ -1,5 +1,5 @@
-# VGA 개선판 모양 잡기: 원본을 에뮬레이터로 몇 프레임 돌린 뒤 그 상태를 256색으로 그려 본다
-#   python tools/vgamock.py 기록.his 프레임 출력.png
+# VGA remaster look mockup: runs the original in the emulator for a few frames and draws that state in 256 colors
+#   python tools/vgamock.py recording.his frame output.png
 import sys, os, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu
@@ -18,10 +18,10 @@ def lerp(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-# 편마다 CGA 색 1,2,3 을 무엇으로
+# what CGA colors 1,2,3 become per side
 TEAM = {
-    1: {1: (150, 160, 80), 2: (80, 60, 30), 3: (250, 240, 210)},      # 사람: 올리브 몸, 갈색 무늬, 크림
-    2: {1: (220, 50, 40), 2: (250, 210, 60), 3: (40, 30, 30)},        # 적: 빨간 몸, 노란 무늬, 검정
+    1: {1: (150, 160, 80), 2: (80, 60, 30), 3: (250, 240, 210)},      # human: olive body, brown markings, cream
+    2: {1: (220, 50, 40), 2: (250, 210, 60), 3: (40, 30, 30)},        # enemy: red body, yellow markings, black
 }
 TARG = {
     1: {1: (170, 160, 120), 2: (90, 110, 50), 3: (240, 235, 220)},
@@ -59,12 +59,12 @@ def render(m):
             px[x, y] = c
     displx = m.sw(0x461C)
     import math
-    for x in range(320):                      # 먼 산 (0.35 배로 흐른다)
+    for x in range(320):                      # distant mountains (scroll at 0.35x)
         wx = (displx * 0.35 + x)
         h = 70 + 18 * math.sin(wx / 37.0) + 9 * math.sin(wx / 13.0 + 1) + 5 * math.sin(wx / 5.3)
         for r in range(int(199 - h), 181):
             px[x, r] = lerp(px[x, r], (120, 150, 190), 0.55)
-    for cx, cy, cw in ((40, 30, 36), (170, 55, 28), (260, 22, 44), (330, 60, 30)):   # 구름 (0.2 배)
+    for cx, cy, cw in ((40, 30, 36), (170, 55, 28), (260, 22, 44), (330, 60, 30)):   # clouds (0.2x)
         ox = int(cx - displx * 0.2) % 400 - 40
         for yy in range(-6, 7):
             for xx in range(-cw, cw + 1):

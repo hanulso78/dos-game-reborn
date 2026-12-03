@@ -1,11 +1,11 @@
 /* ============================================================================
- *  swutil.c  -  고정소수점 움직임, 인터럽트 막기 (원본은 어셈블리, 05E1..065A,
+ *  swutil.c  -  fixed-point movement, interrupt disabling (assembly in the original, 05E1..065A,
  *               5743 5745)
  * ========================================================================== */
 #include "sw.h"
 
 /* ---------------------------------------------------------------------------
- *  원래: 05E1  위치(정수부:소수부 32비트) += 속도.  새 x, y 를 돌려준다
+ *  original: 05E1  position (integer:fraction 32-bit) += velocity.  Returns the new x, y
  * ------------------------------------------------------------------------- */
 void movexy(OBJECTS *ob, int *x, int *y)
 {
@@ -24,7 +24,7 @@ void movexy(OBJECTS *ob, int *x, int *y)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 062E  속도를 8.8 고정소수점 값으로 (윗바이트 = 부호 있는 정수부)
+ *  original: 062E  velocity as an 8.8 fixed-point value (high byte = signed integer part)
  * ------------------------------------------------------------------------- */
 void setdxdy(OBJECTS *ob, int dx, int dy)
 {

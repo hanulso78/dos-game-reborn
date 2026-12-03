@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
-"""CTETRIS.EXE 코드 세그먼트를 C 로 옮긴다 (기계적 변환, 원본과 한 명령씩 같게 동작)
+"""Translates the CTETRIS.EXE code segment to C (mechanical, behaves identically to the original instruction by instruction)
 
    python tools/asm2c.py            -> ttcode.c, ttcode.h, ttvars.h
 
-   - 레지스터는 전역 변수(cpu.h), 메모리는 1MB 평면 배열 M[] (실모드 주소 그대로).
-   - 세그먼트 값은 적재 세그먼트 LOADSEG 를 더해 옮긴다 (재배치 표를 따라).
-   - call 은 원본처럼 복귀 주소를 스택에 넣고 C 함수를 부른다 -> 스택 메모리까지 원본과 같다.
-   - 플래그는 쓰이는 것만 계산한다 (함수 안 흐름 분석 + 함수를 부른 곳에서 쓰는 플래그).
-     바로 뒤의 조건 분기 하나만 쓰는 cmp/test 따위는 조건식으로 바로 접는다.
-   - int / in / out 은 플랫폼 함수(int10() ...)를 부른다.
-   - OVERRIDE 에 적은 함수는 옮기지 않는다 (손으로 쓴 C 가 대신한다: 소리, 조이스틱).
-   - tools/names.txt 의 이름을 함수 이름으로 쓴다.
+   - Registers are global variables (cpu.h), memory is a 1MB flat array M[] (plain real-mode addresses).
+   - Segment values are translated by adding the load segment LOADSEG (following the relocation table).
+   - call pushes the return address onto the stack like the original and calls a C function -> even stack memory matches the original.
+   - Flags are computed only where used (flow analysis within functions + flags used at call sites).
+     cmp/test and the like used only by the immediately following conditional branch are folded straight into a condition.
+   - int / in / out call platform functions (int10() ...).
+   - Functions listed in OVERRIDE are not translated (hand-written C replaces them: sound, joystick).
+   - Names from tools/names.txt are used as function names.
 """
 import sys, os, struct, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,9 +23,9 @@ E = scan.E
 code = scan.code
 funcs = sorted(scan.funcs)
 
-# ---- 재배치: 코드 세그먼트 안의 세그먼트 값 위치 --------------------------------------
+# ---- relocation: locations of segment values inside the code segment --------------------------------------
 h = struct.unpack('<14H', E[:28])
-CB = scan.CB                # 코드 세그먼트가 시작하는 이미지 오프셋
+CB = scan.CB                # image offset where the code segment starts
 RELOC = set()
 for i in range(h[3]):
     o, sg = struct.unpack('<HH', E[h[12] + 4 * i:h[12] + 4 * i + 4])
@@ -34,14 +34,14 @@ for i in range(h[3]):
         RELOC.add(a)
 
 OVERRIDE = set()
-DSEGV = 0x000D              # 자료 세그먼트 (원본 값)
-SNAMES = {}                 # 세그먼트 값 -> {오프셋: 변수 이름}.  0A39 = DS, 0 = 코드(CS), -1 = 절대 0 (BIOS)
-SNOTES = {}                 # (세그먼트, 오프셋) -> 설명
+DSEGV = 0x000D              # data segment (original value)
+SNAMES = {}                 # segment value -> {offset: variable name}.  0A39 = DS, 0 = code (CS), -1 = absolute 0 (BIOS)
+SNOTES = {}                 # (segment, offset) -> description
 DNAMES = SNAMES.setdefault(DSEGV, {})
-HOOK = set()                # 개선판 갈고리: 들어갈 때 VGA_ENTER, 나갈 때 VGA_LEAVE
+HOOK = set()                # remaster hooks: VGA_ENTER on entry, VGA_LEAVE on exit
 names = {}
-NOTES = {}                  # 함수 주소 -> 설명
-# 세그먼트 이름 (SEG(x) 의 x)
+NOTES = {}                  # function address -> description
+# segment names (the x of SEG(x))
 SEGNAMES = {0x0815: 'SEG_CODE', 0x000D: 'SEG_DATA', 0x0005: 'SEG_CMDL'}
 for ln in open(os.path.join(os.path.dirname(__file__), 'names.txt'), encoding='utf-8') if os.path.exists(
         os.path.join(os.path.dirname(__file__), 'names.txt')) else []:
@@ -72,28 +72,28 @@ def fname(a):
     return names.get(a, 'f_%04x' % a)
 
 
-# 개선판에서만 (실행 중 vga_fast 가 켜졌을 때) 명령 뒤에 덧붙이는 것: 원판의 긴 기다림 줄이기
-#   (PC 대조 시험판은 vga_fast 를 켜지 않으므로 원본과 대조가 그대로 맞는다)
+# appended after instructions only in the remaster (when vga_fast is on at run time): shortening the original's long waits
+#   (the PC comparison test build never turns vga_fast on, so comparison with the original still matches)
 VGA_PATCH = {}
 
-# 0040:xxxx (BIOS 자료 영역) 를 건드리기 바로 앞/뒤에 넣는 것
+# inserted right before/after touching 0040:xxxx (BIOS data area)
 PRE = {
-    0x0434: 'bios_sync(0x046C);',   # 0040:006C 시계 (기계 속도 재기)
+    0x0434: 'bios_sync(0x046C);',   # 0040:006C clock (machine speed measurement)
     0x0446: 'bios_sync(0x046C);',
-    0x13E6: 'bios_sync(0x041A);',   # 0040:041A 자판 버퍼 머리
-    0x1403: 'bios_sync(0x0417);',   # 0040:0017 자판 상태 (NumLock)
+    0x13E6: 'bios_sync(0x041A);',   # 0040:041A keyboard buffer head
+    0x1403: 'bios_sync(0x0417);',   # 0040:0017 keyboard state (NumLock)
     0x1AD5: 'bios_sync(0x041A);',
     0x1AEB: 'bios_sync(0x041A);',
-    0x1CF0: 'bios_sync(0x0487);',   # 0040:0087 EGA 정보
-    0x1E97: 'VGA_TEXT_SAVE();',     # 글자를 AND/OR 로 그리기 전 색표를 챙겨 둔다
+    0x1CF0: 'bios_sync(0x0487);',   # 0040:0087 EGA info
+    0x1E97: 'VGA_TEXT_SAVE();',     # save the color table before text is drawn with AND/OR
 }
 POST = {
-    0x023B: 'bios_kbflags();',  # NumLock 끄기
-    0x140B: 'bios_kbflags();',  # NumLock 켜기
-    # 기계 속도 재기(042E)의 빈 되돌이: C 에서는 눈 깜짝할 새라 0 틱이 되어 0 으로 나눈다.
-    # 한 바퀴를 8 틱으로 쳐서 4.77MHz PC 와 같은 값(3000)이 나오게 한다.
+    0x023B: 'bios_kbflags();',  # NumLock off
+    0x140B: 'bios_kbflags();',  # NumLock on
+    # the idle loop of the machine speed measurement (042E): in C it takes no time at all, giving 0 ticks and a division by 0.
+    # Count one iteration as 8 ticks so it yields the same value as a 4.77MHz PC (3000).
     0x0443: 'bios_spin(8);',
-    0x1E9A: 'VGA_TEXT();',      # 글자 한 줄(8 점)을 그린 바로 뒤 - 색표를 적는다
+    0x1E9A: 'VGA_TEXT();',      # right after one text row (8 pixels) is drawn - record the color table
 }
 
 FLAGS = ('C', 'Z', 'S', 'O')
@@ -110,8 +110,8 @@ MEMOP = lambda i: any(o.type == X86_OP_MEM for o in i.operands)
 
 
 def icost(i):
-    """8088 (4.77MHz) 에서 이 명령이 먹는 클럭 어림.  rep 문자열은 길이에 따라 다르므로
-       여기서 세지 않고 cpu.h 의 도우미가 실행하면서 더한다."""
+    """estimated clocks this instruction takes on an 8088 (4.77MHz).  rep string instructions vary by length, so
+       they are not counted here; the helpers in cpu.h add them while executing."""
     m = i.mnemonic
     mem = MEMOP(i)
     w = 2 if (i.operands and i.operands[0].size == 2) else 1
@@ -173,7 +173,7 @@ def icost(i):
 
 
 def succs(a):
-    """함수 안 흐름에서 다음 명령들 (call 은 넘어간다)"""
+    """next instructions in the function's flow (calls are stepped over)"""
     i = code[a]
     m = i.mnemonic
     nxt = a + i.size
@@ -189,7 +189,7 @@ def succs(a):
 
 
 def flag_defs_uses(i):
-    """(정의하는 플래그, 쓰는 플래그)"""
+    """(flags defined, flags used)"""
     m = i.mnemonic
     if m in ('add', 'sub', 'cmp', 'neg', 'adc'):
         return set('CZSO'), (set('C') if m == 'adc' else set())
@@ -208,7 +208,7 @@ def flag_defs_uses(i):
     if m in ('div',):
         return set(), set()
     if m in ('repe scasb', 'repne scasb'):
-        return set(), set()          # CX=0 이면 그대로 -> 정의하지 않는다고 본다 (보수적)
+        return set(), set()          # unchanged if CX=0 -> treated as not defined (conservative)
     if m in JCC:
         return set(), set(JCC_USES[m])
     if m in ('loopne', 'loopnz', 'loope', 'loopz'):
@@ -216,7 +216,7 @@ def flag_defs_uses(i):
     return set(), set()
 
 
-# ---- 함수마다 명령 모으기 -----------------------------------------------------------------
+# ---- collect instructions per function -----------------------------------------------------------------
 def body(f):
     seen = set()
     work = [f]
@@ -231,7 +231,7 @@ def body(f):
 
 BODIES = {f: body(f) for f in funcs}
 
-# ---- 플래그 생존 분석 ------------------------------------------------------------------
+# ---- flag liveness analysis ------------------------------------------------------------------
 ret_uses = {f: set() for f in funcs}
 entry_uses = {f: set() for f in funcs}
 
@@ -257,7 +257,7 @@ def liveness(f):
                 u = set(entry_uses.get(i.operands[0].imm & 0xffff, set()))
             inn = (out - d) | u
             if i.mnemonic == 'int':
-                inn = out - set('CZ')    # 플랫폼이 CF, ZF 를 정한다
+                inn = out - set('CZ')    # the platform sets CF, ZF
             if out != live_out[a] or inn != live_in[a]:
                 live_out[a] = out
                 live_in[a] = inn
@@ -265,14 +265,14 @@ def liveness(f):
     return live_in, live_out
 
 
-LIVE = {}      # entry_uses: 함수에 들어갈 때 이미 정해져 있어야 하는 플래그
+LIVE = {}      # entry_uses: flags that must already be set on function entry
 for it in range(20):
     changed = False
     for f in funcs:
         LIVE[f] = liveness(f)
     for f in funcs:
         li, lo = LIVE[f]
-        # 들어가자마자 쓰는 플래그 (부른 곳이 정해 준 것) -> call 도 그 플래그를 쓴다
+        # flags used right on entry (set by the caller) -> the call uses those flags too
         if f in li and not li[f] <= entry_uses[f]:
             entry_uses[f] |= li[f]
             changed = True
@@ -288,13 +288,13 @@ for it in range(20):
         break
 
 
-# ---- 피연산자 ----------------------------------------------------------------------
+# ---- operands ----------------------------------------------------------------------
 def has_reloc(i, off_in_ins):
     return (i.address + off_in_ins) in RELOC
 
 
 def imm_text(i, v, size):
-    # 재배치된 즉치값이면 세그먼트
+    # a relocated immediate is a segment
     for k in range(i.size - 1):
         if (i.address + k) in RELOC:
             return 'SEG(%s)' % SEGNAMES.get(v & 0xffff, '0x%x' % (v & 0xffff))
@@ -303,7 +303,7 @@ def imm_text(i, v, size):
     return '0x%x' % (v & 0xffff)
 
 
-# 번역하는 동안의 세그먼트 레지스터 값 추정 (이름 붙이기에만 쓴다: 모르면 None)
+# estimate of segment register values during translation (used only for naming: None if unknown)
 SEGV = {}
 
 
@@ -314,7 +314,7 @@ def var_name(seg, off):
 
 
 def mem_addr(i, op):
-    """(세그먼트 식, 오프셋 식)"""
+    """(segment expression, offset expression)"""
     mm = op.mem
     parts = []
     base = i.reg_name(mm.base) if mm.base else None
@@ -327,7 +327,7 @@ def mem_addr(i, op):
         d = mm.disp & 0xffff
         segname = i.reg_name(mm.segment) if mm.segment else ('ss' if base == 'bp' else 'ds')
         nm = var_name(SEGV.get(segname), d)
-        if not nm and parts:                            # 배열 원소: 이름 + 1, + 2
+        if not nm and parts:                            # array element: name + 1, + 2
             for k in (1, 2):
                 b = var_name(SEGV.get(segname), (d - k) & 0xffff)
                 if b:
@@ -376,20 +376,20 @@ def signbit(sz):
     return 7 if sz == 1 else 15
 
 
-# ---- 명령 하나 옮기기 ------------------------------------------------------------------
+# ---- translating one instruction ------------------------------------------------------------------
 class Tr:
     def __init__(self, f):
         self.f = f
         self.li, self.lo = LIVE[f]
         self.out = []
-        self.fold = {}           # jcc 주소 -> 조건식 (바로 앞 명령에서 접은 것)
-        self.skipflags = set()   # 플래그 계산을 접어서 안 하는 명령
+        self.fold = {}           # jcc address -> condition expression (folded from the preceding instruction)
+        self.skipflags = set()   # instructions whose flag computation is folded away
 
     def emit(self, s):
         self.out.append(s)
 
     def flags_code(self, a, live, kind, sz, A, B, R):
-        """A, B: 원래 값을 담은 C 식 (임시 변수), R: 결과(넓은 int)"""
+        """A, B: C expressions (temporaries) holding the original values, R: result (wide int)"""
         sb = signbit(sz)
         mask = '0xff' if sz == 1 else '0xffff'
         c = []
@@ -418,7 +418,7 @@ class Tr:
         return c
 
     def cond_expr(self, jcc, kind, sz, A, B, R):
-        """jcc 조건을 한 식으로 (접을 수 있으면), 아니면 None"""
+        """jcc condition as one expression (if it can be folded), otherwise None"""
         st = scast(sz)
         ut = cast(sz)
         if kind == 'cmp':
@@ -449,7 +449,7 @@ class Tr:
         ct = cast(sz)
         defs = flag_defs_uses(i)[0]
         live = self.lo[a] & defs
-        # 바로 뒤 조건 분기만 이 플래그를 쓰면 조건식으로 접는다
+        # if only the immediately following conditional branch uses these flags, fold into a condition
         nxt = a + i.size
         j = code.get(nxt)
         fold = (j is not None and j.mnemonic in JCC and nxt in BODIES_SET[self.f]
@@ -563,7 +563,7 @@ class Tr:
         rep = m.startswith('rep')
         base = m.split()[-1]
         seg_src = 'DS_'
-        # 세그먼트 덮어쓰기 (movs/lods 의 원본 쪽)
+        # segment override (source side of movs/lods)
         for op in i.operands:
             if op.type == X86_OP_MEM and op.mem.segment and i.reg_name(op.mem.segment) != 'es':
                 seg_src = R16[i.reg_name(op.mem.segment)]
@@ -653,7 +653,7 @@ class Tr:
                 self.emit('{ uint16_t d_ = %s; uint32_t n_ = ((uint32_t)DX << 16) | AX;'
                           ' if (!d_ || n_ / d_ > 0xffff) div_error(0x%04x);'
                           ' AX = (uint16_t)(n_ / d_); DX = (uint16_t)(n_ %% d_); }' % (s, a))
-        elif m == 'cwde':   # 16비트에서는 cbw
+        elif m == 'cwde':   # cbw in 16-bit
             self.emit('AX = (uint16_t)(int16_t)(int8_t)AL;')
         elif m == 'not':
             self.emit(wr(i, ops[0], '(%s)~%s' % (cast(ops[0].size), rd(i, ops[0]))))
@@ -729,7 +729,7 @@ class Tr:
 
     @staticmethod
     def track(i, st):
-        """세그먼트 레지스터 값 어림 (이름 붙이기에만): st = {'seg': {ds, es, cs, ss}, 'rc': {레지스터: 상수}, 'stk': [...]}"""
+        """segment register value estimate (only for naming): st = {'seg': {ds, es, cs, ss}, 'rc': {register: constant}, 'stk': [...]}"""
         m = i.mnemonic
         ops = i.operands
         seg, rc, stk = st['seg'], st['rc'], st['stk']
@@ -766,7 +766,7 @@ class Tr:
                 rc[r] = v
             return
         if m in ('xor', 'sub') and len(ops) == 2 and reg(ops[0]) and reg(ops[0]) == reg(ops[1]):
-            rc[reg(ops[0])] = -1                        # 0 (절대 세그먼트 0 으로 쓰일 때)
+            rc[reg(ops[0])] = -1                        # 0 (when used as absolute segment 0)
             return
         if m in ('lds', 'les'):
             seg['ds' if m == 'lds' else 'es'] = None
@@ -791,7 +791,7 @@ class Tr:
             pass
 
     def seg_flow(self):
-        """함수 안 제어 흐름을 따라 명령마다 들어갈 때의 세그먼트 상태 (다르게 만나면 모름)"""
+        """segment state on entry to each instruction, following control flow within the function (unknown where paths disagree)"""
         f = self.f
         body = BODIES_SET[f]
 
@@ -847,7 +847,7 @@ class Tr:
                 targets.update(scan.JUMPTAB.get(a, []))
             elif i.mnemonic == 'jmp' or i.mnemonic in JCC or i.mnemonic.startswith('loop') or i.mnemonic == 'jcxz':
                 targets.add(i.operands[0].imm & 0xffff)
-        # 갈래가 갈리는 자리(블록 머리)마다 그 블록의 클럭 합을 적는다
+        # at every branch point (block head), write that block's clock total
         starts = set([f]) | (targets & set(ins))
         for a in ins:
             i = code[a]
@@ -871,7 +871,7 @@ class Tr:
         prev = None
         for a in ins:
             i = code[a]
-            # 흐름이 끊어진 뒤 다음 명령이 이어지지 않으면(떨어진 조각) 앞에서 goto
+            # after flow breaks, if the next instruction does not follow on (a detached piece), goto from before it
             if prev is not None and prev != a and code[prev_a].mnemonic not in ('jmp', 'ret', 'retf'):
                 lines.append('    goto L%04x;' % a)
                 targets.add(a)
@@ -900,7 +900,7 @@ class Tr:
                 lines.append('    %-60s /* %04x %s */' % ('', a, txt))
             prev = a + i.size
             prev_a = a
-        # 레이블을 쓰는 곳만 남긴다
+        # keep only labels that are used
         used = set()
         for ln in lines:
             if isinstance(ln, str):
@@ -917,11 +917,11 @@ class Tr:
 
 
 BODIES_SET = {f: set(b) for f, b in BODIES.items()}
-ENTRY = {}                  # 함수 -> 들어올 때의 세그먼트 상태 (부르는 곳들의 상태를 합친 것)
+ENTRY = {}                  # function -> segment state on entry (merged from the states at all call sites)
 
 
 def compute_entry():
-    """부르는 곳의 DS/ES 를 불리는 함수의 시작 상태로 (바뀌지 않을 때까지)"""
+    """propagate the callers' DS/ES to the callee's start state (until nothing changes)"""
     for _ in range(10):
         calls = {}
         for f in funcs:
@@ -933,7 +933,7 @@ def compute_entry():
                 if i.mnemonic == 'call' and i.operands[0].type == X86_OP_IMM:
                     t = i.operands[0].imm & 0xffff
                     cur = {k: st['seg'].get(k) for k in ('ds', 'es', 'cs', 'ss')}
-                    # 모르는 곳(None)은 빼고 아는 곳들이 같으면 그 값, 서로 다르면 'X' (모름)
+                    # ignoring unknown sites (None), if the known ones agree, that value, otherwise 'X' (unknown)
                     if t in calls:
                         calls[t] = {k: (cur[k] if calls[t][k] is None else calls[t][k] if cur[k] is None or
                                         cur[k] == calls[t][k] else 'X') for k in cur}
@@ -945,8 +945,8 @@ def compute_entry():
         ENTRY.clear()
         ENTRY.update(new)
 
-# ---- 변수 이름표 (skbvars.h) ------------------------------------------------------------
-#  같은 이름이 여러 세그먼트에 있거나 C 이름과 겹치면 세그먼트 접두어를 붙인다
+# ---- variable name table (skbvars.h) ------------------------------------------------------------
+#  a segment prefix is added when the same name exists in several segments or clashes with a C name
 SEGTAG = {DSEGV: '', 0x0815: 'cs_', -1: 'bios_'}
 SYM = {}
 
@@ -977,15 +977,15 @@ build_syms()
 
 
 def write_vars():
-    o = ['/* ttvars.h - tools/asm2c.py 가 names.txt 에서 만든다 (손대지 말 것)',
-         ' *  원본 변수와 표의 이름 = 그 세그먼트 안의 오프셋.  RB(DS_, player_pos) 처럼 쓴다. */',
-         '#ifndef TTVARS_H', '#define TTVARS_H', '', '/* 세그먼트 (SEG(x) 의 x) */']
+    o = ['/* ttvars.h - generated by tools/asm2c.py from names.txt (do not edit)',
+         ' *  names of original variables and tables = offset within that segment.  Use like RB(DS_, player_pos). */',
+         '#ifndef TTVARS_H', '#define TTVARS_H', '', '/* segments (the x of SEG(x)) */']
     for v, nm in sorted(SEGNAMES.items()):
         o.append('#define %-28s 0x%04x' % (nm, v))
-    title = {DSEGV: '자료 세그먼트 000D (DS)', 0x0815: '코드 세그먼트 (CS)', -1: 'BIOS 자료 영역 (절대 세그먼트 0, 0000:04xx)'}
+    title = {DSEGV: 'data segment 000D (DS)', 0x0815: 'code segment (CS)', -1: 'BIOS data area (absolute segment 0, 0000:04xx)'}
     for sg in sorted(SNAMES, key=lambda g: (g != DSEGV, g)):
         o.append('')
-        o.append('/* %s */' % title.get(sg, '세그먼트 %04X (%s)' % (sg, SEGNAMES.get(sg, '?'))))
+        o.append('/* %s */' % title.get(sg, 'segment %04X (%s)' % (sg, SEGNAMES.get(sg, '?'))))
         for off in sorted(SNAMES[sg]):
             note = SNOTES.get((sg, off), '')
             o.append('#define %-28s 0x%04x%s' % (SYM[(sg, off)], off, ('   /* %s */' % note.replace('*/', '* /'))
@@ -996,23 +996,23 @@ def write_vars():
 
 
 def main():
-    out = ['/* ttcode.c - CTETRIS.EXE 코드 세그먼트를 tools/asm2c.py 로 옮긴 것 (손대지 말 것) */',
+    out = ['/* ttcode.c - CTETRIS.EXE code segment translated by tools/asm2c.py (do not edit) */',
            '#include "cpu.h"', '#include "ttcode.h"', '#include "ttvars.h"', '']
     write_vars()
     compute_entry()
-    hdr = ['/* ttcode.h - tools/asm2c.py 가 만든다 */', '#ifndef TTCODE_H', '#define TTCODE_H']
+    hdr = ['/* ttcode.h - generated by tools/asm2c.py */', '#ifndef TTCODE_H', '#define TTCODE_H']
     for f in funcs:
-        hdr.append('void %s(void);%s' % (fname(f), '   /* 손으로 쓴 C */' if f in OVERRIDE else ''))
+        hdr.append('void %s(void);%s' % (fname(f), '   /* hand-written C */' if f in OVERRIDE else ''))
     hdr.append('#endif')
     for f in funcs:
         if f in OVERRIDE:
             continue
         tr = Tr(f)
-        # 먼저 한 번 돌려 접기 정보를 모은다 (jcc 는 뒤에 오므로 한 번에 된다)
+        # run once first to collect folding info (jcc comes after, so one pass is enough)
         lines = tr.run()
         uses = ''.join(sorted(ret_uses[f]))
         out.append('/* %04x %s%s%s */' % (f, fname(f), (': ' + NOTES[f]) if NOTES.get(f) else '',
-                                          ('  (돌려주는 플래그: ' + uses + ')') if uses else ''))
+                                          ('  (returned flags: ' + uses + ')') if uses else ''))
         out.append('void %s(void)' % fname(f))
         out.append('{')
         out.append('    FTRACE(0x%04x);' % f)

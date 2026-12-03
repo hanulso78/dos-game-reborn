@@ -1,5 +1,5 @@
 /* ============================================================================
- *  swdisp.c  -  타이틀, 틱, 그린 뒤의 소리, 지도 점 (원래 코드 562E..5A2E)
+ *  swdisp.c  -  title, tick, post-draw sound, map dots (original code 562E..5A2E)
  * ========================================================================== */
 #include <stddef.h>
 #include "sw.h"
@@ -8,7 +8,7 @@
 static void plnsound(OBJECTS *ob);
 
 /* ---------------------------------------------------------------------------
- *  원래: 562E  그림 화면으로 바꾸고 타이틀
+ *  original: 562E  switch to graphics mode and show the title
  * ------------------------------------------------------------------------- */
 void swtitle(void)
 {
@@ -17,7 +17,7 @@ void swtitle(void)
     if (quicktitle)
         return;
     titleflg = 1;
-    VGA_MUSIC(1);                   /* 개선판: 애드립이 있으면 타이틀 곡을 거기서 */
+    VGA_MUSIC(1);                   /* remaster: title tune there if AdLib is present */
     setsound(S_TITLE, 0, NULL);
     swsound();
     swcolour(3);
@@ -28,10 +28,10 @@ void swtitle(void)
     swputs("BMB ");
     swcolour(3);
     swputs("Compuscience");
-    VGA_TITLE();                    /* 개선판은 한글 타이틀을 따로 그린다 */
+    VGA_TITLE();                    /* the remaster draws a separate Hangul title */
 }
 
-/* 원래: 56FC  타이틀 곡 멈추기 */
+/* original: 56FC  stop the title tune */
 void swtitlf(void)
 {
     if (quicktitle)
@@ -42,7 +42,7 @@ void swtitlf(void)
     titleflg = 0;
 }
 
-/* 원래: 5725  틱 (원본은 인터럽트 1Ch, 초당 18.2번) */
+/* original: 5725  tick (original uses interrupt 1Ch, 18.2 times per second) */
 void swtick(void)
 {
     ++counttick;
@@ -51,7 +51,7 @@ void swtick(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5747..57EB  객체를 그린 뒤 부르는 것 (ob_drawf) - 모두 소리
+ *  original: 5747..57EB  called after drawing an object (ob_drawf) - all sound
  * ------------------------------------------------------------------------- */
 void dispplyr(OBJECTS *ob)
 {
@@ -96,7 +96,7 @@ void dispbird(OBJECTS *ob)
     (void)ob;
 }
 
-/* 원래: 57F2  비행기 소리 */
+/* original: 57F2  plane sound */
 static void plnsound(OBJECTS *ob)
 {
     if (ob->ob_firing) {
@@ -120,8 +120,8 @@ static void plnsound(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5898  아래쪽 지도에 객체 점 - 찍기 전 색을 기억했다 지울 때 되돌린다
- *  (다른 점 위에는 찍지 않는다: 원래 색이 검정이나 흰색일 때만)
+ *  original: 5898  object dots on the bottom map - remembers the color before plotting, restores it on erase
+ *  (does not plot over other dots: only when the original color is black or white)
  * ------------------------------------------------------------------------- */
 void dispmobj(OBJECTS *ob)
 {

@@ -1,17 +1,17 @@
 /* ============================================================================
- *  movie.c  -  개선판(ALLEYVGA)을 PC 에서 돌려 플레이 영상 재료를 만든다
+ *  movie.c  -  Runs the enhanced build (ALLEYVGA) on the PC to produce gameplay video material
  * ----------------------------------------------------------------------------
- *  도스 판(sys_dos.c)처럼 원판이 IBM PC(8088 4.77MHz)에서 썼을 시간(cpu_clocks)을
- *  그대로 가상 시간으로 쓴다.  그래서 게임 속도, 효과음 높이가 실제 PC 와 같다.
+ *  Like the DOS version (sys_dos.c), the time the original would have taken on the IBM PC (8088 4.77MHz)
+ *  (cpu_clocks) is used directly as virtual time.  So game speed and effect pitch match a real PC.
  *
  *      movie plan   script spr font snaps.bin t1,t2,...
- *          화면 없이 돌리고, 적은 시각마다 데이터 세그먼트를 snaps.bin 에 남긴다
- *          (tools/movieplay.py 가 입력을 찾을 때 쓴다)
+ *          runs without a screen, saving the data segment to snaps.bin at the given times
+ *          (used by tools/movieplay.py when searching for inputs)
  *      movie render script spr font frames.raw events.bin
- *          60fps 로 320x200 RGB 를 frames.raw 에, 스피커 포트와 음악 사건을
- *          events.bin 에 쓴다 (tools/audiomix.c 가 소리로 만든다)
+ *          writes 320x200 RGB at 60fps to frames.raw, and speaker port and music events
+ *          to events.bin (tools/audiomix.c turns them into sound)
  *
- *  스크립트는 hosttest 와 같다:  초 down|up 키 / poke 자리 값 / quit
+ *  Scripts are the same as for hosttest:  sec down|up key / poke addr value / quit
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +24,7 @@
 #define TICK_US     54925.0
 #define CPU_HZ      4772727.0
 
-static double vtime;                    /* 마이크로초 */
+static double vtime;                    /* microseconds */
 extern double actor_clock;
 static int64_t tick_base;
 static uint8_t port61;
@@ -37,12 +37,12 @@ static int script_n, script_i;
 static const char *KEYS[] = { "alt", "up", "right", "down", "left", "pgup", "pgdn", "end",
     "home", "esc", "y", "n", "k", "h", "t", "a", "s", "r", "ctrl", "del", "m", "9" };
 
-/* ---- plan: 스냅샷 ---- */
+/* ---- plan: snapshots ---- */
 static double snap_t[4096];
 static int snap_n, snap_i;
 static FILE *snap_f;
 
-/* ---- render: 화면과 사건 ---- */
+/* ---- render: screen and events ---- */
 static FILE *frame_f, *event_f;
 static double next_frame;
 #define FRAME_US    (1000000.0 / 60.0)
@@ -72,7 +72,7 @@ static void emit_frame(void)
 
     col256_update_cga();
     if (getenv("MOVIE_FULL"))
-        vram_dirty_all();               /* 검수: 늘 화면 전체를 칠한 것과 대조 */
+        vram_dirty_all();               /* inspection: compare against always painting the whole screen */
     col256_compose(frame);
     for (i = 0; i < 64000; i++) {
         const uint8_t *c = pal256[frame[i]];
@@ -83,7 +83,7 @@ static void emit_frame(void)
     fwrite(rgb, 1, sizeof rgb, frame_f);
 }
 
-/* plan 에서 MOVIE_SHOTS=폴더 를 주면 스냅샷 때마다 화면도 PPM 으로 */
+/* With MOVIE_SHOTS=folder in plan, also save the screen as PPM at every snapshot */
 static const char *shot_dir;
 
 static void write_shot(double t)
@@ -144,7 +144,7 @@ static void apply(int i)
     }
 }
 
-/* 8088 에서 사건 사이에 쓴 시간 (sys_dos.c 와 같은 표) */
+/* Time spent on the 8088 between events (same table as sys_dos.c) */
 enum { EV_TICK, EV_RETRACE, EV_PIT, EV_IDLE };
 static const unsigned base_cost[4][4] = {
     {    600,    145,  650,  142 },
@@ -265,7 +265,7 @@ static void load_script(const char *fn)
         script_n++;
     }
     fclose(f);
-    /* 시각 순서로 (안정 정렬: 삽입) */
+    /* in time order (stable sort: insertion) */
     for (n = 1; n < script_n; n++) {
         int j = n;
         while (j > 0 && script[j - 1].t > script[j].t) {
@@ -310,7 +310,7 @@ int main(int argc, char **argv)
         }
     } else {
         rendering = 1;
-        if (!strcmp(argv[5], "-")) {             /* ffmpeg 로 바로 */
+        if (!strcmp(argv[5], "-")) {             /* straight to ffmpeg */
             _setmode(_fileno(stdout), _O_BINARY);
             frame_f = stdout;
         } else {

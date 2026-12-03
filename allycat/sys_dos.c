@@ -1,17 +1,17 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 원본이 하드웨어를 만지던 곳
+ *  sys_dos.c  -  DOS (djgpp) platform: where the original touched hardware
  * ----------------------------------------------------------------------------
- *  키보드   원본은 INT 9 를 가로채 포트 60h 를 직접 읽고 키 22개의 상태와
- *           누른 횟수만 기록했다 (BIOS 키 버퍼로 넘기지 않는다).  같은 일을
- *           보호 모드 인터럽트 처리기로 한다.  Ctrl-Alt-Del 로 재부팅하던 것은
- *           도스로 나가게 바꿨다.
- *  시계     BIOS 틱(0040:006C)을 그대로 읽고 쓴다.
- *  타이머 0 원본은 BIOS 가 둔 모드 3 카운터를 읽어 짧은 시간을 쟀다.  djgpp 의
- *           sys_uclock() 은 카운터를 모드 2 로 바꾸므로, uclock 으로 잰 시간에서
- *           모드 3 카운터 값을 계산해 돌려준다.
- *  수직 귀선  VGA 포트 3DAh 를 그대로 읽고, 화면이 바뀌었으면 이때 내보낸다.
- *  스피커, 게임 포트  포트를 그대로.
- *  8088 빈 루프  "loop $" 한 바퀴 = 17 클럭 / 4.77MHz = 3.56 마이크로초.
+ *  Keyboard The original hooked INT 9, read port 60h directly, and recorded only the state of 22 keys
+ *           and the press count (nothing goes to the BIOS key buffer).  The same is done
+ *           with a protected-mode interrupt handler.  Rebooting on Ctrl-Alt-Del was
+ *           changed to exiting to DOS.
+ *  Clock    BIOS ticks (0040:006C) are read and written as is.
+ *  Timer 0  The original measured short times by reading the mode 3 counter set up by the BIOS.  djgpp's
+ *           sys_uclock() switches the counter to mode 2, so the mode 3 counter value is computed
+ *           from the time measured with uclock and returned.
+ *  Vertical retrace  VGA port 3DAh is read as is, and if the screen changed it is presented at this point.
+ *  Speaker, game port  ports as is.
+ *  8088 empty loop  one "loop $" iteration = 17 clocks / 4.77MHz = 3.56 microseconds.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,14 +29,14 @@
 #include "allycat.h"
 #include "platform.h"
 
-/* 인터럽트 처리기가 건드리는 메모리를 스왑되지 않게 전부 잠근다 */
+/* Lock all memory touched by the interrupt handler so it is not swapped out */
 int _crt0_startup_flags = _CRT0_FLAG_LOCK_MEMORY;
 
 
 /* ---------------------------------------------------------------------------
- *  늘 앞으로만 가는 시계.  게임이 BIOS 시계(0040:006C)를 되돌리면(일시정지를 풀 때)
- *  djgpp 의 uclock() 은 뒤로 가거나 자정을 넘긴 줄 알고 하루를 건너뛴다.  그 차이를
- *  빼 주지 않으면 속도 맞추기, 화면 내보내기, 부드러운 움직임, 음악이 모두 어긋난다.
+ *  A clock that only goes forward.  When the game sets the BIOS clock (0040:006C) back (when unpausing),
+ *  djgpp's uclock() goes backward or thinks midnight passed and skips a day.  Unless that difference
+ *  is subtracted, speed pacing, screen presentation, smooth motion and music all go off.
  * ------------------------------------------------------------------------- */
 static uclock_t clock_adjust;
 static uclock_t now_cached;
@@ -47,8 +47,8 @@ uclock_t sys_uclock(void)
     return now_cached;
 }
 
-/* 고리 한 바퀴 안에서는 시계를 한 번만 읽는다 (타이머 포트를 읽는 값비싼 일이다).
-   음악과 화면 내보내기는 이 값을 쓴다. */
+/* Read the clock only once per loop iteration (reading the timer port is expensive).
+   Music and screen presentation use this value. */
 uclock_t sys_now(void)
 {
     return now_cached;
@@ -56,13 +56,13 @@ uclock_t sys_now(void)
 
 static _go32_dpmi_seginfo old_int9, new_int9;
 static int keyboard_installed;
-static volatile int keyboard_ready;     /* 키 표를 초기화한 뒤 (첫 키 누름부터) */
+static volatile int keyboard_ready;     /* after the key table is initialized (from the first key press) */
 static uclock_t last_present;
-static uclock_t present_gap;    /* 화면을 다시 내보내기까지 최소 시간 (그리기 값만큼) */
+static uclock_t present_gap;    /* minimum time until the screen is presented again (as much as drawing takes) */
 static uint8_t font[256 * 8];
 
 /* ---------------------------------------------------------------------------
- *  원래: 14B3  키보드 인터럽트
+ *  Original: 14B3  keyboard interrupt
  * ------------------------------------------------------------------------- */
 static void keyboard_isr(void)
 {
@@ -79,17 +79,17 @@ static void keyboard_isr(void)
             break;
         }
     }
-    v = inportb(0x61);                  /* XT 키보드 확인 */
+    v = inportb(0x61);                  /* XT keyboard acknowledge */
     outportb(0x61, v | 0x80);
     outportb(0x61, v);
     outportb(0x20, 0x20);
     if (code == 0x53 && keyboard_ready && KEY_DOWN(KEY_CTRL) && KEY_DOWN(KEY_ALT))
-        quit_requested = 1;             /* 원본은 여기서 재부팅했다 */
+        quit_requested = 1;             /* the original rebooted here */
 #ifdef CATVGA
     if ((code == 0x10 || code == 0x2D) && keyboard_ready && KEY_DOWN(KEY_CTRL))
-        quit_requested = 1;             /* 개선판: Ctrl-Q, Ctrl-X 는 언제든 끝내기 */
+        quit_requested = 1;             /* enhanced build: Ctrl-Q, Ctrl-X quit at any time */
     if (code >= 0x02 && code <= 0x08 && KEY_DOWN(KEY_ALT))
-        warp_room = code - 1;           /* 개선판: Alt+1..7 은 그 방으로 */
+        warp_room = code - 1;           /* enhanced build: Alt+1..7 go to that room */
 #endif
 }
 
@@ -133,10 +133,10 @@ void sys_exit(void)
 
 #ifdef CAT_TEST
 /* ---------------------------------------------------------------------------
- *  시험판 (-DCAT_TEST): ALLEYTST.TXT 의 줄을 시간 순서대로 실행한다.
- *      <초> down|up <키>      키 (tools/emu.py 와 같은 이름, 표에 없는 키는 누른 횟수만)
- *      <초> shot <이름>       화면을 <이름>.BMP 로
- *      <초> quit
+ *  Test build (-DCAT_TEST): runs the lines of ALLEYTST.TXT in time order.
+ *      <sec> down|up <key>    keys (same names as tools/emu.py; keys not in the table only count presses)
+ *      <sec> shot <name>      screen to <name>.BMP
+ *      <sec> quit
  * ------------------------------------------------------------------------- */
 static const char *const TEST_KEYS[KEY_COUNT] = { "alt", "up", "right", "down", "left",
     "pgup", "pgdn", "end", "home", "esc", "y", "n", "k", "h", "t", "a", "s", "r", "ctrl",
@@ -145,13 +145,13 @@ static FILE *test_file;
 static uclock_t test_start;
 static double test_next = -1;
 static char test_line[128];
-/* 검수: 키를 누른 뒤 고양이가 움직일 때까지, 화면 내보내기에 걸린 시간 */
+/* Inspection: time from a key press until the cat moves, time spent presenting the screen */
 static uclock_t lat_t;
 static unsigned lat_x, lat_y;
 static uclock_t pres_sum, pres_max;
 static unsigned long pres_n;
 static unsigned long svc_n, wait_n;
-static int test_full;           /* 시험: 늘 화면 전체를 다시 칠한다 (옛 방식 재기) */      /* 고리 바퀴 수, 8088 시간을 기다린 횟수 */
+static int test_full;           /* test: always repaint the whole screen (to measure the old way) */      /* loop iterations, number of waits for 8088 time */
 
 static void test_log(const char *fmt, double a, double b, double c)
 {
@@ -217,7 +217,7 @@ static void test_poll(void)
             video_present();
             video_dump(arg);
         } else if (!strcmp(cmd, "shown")) {
-            video_dump(arg);                    /* 마지막으로 내보낸 화면 그대로 */
+            video_dump(arg);                    /* the last presented screen as is */
 #ifdef CATVGA
         } else if (!strcmp(cmd, "warp")) {
             warp_room = atoi(arg);
@@ -252,16 +252,16 @@ static void test_poll(void)
 #endif
 
 /* ---------------------------------------------------------------------------
- *  8088 속도 맞추기
- *  원판은 빠른 PC 에서 너무 빨라진다 (고양이는 시계 한 틱 안에서도 고리를 32번
- *  돌 때마다 한 번 더 움직인다).  그래서 원판이 IBM PC 에서 썼을 시간을
- *  cpu_clocks 로 세어 두고, 하드웨어를 만지는 곳(사건)마다 실제 시간이 그만큼
- *  흐를 때까지 기다린다.  사건과 사건 사이의 그리기 밖 시간은 사건 종류에 따라
- *  원본을 재서 얻은 값(tools/cpucost.py, 4분위 75% 쯤)을 쓴다.
+ *  8088 speed pacing
+ *  The original becomes too fast on fast PCs (the cat moves once more every 32 loop iterations
+ *  even within one clock tick).  So the time the original would have taken on the IBM PC is
+ *  counted in cpu_clocks, and at each place that touches hardware (an event) we wait until that much
+ *  real time has passed.  For the non-drawing time between events, values measured from the original
+ *  per event kind (tools/cpucost.py, about the 75th percentile) are used.
  * ------------------------------------------------------------------------- */
 enum { EV_TICK, EV_RETRACE, EV_PIT, EV_IDLE };
 static const unsigned base_cost[4][4] = {
-    /*  -> tick  retrace  pit  idle      (이전 사건) */
+    /*  -> tick  retrace  pit  idle      (previous event) */
     {    600,    145,  650,  142 },     /* tick */
     {    500,    165,  300,  300 },     /* retrace */
     {    400,    317,  128,  300 },     /* pit */
@@ -277,9 +277,9 @@ static void pace_wait(void)
     uclock_t now = sys_uclock();
 
     pace_clocks = cpu_clocks;
-    pace_target += d >> 2;              /* 8088 클럭 / 4 = 타이머 눈금 (1.193MHz) */
+    pace_target += d >> 2;              /* 8088 clocks / 4 = timer counts (1.193MHz) */
     if (now > pace_target + UCLOCKS_PER_SEC / 20) {
-        pace_target = now;                      /* 50ms 넘게 뒤졌으면 따라잡지 않는다 */
+        pace_target = now;                      /* if more than 50ms behind, do not catch up */
         return;
     }
 #ifdef CAT_TEST
@@ -299,10 +299,10 @@ static void pace(int kind)
     pace_wait();
 }
 
-/* 기다리는 곳마다: 화면 내보내기, 음악, Ctrl-Alt-Del */
+/* At every waiting spot: screen presentation, music, Ctrl-Alt-Del */
 static void service(int in_retrace)
 {
-    uclock_t now = sys_now();           /* pace() 가 방금 읽었다 */
+    uclock_t now = sys_now();           /* pace() just read it */
 
 #ifdef CAT_TEST
     svc_n++;
@@ -314,7 +314,7 @@ static void service(int in_retrace)
     extra_poll();
 #ifdef CATVGA
     {
-        /* 고양이와 불독의 사이 동작 (actor.c): 시각을 넣고, 움직이는 동안은 계속 내보낸다 */
+        /* in-between motion of the cat and bulldog (actor.c): feed the time, and keep presenting while things move */
         extern double actor_clock;
         int actor_busy(double now);
         actor_clock = (double)now * 1000000.0 / UCLOCKS_PER_SEC;
@@ -322,9 +322,9 @@ static void service(int in_retrace)
             vram_dirty = 1;
     }
 #endif
-    /* 느린 기계(486 등)에서 그리기가 게임을 늦추지 않게: 게임이 8088 시간보다
-       뒤처지지 않았을 때만 그린다 (뒤처졌으면 게임이 먼저 따라잡는다).
-       그래도 0.1초마다 한 장은 그린다. */
+    /* So drawing does not slow the game on slow machines (486 etc.): draw only when the game
+       is not behind 8088 time (if behind, the game catches up first).
+       Still, draw at least one frame every 0.1 s. */
     if (vram_dirty && now - last_present >= present_gap &&
         (now < pace_target + UCLOCKS_PER_SEC / 100 || now - last_present > UCLOCKS_PER_SEC / 10) &&
         (in_retrace || now - last_present > UCLOCKS_PER_SEC / 60)) {
@@ -340,7 +340,7 @@ static void service(int in_retrace)
         cost = sys_uclock() - now;
         present_gap = (present_gap * 3 + cost) / 4;
 #ifdef CATVGA
-        /* 한 장 그리는 데 오래 걸리는 기계(486 등)에서는 모양 섞기를 건너뛴다 */
+        /* on machines that take long to draw a frame (486 etc.), skip shape blending */
         actor_fast = present_gap > UCLOCKS_PER_SEC / 90;
 #endif
         if (present_gap > UCLOCKS_PER_SEC / 20)
@@ -358,7 +358,7 @@ static void service(int in_retrace)
     test_latency();
 }
 
-/* ---- 시계 ------------------------------------------------------------------ */
+/* ---- Clock ------------------------------------------------------------------ */
 uint32_t sys_ticks(void)
 {
     pace(EV_TICK);
@@ -371,7 +371,7 @@ void sys_set_ticks(uint32_t t)
     uclock_t before = sys_uclock();
 
     _farpokel(_dos_ds, 0x46C, t);
-    clock_adjust += before - sys_uclock();      /* 시계는 멈춘 것처럼 이어 간다 */
+    clock_adjust += before - sys_uclock();      /* the clock continues as if it had stopped */
 }
 
 int sys_in_retrace(void)
@@ -386,7 +386,7 @@ int sys_in_retrace(void)
 
 uint16_t sys_pit_counter_raw(void)
 {
-    /* 모드 3: 한 틱(65536) 동안 두 번 내려간다 -> 1193182Hz 에 2씩 */
+    /* mode 3: counts down twice per tick (65536) -> by 2 at 1193182Hz */
     uint32_t n;
     uint16_t cnt;
 
@@ -409,7 +409,7 @@ void sys_cpu_loop(unsigned n)
     pace_wait();
 }
 
-/* ---- 포트 ------------------------------------------------------------------ */
+/* ---- Ports ------------------------------------------------------------------ */
 uint8_t sys_in61(void)          { return inportb(0x61); }
 void sys_out61(uint8_t v)       { outportb(0x61, v); }
 void sys_out42(uint8_t v)       { outportb(0x42, v); }
@@ -417,7 +417,7 @@ void sys_out43(uint8_t v)       { outportb(0x43, v); }
 uint8_t sys_in201(void)         { return inportb(0x201); }
 void sys_out201(void)           { outportb(0x201, 0); }
 uint16_t sys_equipment(void)    { return (uint16_t)biosequip(); }
-uint8_t sys_machine_model(void) { return 0xFF; }        /* IBM PC 로 친다 */
+uint8_t sys_machine_model(void) { return 0xFF; }        /* treated as an IBM PC */
 
 const uint8_t *sys_font8x8(void)
 {
@@ -428,12 +428,12 @@ void sys_cga_port_changed(void)
 {
     video_palette_changed();
 #ifdef CATVGA
-    vram_dirty_all();                   /* 바탕색이 바뀌었다: 화면 전체를 다시 */
+    vram_dirty_all();                   /* the background color changed: redo the whole screen */
 #endif
     vram_dirty = 1;
 }
 
-/* BIOS 8x8 글꼴 (int 10h AX=1130h, BH=3: 0..127) */
+/* BIOS 8x8 font (int 10h AX=1130h, BH=3: 0..127) */
 static void load_font(void)
 {
     __dpmi_regs r;

@@ -1,5 +1,5 @@
-# 로더 역어셈블 목록:  python tools/llist.py > loader.asm
-# 이름표 tools/lnames.txt: "c SEG:OFF 이름 # 설명"
+# Loader disassembly listing:  python tools/llist.py > loader.asm
+# Labels in tools/lnames.txt: "c SEG:OFF name # description"
 import sys, os, re
 sys.path.insert(0, os.path.dirname(__file__))
 from lscan import *

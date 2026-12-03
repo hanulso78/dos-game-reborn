@@ -1,67 +1,67 @@
 # ============================================================================
-#  ALLEY CAT (골목 고양이)  -  djgpp 빌드
+#  ALLEY CAT  -  djgpp build
 # ----------------------------------------------------------------------------
-#  ..\..\..\djgpp.bat 로 연 창에서 이 폴더로 와서
+#  In a window opened with ..\..\..\djgpp.bat, come to this folder and run
 #
-#      make -f alley.mak           둘 다 만든다
-#      make -f alley.mak orig      ALLEY.EXE     원판 그대로 (VGA 로 옮김)
-#      make -f alley.mak vga       ALLEYVGA.EXE  개선판
+#      make -f alley.mak           builds both
+#      make -f alley.mak orig      ALLEY.EXE     original as is (moved to VGA)
+#      make -f alley.mak vga       ALLEYVGA.EXE  enhanced build
 #      make -f alley.mak clean
 #
 #  ---------------------------------------------------------------------------
-#  ALLEY.EXE    - 1984년 원판(ALLYCAT.EXE, IBM PC, 어셈블리)을 역어셈블해 C 로
-#       옮긴 것.  게임 규칙, 속도(BIOS 시계와 수직 귀선), PC 스피커 소리는
-#       원판 그대로이고, 원판이 CGA 320x200 4색으로 그리던 화면을 VGA
-#       320x200 (모드 13h) 에 똑같이 보여 준다.
-#       필요한 파일 : CWSDPMI.EXE
+#  ALLEY.EXE    - The 1984 original (ALLYCAT.EXE, IBM PC, assembly) disassembled and
+#       moved to C.  Game rules, speed (BIOS clock and vertical retrace) and PC speaker sound
+#       are as in the original, and the screen the original drew in CGA 320x200 4 colors is shown
+#       identically on VGA 320x200 (mode 13h).
+#       Files needed : CWSDPMI.EXE
 #
-#  ALLEYVGA.EXE - 개선판.  같은 소스를 -DCATVGA 로 따로 컴파일하고 화면과
-#       배경음악만 바꾼다 (게임 규칙과 속도는 ALLEY.EXE 와 같다).
-#       - 256색: 그림마다 새로 칠한 색 (ALLEY256.SPR, tools/mkspr256.py 가 만든다)
-#       - 배경음악: 애드립(OPL2) VGM 을 SOUND.DAT 에 묶음 (tools/mkmusic.py)
-#         효과음은 원판대로 PC 스피커
-#       필요한 파일 : CWSDPMI.EXE, ALLEY256.SPR, SOUND.DAT
+#  ALLEYVGA.EXE - Enhanced build.  The same sources compiled separately with -DCATVGA; only the
+#       screen and background music change (game rules and speed are the same as ALLEY.EXE).
+#       - 256 colors: every sprite newly colored (ALLEY256.SPR, made by tools/mkspr256.py)
+#       - Background music: AdLib (OPL2) VGMs bundled in SOUND.DAT (tools/mkmusic.py)
+#         Sound effects use the PC speaker as in the original
+#       Files needed : CWSDPMI.EXE, ALLEY256.SPR, SOUND.DAT
 #
-#  소스 (괄호 안은 원본 코드 세그먼트 위치)
-#       allycat.h  공용 선언, 데이터 세그먼트 이름표
-#       data.c     데이터 세그먼트 초기값             - tools/mkdata.py 가 만든다
-#       main.c     본체, 방 고르기, 단축키, 입력      (0000..049F, 1200..13E7)
-#       cat.c      고양이                             (0700..11F6, 15D0..1798)
-#       clothes.c  빨랫줄                             (04A0..06FF, 17AD, 2A80)
-#       alley.c    창문과 던진 물건, 쓰레기통 놈, 쥐  (1830..1BE2, 2210..2688)
-#       dog.c      불독                               (1E40..220A)
-#       screen.c   화면 바꾸기, 방 팔레트, 실패 그림  (1BF0..1E3D)
-#       score.c    점수, 보너스                       (2690..2788, 38B0..3B20)
-#       draw.c     골목과 방 그리기                   (2790..2CA5, 5400)
-#       broom.c    빗자루와 발자국                    (3150..349B)
-#       fishbowl.c 방 1, 2 어항                       (34A0..38A3)
-#       spider.c   방 3 책장과 거미                   (3B30..3E88)
-#       cheese.c   방 4 치즈의 쥐구멍                 (3E90..433F)
-#       birdcage.c 방 5 새장                          (4340..47A5)
-#       dogs.c     방 6 잠자는 개들                   (47B0..4BF7)
-#       love.c     방 7 사랑의 방                     (2E60..314E, 4C10..5051, 6100..62EA)
-#       win.c      판 끝 장면들                       (5060..52CC, 5313, 5BE0, 6040)
-#       sound.c    PC 스피커 소리와 음악              (53B0, 5450..5BD0)
-#       title.c    타이틀, 메뉴, 일시정지             (5CB0..6033)
-#       gfx.c      그리기 기본, 난수, 충돌            (2B24..2E50)
-#       bios.c     int 10h 흉내 (글자, 팔레트)
-#       sys_dos.c  도스: 키보드 인터럽트, 시계, 포트
-#     ALLEY.EXE 만
-#       vidcga.c   CGA 4색 -> VGA
-#     ALLEYVGA.EXE 만
-#       vid256.c   256색 화면
-#       col256.c   256색 칠하기 (ALLEY256.SPR, 방마다 색 테마)
-#       actor.c    고양이와 불독을 부드럽게 (1점 단위 위치, 사이 동작)
-#       musvgm.c   배경음악 - 애드립 VGM
-#  도구 (파이썬, tools/)
-#       mklist.py    역어셈블 목록 -> listing.asm
-#       mkdata.py    데이터 세그먼트 -> data.c
-#       emu.py       원본을 unicorn 으로 돌리는 기준 에뮬레이터
-#       hosttest.c   C 판을 PC 에서 돌려 원본과 사건마다 대조 (build_host.sh)
-#       difftest.py  대조 시험 (emu.py + hosttest.exe)
-#       scenario.py, mkscript.py  대조 시험 입력 만들기
-#       mkspr256.py  256색 그림 -> ALLEY256.SPR
-#       mkmusic.py   애드립 곡 -> SOUND.DAT
+#  Sources (in parentheses: location in the original code segment)
+#       allycat.h  shared declarations, data segment labels
+#       data.c     data segment initial values        - made by tools/mkdata.py
+#       main.c     main, room selection, hotkeys, input (0000..049F, 1200..13E7)
+#       cat.c      the cat                            (0700..11F6, 15D0..1798)
+#       clothes.c  clotheslines                       (04A0..06FF, 17AD, 2A80)
+#       alley.c    windows/thrown objects, trash critter, mice (1830..1BE2, 2210..2688)
+#       dog.c      bulldog                            (1E40..220A)
+#       screen.c   screen changes, room palettes, fail picture (1BF0..1E3D)
+#       score.c    score, bonus                       (2690..2788, 38B0..3B20)
+#       draw.c     drawing the alley and rooms        (2790..2CA5, 5400)
+#       broom.c    broom and footprints               (3150..349B)
+#       fishbowl.c rooms 1, 2 fishbowl                (34A0..38A3)
+#       spider.c   room 3 bookshelf and spider        (3B30..3E88)
+#       cheese.c   room 4 cheese mouse holes          (3E90..433F)
+#       birdcage.c room 5 birdcage                    (4340..47A5)
+#       dogs.c     room 6 sleeping dogs               (47B0..4BF7)
+#       love.c     room 7 love room                   (2E60..314E, 4C10..5051, 6100..62EA)
+#       win.c      end-of-level scenes                (5060..52CC, 5313, 5BE0, 6040)
+#       sound.c    PC speaker sound and music         (53B0, 5450..5BD0)
+#       title.c    title, menu, pause                 (5CB0..6033)
+#       gfx.c      drawing basics, random, collision  (2B24..2E50)
+#       bios.c     int 10h emulation (text, palette)
+#       sys_dos.c  DOS: keyboard interrupt, clock, ports
+#     ALLEY.EXE only
+#       vidcga.c   CGA 4 colors -> VGA
+#     ALLEYVGA.EXE only
+#       vid256.c   256-color screen
+#       col256.c   256-color painting (ALLEY256.SPR, per-room color themes)
+#       actor.c    smooth cat and bulldog (1-pixel positions, in-between frames)
+#       musvgm.c   background music - AdLib VGM
+#  Tools (Python, tools/)
+#       mklist.py    disassembly listing -> listing.asm
+#       mkdata.py    data segment -> data.c
+#       emu.py       reference emulator running the original under unicorn
+#       hosttest.c   runs the C version on the PC and compares it with the original event by event (build_host.sh)
+#       difftest.py  comparison test (emu.py + hosttest.exe)
+#       scenario.py, mkscript.py  build inputs for comparison tests
+#       mkspr256.py  256-color sprites -> ALLEY256.SPR
+#       mkmusic.py   AdLib songs -> SOUND.DAT
 # ============================================================================
 
 CC      = gcc
@@ -92,7 +92,7 @@ alleyvga.exe: $(VGA)
 %.vo: %.c allycat.h platform.h col256.h
 	$(CC) $(CFLAGS) -DCATVGA -c $< -o $@
 
-# 시험판: ALLEYTST.TXT 로 키를 넣고 화면을 BMP 로 저장한다 (sys_dos.c 의 CAT_TEST)
+# Test build: feeds keys from ALLEYTST.TXT and saves the screen as BMP (CAT_TEST in sys_dos.c)
 test: alleytst.exe alleyvt.exe
 
 alleytst.exe: $(GAME) vidcga.c allycat.h platform.h

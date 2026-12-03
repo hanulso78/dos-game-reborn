@@ -1,4 +1,4 @@
-# CGA 화면(B800) 에 쓰는 명령 주소 모으기 (emu) -> 화면
+# Collect addresses of instructions that write to the CGA screen (B800) (emu) -> screen
 import sys, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image, scan

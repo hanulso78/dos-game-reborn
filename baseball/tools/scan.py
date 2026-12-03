@@ -1,6 +1,6 @@
-# 코드 훑기: 함수 시작점, 명령, switch 점프표를 모은다 (image.py 의 그림)
-#   code[선형주소] = capstone 명령 (주소 = 세그먼트*16+오프셋, LOADSEG 기준)
-#   funcs[함수 선형주소] = 그 함수의 CS (LOADSEG 기준 세그먼트 값)
+# Code scan: collects function entries, instructions, switch jump tables (from image.py's image)
+#   code[linear] = capstone instruction (address = segment*16+offset, relative to LOADSEG)
+#   funcs[function linear] = that function's CS (segment value relative to LOADSEG)
 import struct, os, sys
 from capstone import Cs, CS_ARCH_X86, CS_MODE_16
 from capstone.x86 import *
@@ -13,8 +13,8 @@ from image import IMG, RELOC, ROOT, w16, GAME
 md = Cs(CS_ARCH_X86, CS_MODE_16)
 md.detail = True
 
-# 코드 구역 (선형, LOADSEG 기준): 이 밖으로 가는 호출은 문제로 적는다
-# 코드 세그먼트: BALL = 114e (그 뒤 1803 은 자료), SELECT = 0000 (0392 부터 자료)
+# code areas (linear, relative to LOADSEG): calls leaving them are logged as problems
+# code segments: BALL = 114e (1803 after it is data), SELECT = 0000 (data from 0392)
 DS = {'ball': 0x0020, 'sel': 0x1767}[GAME]
 CODE_RANGES = {'ball': [(0x114E * 16, 0x1803 * 16)], 'sel': [(0, 0x0392 * 16)]}[GAME]
 
@@ -31,20 +31,20 @@ def dis1(a):
 
 code = {}
 iseg = {}
-# 부른 뒤에 인자 바이트가 붙는 함수 (선형 -> 바이트 수): 드라이버 5 번 (글자 찍기, far 포인터 4 바이트)
+# functions followed by argument bytes after the call (linear -> byte count): driver function 5 (text output, 4-byte far pointer)
 INLINE = {}
-RETSITE = {}                # call 주소 -> 돌아오는 곳 (인자 건너뛴)
+RETSITE = {}                # call address -> return address (arguments skipped)
 funcs = {}
-jtabs = {}                  # 간접 jmp 주소 -> [대상 선형 ...]
-ncalls = {}                 # 간접 near call 주소 -> [대상 선형 ...]
+jtabs = {}                  # indirect jmp address -> [target linear ...]
+ncalls = {}                 # indirect near call address -> [target linear ...]
 problems = []
 pending = []
 
-# 손으로 알려 주는 것들 (tools/roots_<game>.txt): 함수 시작, 간접 점프/호출 대상
-#   func SSSS:OOOO           함수 시작점
-#   jtab SSSS:OOOO n TAB     SSSS:OOOO 의 jmp [reg+TAB] (DS 표, n 개)
-#   jlist SSSS:OOOO T1 T2..  간접 jmp 대상 (같은 세그먼트 오프셋)
-#   clist SSSS:OOOO T1 T2..  간접 near call 대상
+# hints given by hand (tools/roots_<game>.txt): function entries, indirect jump/call targets
+#   func SSSS:OOOO           function entry
+#   jtab SSSS:OOOO n TAB     jmp [reg+TAB] at SSSS:OOOO (DS table, n entries)
+#   jlist SSSS:OOOO T1 T2..  indirect jmp targets (offsets in the same segment)
+#   clist SSSS:OOOO T1 T2..  indirect near call targets
 MANUAL_J = {}
 MANUAL_C = {}
 ROOTS = []
@@ -161,11 +161,11 @@ def walk(start, seg):
             a = nxt
 
 
-# 진입점
+# entry point
 add_func(image.GSEG_SYS, image.GH[10], 'entry')
 for s, o in ROOTS:
     add_func(s, o, 'roots')
-# 에뮬레이터로 실제 실행된 블록 시작점 (tools/cover.py): 간접 분기 대상 (레이블로만 쓴다)
+# block starts actually executed in the emulator (tools/cover.py): indirect branch targets (used only as labels)
 LABEL_ROOTS = set()
 _cv = os.path.join(HERE, '_cover_%s.txt' % GAME)
 if os.path.exists(_cv):
@@ -175,13 +175,13 @@ if os.path.exists(_cv):
         LABEL_ROOTS.add(a_)
         if a_ not in code and in_code(a_):
             pending.append((a_, s_))
-IND_SITES = []          # 대상 목록을 모르는 간접 분기 (전체 dispatch 로)
+IND_SITES = []          # indirect branches with unknown target lists (go through the full dispatch)
 
 while pending:
     a, seg = pending.pop()
     walk(a, seg)
 
-# 명령끼리 겹치는 곳 (자료를 코드로 읽었거나 정렬이 다른 두 흐름)
+# places where instructions overlap (data read as code, or two flows with different alignment)
 OVERLAPS = []
 _prev = None
 for _a in sorted(code):

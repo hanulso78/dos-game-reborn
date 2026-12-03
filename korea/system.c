@@ -1,11 +1,11 @@
 /* ============================================================================
- *  system.c  -  파일, 키보드, 시계, 소리, 난수
- *               (원래 KOR-SUB.C 앞부분 + 터보 C 런타임 흉내)
+ *  system.c  -  file, keyboard, clock, sound, random numbers
+ *               (original first part of KOR-SUB.C + Turbo C runtime emulation)
  * ----------------------------------------------------------------------------
- *  원본은 BIOS 데이터 영역을 직접 만졌다.
- *      0040:001A / 001C   키보드 버퍼 머리 / 꼬리
- *      0040:006C          시계 틱 (초당 18.2번 증가)
- *  djgpp 에서도 _farpeek/_farpoke 로 같은 곳을 읽고 쓸 수 있어서 그대로 옮겼다.
+ *  The original touched the BIOS data area directly.
+ *      0040:001A / 001C   keyboard buffer head / tail
+ *      0040:006C          clock tick (incremented 18.2 times per second)
+ *  In djgpp the same places can be read and written with _farpeek/_farpoke, so it was moved as-is.
  * ========================================================================== */
 #include <bios.h>                /* bioskey */
 #include <fcntl.h>
@@ -21,15 +21,15 @@
 #define BDA_KBD_HEAD    0x41A
 #define BDA_KBD_TAIL    0x41C
 #define BDA_TICKS       0x46C
-#define KBD_SLOT        0x30     /* 버퍼 머리/꼬리를 이 자리로 되돌린다 */
+#define KBD_SLOT        0x30     /* buffer head/tail are reset to this slot */
 
-#define STAGE_RECORD    205      /* 스테이지 하나 = 지도 200 + 설정 5 바이트 */
+#define STAGE_RECORD    205      /* one stage = 200-byte map + 5 setting bytes */
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_load  (KOR-SUB.C:56, 239A)
- *  KOREA.STG (20500바이트) = 스테이지 100개 x (20x10 지도 + 설정 5바이트)
- *      설정: 떨어지는 간격, 아이템, 기믹, 보너스, 기믹 간격
- *  읽은 뒤 지금 스테이지(stage_no)의 지도를 판에 옮긴다.  파일이 없으면 -1.
+ *  original: stage_load  (KOR-SUB.C:56, 239A)
+ *  KOREA.STG (20500 bytes) = 100 stages x (20x10 map + 5 setting bytes)
+ *      settings: drop interval, item, gimmick, bonus, gimmick interval
+ *  After reading, copies the current stage's (stage_no) map to the board.  -1 if the file is missing.
  * ------------------------------------------------------------------------- */
 int load_stages(void)
 {
@@ -61,8 +61,8 @@ int load_stages(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: user_stage_save  (KOR-SUB.C:83, 24B7)
- *  편집 중인 판을 지도에 되돌려 놓고 100개를 모두 쓴다.
+ *  original: user_stage_save  (KOR-SUB.C:83, 24B7)
+ *  Puts the board being edited back into the map and writes all 100.
  * ------------------------------------------------------------------------- */
 int save_stages(void)
 {
@@ -93,9 +93,9 @@ int save_stages(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: inkey  (KOR-SUB.C:142, 26ED)
- *  bioskey(cmd) 로 읽어 ASCII 가 있으면 ASCII, 없으면 0x100 + 스캔 코드.
- *  원본에 없던 것: 키를 기다리는 동안 화면을 내보낸다.
+ *  original: inkey  (KOR-SUB.C:142, 26ED)
+ *  Reads with bioskey(cmd): ASCII if there is one, otherwise 0x100 + scan code.
+ *  Not in the original: pushes the frame to the screen while waiting for a key.
  * ------------------------------------------------------------------------- */
 int get_key(int cmd)
 {
@@ -116,8 +116,8 @@ int get_key(int cmd)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: key_scan_init  (KOR-SUB.C:151, 2727)
- *  키보드 버퍼를 비운다 (머리 = 꼬리 = 0x30).
+ *  original: key_scan_init  (KOR-SUB.C:151, 2727)
+ *  Empties the keyboard buffer (head = tail = 0x30).
  * ------------------------------------------------------------------------- */
 void flush_keys(void)
 {
@@ -126,10 +126,10 @@ void flush_keys(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: key_scan  (KOR-SUB.C:160, 2754)
- *  기다리지 않고 키를 본다.  버퍼가 비어 있으면 0.
- *  아니면 버퍼를 비우고, 비운 뒤 첫 번째로 눌린 키(0040:0030)의 스캔 코드를
- *  돌려준다.  그래서 키를 오래 누르고 있어도 한 틱에 한 번만 받는다.
+ *  original: key_scan  (KOR-SUB.C:160, 2754)
+ *  Checks for a key without waiting.  0 if the buffer is empty.
+ *  Otherwise empties the buffer and returns the scan code of the first key pressed after
+ *  emptying (0040:0030).  So holding a key down is received only once per tick.
  * ------------------------------------------------------------------------- */
 int poll_key(void)
 {
@@ -141,10 +141,10 @@ int poll_key(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: clock_wait  (KOR-SUB.C:174, 27A6)
- *  BIOS 시계 틱이 바뀔 때까지 기다린다 = 게임의 한 프레임 (1/18.2초).
- *  애니메이션 카운터를 돌리고 배경음악을 한 틱 진행한다.
- *  원본에 없던 것: 기다리기 전에 화면을 내보낸다.
+ *  original: clock_wait  (KOR-SUB.C:174, 27A6)
+ *  Waits until the BIOS clock tick changes = one game frame (1/18.2 s).
+ *  Advances the animation counter and the background music by one tick.
+ *  Not in the original: pushes the frame to the screen before waiting.
  * ------------------------------------------------------------------------- */
 void wait_tick(void)
 {
@@ -163,7 +163,7 @@ void wait_tick(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: sec_wait  (KOR-SUB.C:185, 27E2)   이름과 달리 초가 아니라 틱 수
+ *  original: sec_wait  (KOR-SUB.C:185, 27E2)   despite the name, counts ticks, not seconds
  * ------------------------------------------------------------------------- */
 void wait_ticks(int n)
 {
@@ -172,9 +172,9 @@ void wait_ticks(int n)
 }
 
 /* ---------------------------------------------------------------------------
- *  터보 C 런타임 rand / srand (코드 5A5B/5A6C) 와 같은 난수 계열.
- *      seed = seed * 0x015A4E35 + 1,  결과 = (seed >> 16) & 0x7FFF
- *  djgpp 의 rand 는 범위(RAND_MAX)가 달라서 원본과 같은 확률이 되도록 따로 둔다.
+ *  Same random sequence as the Turbo C runtime rand / srand (code 5A5B/5A6C).
+ *      seed = seed * 0x015A4E35 + 1,  result = (seed >> 16) & 0x7FFF
+ *  djgpp's rand has a different range (RAND_MAX), so this is kept separate to match the original's odds.
  * ------------------------------------------------------------------------- */
 static unsigned long rand_seed = 1;
 
@@ -190,9 +190,9 @@ int rand16(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  터보 C 런타임 sound / nosound (코드 5ADA/5B06) 흉내.
- *  djgpp 의 sound 와 달리 18Hz 이하는 무시하고(이전 소리가 계속 난다),
- *  스피커가 이미 켜져 있으면 분주비만 바꾼다.
+ *  Emulates the Turbo C runtime sound / nosound (code 5ADA/5B06).
+ *  Unlike djgpp's sound, frequencies of 18Hz and below are ignored (the previous sound keeps playing),
+ *  and if the speaker is already on only the divisor is changed.
  * ------------------------------------------------------------------------- */
 void sound_on(int hz)
 {

@@ -1,25 +1,25 @@
 /* ============================================================================
- *  love.c  -  방 7: 사랑의 방
+ *  love.c  -  Room 7: the love room
  * ----------------------------------------------------------------------------
- *  원본 코드 2E60..314E (층과 선물), 4C10..5051 (다른 고양이), 6100..62EA (화살).
+ *  Original code 2E60..314E (floors and gifts), 4C10..5051 (other cats), 6100..62EA (arrows).
  *
- *  7층짜리 방.  맨 위층의 암고양이(7번째 고양이)에게 가면 판을 깬다.
- *  층마다 18칸이 있고 구멍 난 칸으로는 떨어진다.  큐피드 화살이 날아와 칸을
- *  뚫거나 메우고, 고양이에 맞으면 고양이가 떨어진다.
- *  층마다 수컷 고양이가 오가며 고양이를 밀쳐 낸다.  골목에서 깬 방 수만큼
- *  선물이 바닥에 있는데, 선물을 들고(닿으면 집는다) 단추로 내려놓으면
- *  수컷 고양이가 선물에 닿아 잠깐 사라진다.
+ *  A 7-floor room.  Reaching the female cat (the 7th cat) on the top floor clears the level.
+ *  Each floor has 18 cells, and the cat falls through cells with holes.  Cupid's arrows fly in,
+ *  piercing or filling cells, and when one hits the cat, the cat falls.
+ *  On each floor a tomcat paces back and forth and shoves the cat away.  As many gifts as rooms
+ *  cleared in the alley lie on the floor; pick one up (by touching it) and drop it with the button,
+ *  and a tomcat touching the gift vanishes for a while.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 30E3  층 칸 그리기 (tile 0 = 막힘, 2 = 구멍) */
+/* Original: 30E3  draw a floor cell (tile 0 = solid, 2 = hole) */
 static void draw_floor_tile(uint8_t tile, uint16_t x, uint8_t y)
 {
     blit(screen_offset(x, y), DW(FLOOR_TILE_SPRITES + tile), 0x0802);
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 300F  사랑의 방 그리기: 벽, 층 (맨 아래층은 막힘, 나머지는 난수), 선물
+ *  Original: 300F  draw the love room: walls, floors (bottom floor solid, the rest random), gifts
  * ------------------------------------------------------------------------- */
 void draw_love_room(void)
 {
@@ -71,7 +71,7 @@ void draw_love_room(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 30FA  사랑의 방에서 디딜 층 (구멍이 아니면 1)
+ *  Original: 30FA  floor to land on in the love room (1 if not a hole)
  * ------------------------------------------------------------------------- */
 int love_find_support(void)
 {
@@ -97,7 +97,7 @@ int love_find_support(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2F66  선물 집기 (닿으면, 들고 있지 않을 때).  들고 있으면 바탕이 파랗다
+ *  Original: 2F66  pick up a gift (on touch, when not already holding one).  While holding, the background is blue
  * ------------------------------------------------------------------------- */
 void love_gift_touch(void)
 {
@@ -137,7 +137,7 @@ touched:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2E60  들고 있는 선물을 내려놓기 (단추).  가장 가까운 층에.
+ *  Original: 2E60  drop the gift being held (button).  On the nearest floor.
  * ------------------------------------------------------------------------- */
 void love_gift_drop(void)
 {
@@ -176,7 +176,7 @@ void love_gift_drop(void)
             continue;
         if (rects_overlap(gift_x(f), 0x18, gift_y(f), 0x0F,
                           gift_drop_x, 0x18, gift_drop_y, 0x0F))
-            return;                     /* 다른 선물 위에는 못 놓는다 */
+            return;                     /* cannot drop on top of another gift */
     }
     restore_under_cat();
     if (arrow_active)
@@ -195,11 +195,11 @@ void love_gift_drop(void)
 }
 
 /* ============================================================================
- *  수컷 고양이 7마리 (층마다 한 마리, 6번은 맨 위층의 암고양이)
- *  한 마리씩 SUITOR (12바이트) 로 불러와 움직이고 다시 저장한다.
+ *  7 tomcats (one per floor; number 6 is the female cat on the top floor)
+ *  Each is loaded into SUITOR (12 bytes), moved, and stored back.
  * ========================================================================== */
 
-/* 원래: 4FBB, 4FCD */
+/* Original: 4FBB, 4FCD */
 static void save_suitor(int n)
 {
     ds_copy(DW(SUITOR_RECORDS + 2 * n), SUITOR, 12);
@@ -210,13 +210,13 @@ static void load_suitor(int n)
     ds_copy(SUITOR, DW(SUITOR_RECORDS + 2 * n), 12);
 }
 
-/* 원래: 4FDF  OR 그리기 (3워드 x 12줄, 배경 저장 없음) */
+/* Original: 4FDF  OR draw (3 words x 12 lines, no background save) */
 static void draw_suitor_sprite(uint16_t dst, uint16_t src)
 {
     draw_sprite_or(dst, src, 0, 0x0C03);
 }
 
-/* 원래: 5008  배경색(1)으로 지우기 */
+/* Original: 5008  erase with the background color (1) */
 static void clear_suitor_place(uint16_t dst)
 {
     int rows;
@@ -229,14 +229,14 @@ static void clear_suitor_place(uint16_t dst)
     }
 }
 
-/* 원래: 4F4A */
+/* Original: 4F4A */
 static void erase_suitor(void)
 {
     if (suitor_hidden == 0)
         clear_suitor_place(suitor_scr);
 }
 
-/* 원래: 4F10 */
+/* Original: 4F10 */
 static void draw_suitor(void)
 {
     uint16_t spr = SUITOR_STAND_SPR, n;
@@ -251,12 +251,12 @@ static void draw_suitor(void)
         spr = DW(SUITOR_SPRITES + n);
     }
     suitor_scr = suitor_new_scr;
-    ACTOR_BEGIN_KEY(0x30000u + suitor_turn);    /* 개선판: 수컷 고양이도 부드럽게 */
+    ACTOR_BEGIN_KEY(0x30000u + suitor_turn);    /* enhanced build: tomcats are smoothed too */
     draw_suitor_sprite(suitor_new_scr, spr);
     ACTOR_END(99, suitor_new_scr, suitor_x, spr);
 }
 
-/* 원래: 502D  화살이 이 고양이에 닿았나 */
+/* Original: 502D  did an arrow touch this cat */
 static int arrow_hits_suitor(void)
 {
     if (arrow_active == 0)
@@ -265,8 +265,8 @@ static int arrow_hits_suitor(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4DD0  고양이를 만났나 (만나면 1)
- *  6번(암고양이)이면 방을 깬 것.  아니면 고양이를 튕겨 내고 잠깐 멍해진다.
+ *  Original: 4DD0  did it meet the cat (1 if so)
+ *  If it is number 6 (the female cat), the room is cleared.  Otherwise it knocks the cat away and is dazed for a while.
  * ------------------------------------------------------------------------- */
 static int suitor_meets_cat(void)
 {
@@ -292,8 +292,8 @@ static int suitor_meets_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4E75  이 고양이가 선물에 닿았나.  닿으면 선물은 없어지고 고양이는
- *  잠깐 사라진다 (암고양이는 바로 돌아온다).
+ *  Original: 4E75  did this cat touch a gift.  If so, the gift disappears and the cat
+ *  vanishes for a while (the female cat comes back right away).
  * ------------------------------------------------------------------------- */
 static void suitor_hits_gift(void)
 {
@@ -331,7 +331,7 @@ hit:
     suitor_wait = t;
 }
 
-/* 원래: 4E3E  선물을 내려놓은 뒤 모든 고양이와 선물 확인 */
+/* Original: 4E3E  check all cats and gifts after a gift is dropped */
 void suitors_check_gifts(void)
 {
     uint16_t save;
@@ -349,7 +349,7 @@ void suitors_check_gifts(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4F59  고양이들 놓기 (0번만 기다렸다 나온다)
+ *  Original: 4F59  place the cats (only number 0 waits before coming out)
  * ------------------------------------------------------------------------- */
 void reset_suitors(void)
 {
@@ -375,7 +375,7 @@ void reset_suitors(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4C10  고양이 움직이기 (틱마다, 7마리를 나눠서)
+ *  Original: 4C10  move the cats (every tick, splitting the 7 among ticks)
  * ------------------------------------------------------------------------- */
 void move_suitors(void)
 {
@@ -427,7 +427,7 @@ void move_suitors(void)
             d = (x < cx) ? 1 : 0xFF;
         suitor_dir = d;
         if (cat_y >= 0x28 && suitor_turn == 6)
-            suitor_dir = (d == 0xFF) ? 1 : 0xFF;   /* 암고양이는 달아난다 */
+            suitor_dir = (d == 0xFF) ? 1 : 0xFF;   /* the female cat runs away */
     }
 
 move:
@@ -476,23 +476,23 @@ place:
 }
 
 /* ============================================================================
- *  큐피드 화살
+ *  Cupid's arrows
  * ========================================================================== */
 
-/* 원래: 6100 */
+/* Original: 6100 */
 void reset_arrow(void)
 {
     arrow_active = 0;
 }
 
-/* 원래: 622B  화살 지우기 */
+/* Original: 622B  erase the arrow */
 void erase_arrow(void)
 {
     if (arrow_hidden == 0)
         blit(arrow_scr, ARROW_SAVE, 0x0802);
 }
 
-/* 원래: 61FA  화살 그리기 (날아갈수록 깃이 바뀐다) */
+/* Original: 61FA  draw the arrow (fletching changes as it flies) */
 void draw_arrow(void)
 {
     uint16_t spr = (uint16_t)((arrow_frame & 0x1E0) + ARROW_SPR);
@@ -504,7 +504,7 @@ void draw_arrow(void)
     draw_sprite(arrow_new_scr, spr, ARROW_SAVE, 0x0802);
 }
 
-/* 원래: 62A6  화살이 고양이에 맞았나 (맞으면 고양이가 떨어진다) */
+/* Original: 62A6  did the arrow hit the cat (if so the cat falls) */
 static int arrow_hits_cat(void)
 {
     if (arrow_active == 0)
@@ -519,7 +519,7 @@ static int arrow_hits_cat(void)
     return 1;
 }
 
-/* 원래: 6245  화살이 지나는 층 칸을 뚫거나 메운다 (같은 칸은 한 번만) */
+/* Original: 6245  pierce or fill the floor cells the arrow passes (each cell only once) */
 static void arrow_hits_floor(void)
 {
     uint8_t y = (uint8_t)((arrow_y - 8) & 0xF8), tile;
@@ -547,7 +547,7 @@ static void arrow_hits_floor(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 6106  화살 날리기.  없으면 새로 쏜다 - 위에서 대각선으로, 또는 옆에서.
+ *  Original: 6106  fly the arrow.  If none, shoot a new one - diagonally from above, or from the side.
  * ------------------------------------------------------------------------- */
 void move_arrow(void)
 {

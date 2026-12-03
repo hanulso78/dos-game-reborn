@@ -1,5 +1,5 @@
-# 무작위 키 대본 만들기: python tools/monkey.py 씨앗 틱수 [흑백] > 대본.txt
-#   색 모니터 물음(y/n) -> 메뉴(1-5/enter) -> 게임 (방향/쏘기, 가끔 멈춤/조용/ctrl-c)
+# Build a random key script: python tools/monkey.py seed ticks [mono] > script.txt
+#   color monitor question (y/n) -> menu (1-5/enter) -> game (directions/fire, occasional pause/quiet/ctrl-c)
 import random, sys
 
 seed, n = int(sys.argv[1]), int(sys.argv[2])

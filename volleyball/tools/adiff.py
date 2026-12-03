@@ -1,9 +1,9 @@
-# 원본(arun.py) 과 C 판(hosttest) 의 틀별 상태를 견준다
+# Compare per-frame state of the original (arun.py) and the C version (hosttest)
 #   python tools/adiff.py emu.bin host.bin [--all]
 import sys, struct
 
 REC = 7 + 0xA60 + 0x4000
-# 견줄 DS 자리: 처음 값 있는 게임 변수 + BSS 게임 변수 (그림 포인터·파일 번호·옛 벡터 빼고)
+# DS offsets to compare: initialized game variables + BSS game variables (excluding image pointers, file handles, old vectors)
 PTRS = set()
 for o in list(range(0x966, 0x986, 2)) + list(range(0x994, 0x9B6, 2)) + [0x9BA, 0x9C2, 0x9DA, 0xA38, 0xA50] \
         + list(range(0x9EE, 0xA0E, 2)) + list(range(0xA18, 0xA38, 2)):

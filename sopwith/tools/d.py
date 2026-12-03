@@ -1,4 +1,4 @@
-# 간단 역어셈블러: python tools/dis.py 오프셋(16진, CS 기준 = COM 주소) [바이트수]
+# simple disassembler: python tools/dis.py offset (hex, CS-relative = COM address) [byte count]
 import sys
 from capstone import *
 IMG = open('SOPWITH2.EXE', 'rb').read()

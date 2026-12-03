@@ -1,9 +1,9 @@
-# Off-Road (Montsoft 1988, IBM CGA) 원판을 unicorn 실모드로 돌리는 기준 에뮬레이터
-#   - CGA 화면은 B800 평면 메모리 그대로 (모드 4, 320x200 4색 / 글자 모드 3 은 80x25 글자+속성)
-#   - 시계 (옮긴 C 의 orrt.c 와 같은 규칙, 결정적):
-#       폴 자리 (tools/polls.py POLLAT: 프레임 끝) 마다 틱 하나, 그 틱까지 온 스캔 코드를
-#       BIOS int 9 흉내로 자판 버퍼(0040:001E-003D)에 넣는다.  int 16h AH=0 이 빈 버퍼를 읽으려
-#       하면 키가 올 때까지 폴한다.  원판은 인터럽트를 걸지 않는다.
+# Reference emulator running the original Off-Road (Montsoft 1988, IBM CGA) in unicorn real mode
+#   - CGA screen is the B800 flat memory as-is (mode 4, 320x200 4 colors / text mode 3 is 80x25 chars+attributes)
+#   - Clock (same rules as orrt.c of the translated C, deterministic):
+#       one tick at every poll point (tools/polls.py POLLAT: frame end), and scan codes received up to that tick
+#       go into the keyboard buffer (0040:001E-003D) by emulating BIOS int 9.  If int 16h AH=0 tries to read an
+#       empty buffer, it polls until a key arrives.  The original installs no interrupts.
 import struct, sys, os
 from unicorn import *
 from unicorn.x86_const import *
@@ -81,7 +81,7 @@ class Machine:
         mu.hook_add(UC_HOOK_INTR, self.on_int)
         mu.hook_add(UC_HOOK_INSN, self.on_in, None, 1, 0, UC_X86_INS_IN)
         mu.hook_add(UC_HOOK_INSN, self.on_out, None, 1, 0, UC_X86_INS_OUT)
-        self.keys = sorted(keys or [], key=lambda e: e[0])     # (틱, 스캔코드; 뗌은 |0x80)
+        self.keys = sorted(keys or [], key=lambda e: e[0])     # (tick, scan code; release is |0x80)
         self.ticks = 0
         self.log = []
         self.vmode = 3
@@ -95,7 +95,7 @@ class Machine:
         self.maxticks = 1 << 30
         self.kctrl = self.kshift = self.kalt = 0
 
-    # ---- 포트 ----
+    # ---- ports ----
     def on_out(self, mu, port, size, value, ud):
         if port == 0x3D9:
             self.cga_color = value & 0xFF
@@ -150,7 +150,7 @@ class Machine:
     def buf_empty(self):
         return self.r16(0x41A) == self.r16(0x41C)
 
-    # ---- 시계 / 폴 (orrt.c or_poll 과 같은 규칙) ----
+    # ---- clock / poll (same rules as orrt.c or_poll) ----
     def do_poll(self):
         self.npoll += 1
         self.ticks += 1
@@ -168,7 +168,7 @@ class Machine:
         if self.trace and self.npoll % self.every == 0:
             self.trace.write(self.state_line(0) + '\n')
 
-    # 시험용 치트 (hosttest.c cheat 와 같게): INF=1 목숨, WARP=n 레벨 건너뛰기
+    # Test cheats (same as hosttest.c cheat): INF=1 lives, WARP=n skip levels
     CHEAT_INF = int(os.environ.get('INF', '0'))
     CHEAT_WARP = int(os.environ.get('WARP', '0'))
 
@@ -184,7 +184,7 @@ class Machine:
             if 1 <= v[0] < self.CHEAT_WARP and v[1] == 0:
                 mu.mem_write(D + 0x417A, b'\x6c\x0c')
 
-    # ---- 글자 모드 ----
+    # ---- text mode ----
     def is_text(self):
         return self.vmode <= 3 or self.vmode == 7
 
@@ -349,7 +349,7 @@ class Machine:
                     v ^= old[0] << 8 | old[1]
                 mu.mem_write(a, bytes([v >> 8, v & 0xFF]))
 
-    # ---- 돌리기 ----
+    # ---- running ----
     def run(self, maxticks, trace=None, shots=None, every=1, blocks=None):
         from unicorn import UC_HOOK_CODE, UC_HOOK_BLOCK
         mu = self.mu
@@ -477,7 +477,7 @@ for _k in range(1, 10):
 
 
 def parse_keys(fn):
-    """대본 (hosttest.c 와 같은 꼴): '틱 스캔16진' 또는 '틱 +키 [누름틱수]' (누름 뒤 뗌), '#' 주석"""
+    """Script (same format as hosttest.c): 'tick scan-hex' or 'tick +key [hold-ticks]' (release after hold), '#' comments"""
     keys = []
     for ln in open(fn, encoding='utf-8'):
         p = ln.split('#')[0].split()

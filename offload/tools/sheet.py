@@ -1,4 +1,4 @@
-# 모은 스프라이트(tools/sprites.txt)를 한 장에 (CGA 팔레트 0 밝음) -> _spr_sheet.png
+# Collected sprites (tools/sprites.txt) on one sheet (CGA palette 0 bright) -> _spr_sheet.png
 import sys, os, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image

@@ -1,6 +1,6 @@
-# DOSBox 에서 시험판(SOPWTST.EXE)을 돌려 저장된 화면을 한 장으로 모은다.
-#   python tools/dosshot.py 스크립트.txt 결과.png "게임 인자" [sopwtst.exe]
-# 스크립트 줄: <프레임> shot <이름> / <프레임> quit
+# run the test build (SOPWTST.EXE) in DOSBox and gather the saved screens into one image.
+#   python tools/dosshot.py script.txt result.png "game args" [sopwtst.exe]
+# script lines: <frame> shot <name> / <frame> quit
 import os, sys, subprocess, glob, tempfile
 from PIL import Image
 
@@ -24,7 +24,7 @@ mount C "%s"
 C:
 %s %s
 exit
-''' % (os.environ.get('SW_CYCLES', 'max'), ROOT, exe, args))   # SW_CYCLES=fixed 15000 : 486DX-33 쯤
+''' % (os.environ.get('SW_CYCLES', 'max'), ROOT, exe, args))   # SW_CYCLES=fixed 15000 : about a 486DX-33
 subprocess.run([DOSBOX, '-conf', conf, '-noconsole'], cwd=os.path.dirname(DOSBOX), timeout=900)
 names = [ln.split()[2] for ln in open(script) if len(ln.split()) >= 3 and ln.split()[1] == 'shot']
 imgs = []

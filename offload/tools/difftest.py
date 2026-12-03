@@ -1,7 +1,7 @@
-# 에뮬레이터(원판) 와 hosttest.exe(옮긴 C) 를 같은 키 대본으로 돌려 폴마다 상태를 견준다
-#   python tools/difftest.py 대본.txt 틱수 [이름]
-#   -> tools/_<이름>_emu.txt, tools/_<이름>_host.txt, 첫 차이
-#   실행된 블록 시작점은 tools/_blocks.txt 에 모은다 (커버리지 보기)
+# Run the emulator (original) and hosttest.exe (translated C) with the same key script and compare state at every poll
+#   python tools/difftest.py script.txt ticks [name]
+#   -> tools/_<name>_emu.txt, tools/_<name>_host.txt, first difference
+#   Executed block start points are collected in tools/_blocks.txt (for viewing coverage)
 import sys, os, subprocess, time, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image, emu

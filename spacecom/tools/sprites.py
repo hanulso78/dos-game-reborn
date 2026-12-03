@@ -1,5 +1,5 @@
-# 그림 기록: 11AC (그림 머리 읽기) 에 들어올 때의 SI 와 부른 곳을 모은다 -> tools/_sprites.txt
-#   python tools/sprites.py 대본... (각 대본을 emu 로 끝까지)
+# Sprite log: collects SI and the caller on entry to 11AC (sprite header read) -> tools/_sprites.txt
+#   python tools/sprites.py script... (each script run to the end with emu)
 import sys, os, struct, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image

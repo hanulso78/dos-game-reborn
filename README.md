@@ -10,6 +10,7 @@ edition was made with 256-color VGA graphics (most with AdLib music as well).
 |---|---|---|
 | [allycat](allycat) | **Alley Cat** | Bill Williams / SynSoft, 1984 — IBM PC, CGA |
 | [baseball](baseball) | **Street Sports Baseball** | Epyx, 1987/1988 — IBM PC, CGA |
+| [bbabies](bbabies) | **Bouncing Babies** | Dave Baskin, 1984 — IBM PC, CGA (compiled BASIC) |
 | [bongbong](bongbong) | **Bong Bong** | Lee T.K. (Yonsei University), 1989 — Turbo Pascal, CGA |
 | [digger](digger) | **Digger** | Windmill Software, 1983 (1991 `DLOAD.EXE` release) — CGA |
 | [hhmack](hhmack) | **Hard Hat Mack** | Electronic Arts, 1984 — IBM PC, CGA |

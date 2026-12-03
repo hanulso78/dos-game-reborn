@@ -1,4 +1,4 @@
-# AV.DAT 그림들을 한 장으로 (8배)
+# All AV.DAT images on one sheet (8x)
 import struct, os
 from PIL import Image
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')

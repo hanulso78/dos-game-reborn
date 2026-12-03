@@ -1,9 +1,9 @@
 # ============================================================================
-#  Arcade Volleyball (1988)  -  djgpp 빌드
-#      make -f volley.mak          VOLLEY.EXE (원본 그대로), VOLLVGA.EXE (VGA 256색)
+#  Arcade Volleyball (1988)  -  djgpp build
+#      make -f volley.mak          VOLLEY.EXE (same as the original), VOLLVGA.EXE (VGA 256 colors)
 #      make -f volley.mak clean
-#  실행에 필요한 것: AV.DAT, CWSDPMI.EXE
-#  (배경음악 avmusic.c + SOUND.DAT 은 빼 두었다: -DAVMUSIC 으로 켜고 avmusic.vo 를 링크하면 된다)
+#  Needed to run: AV.DAT, CWSDPMI.EXE
+#  (background music avmusic.c + SOUND.DAT is left out: enable it with -DAVMUSIC and link avmusic.vo)
 # ============================================================================
 CC      = gcc
 CFLAGS  = -O2 -Wall -fno-strict-aliasing

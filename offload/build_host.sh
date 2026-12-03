@@ -1,5 +1,5 @@
 #!/bin/sh
-# 호스트(윈도우, MSYS2 mingw gcc) 시험판: hosttest.exe (원판 그대로), hostvga.exe (256색)
+# Host (Windows, MSYS2 mingw gcc) test builds: hosttest.exe (original as-is), hostvga.exe (256 colors)
 #   sh build_host.sh [vga]
 set -e
 cd "$(dirname "$0")"

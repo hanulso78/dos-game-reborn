@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""DOSBox 를 창 없이 돌려 대본(BBTEST)대로 키를 넣고 화면을 찍는다.
-   python tools/dosshot.py 대본.txt 모을폴더 [exe]
-   exe 는 이 폴더 기준 (기본 bongvga.exe).  찍힌 BMP 는 PNG 로 바꿔 모을폴더에 둔다.
-   대본 줄: <ms> key <글자|0x16진수> / <ms> shot <이름> / <ms> quit   (tp.c 참고)"""
+"""Runs DOSBox without a window, feeds keys per a script (BBTEST) and captures the screen.
+   python tools/dosshot.py script.txt outdir [exe]
+   exe is relative to this folder (default bongvga.exe).  Captured BMPs are converted to PNG and put in outdir.
+   script lines: <ms> key <char|0x-hex> / <ms> shot <name> / <ms> quit   (see tp.c)"""
 import os, sys, glob, shutil, subprocess, tempfile
 from PIL import Image
 
@@ -12,7 +12,7 @@ DOSBOX = os.path.abspath(os.path.join(ROOT, '..', '..', '..', 'dosbox', 'dosbox.
 script, outdir = sys.argv[1], os.path.abspath(sys.argv[2])
 exe = sys.argv[3] if len(sys.argv) > 3 else 'bongvga.exe'
 
-run = tempfile.mkdtemp(prefix='bbshot')                 # 최고 점수 파일이 섞이지 않게 따로 돌린다
+run = tempfile.mkdtemp(prefix='bbshot')                 # run separately so the high score file doesn't get mixed in
 for f in ['16X16.DAT', '16X16B.DAT', 'B_ST.DAT', 'SOUND.DAT', 'HSMALL.FNT', 'ESMALL.FNT', 'CWSDPMI.EXE']:
     shutil.copy(os.path.join(ROOT, f), run)
 shutil.copy(os.path.join(ROOT, exe), os.path.join(run, 'GAME.EXE'))

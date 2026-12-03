@@ -1,34 +1,34 @@
 # -*- coding: utf-8 -*-
-"""SOPVGA.EXE 배경음악 - 애드립(OPL2) VGM 곡을 만들어 SOUND.DAT 하나로 묶는다.
+"""SOPVGA.EXE background music - builds AdLib (OPL2) VGM tunes and bundles them into a single SOUND.DAT.
 
-   쓰는 법 :  python tools/mkmusic.py [만들 폴더] [--vgm]   (기본: sopwith 폴더)
-              --vgm 을 주면 묶기 전의 VGM 파일도 따로 남긴다 (들어 보기용)
+   usage :  python tools/mkmusic.py [output folder] [--vgm]   (default: sopwith folder)
+            with --vgm the VGM files before bundling are also kept separately (for listening)
 
-   SOUND.DAT 구조 (allycat 판과 같은 틀, 표시만 다르다)
+   SOUND.DAT layout (same frame as the allycat version, only the marker differs)
        0..7    "SWSND10" + 0
-       8..9    곡 수
-       10..    곡마다 20바이트  이름 12 / 시작 위치 4 / 길이 4
-       그 뒤   VGM 자료 (YM3812, 44100Hz 기준 기다림)
+       8..9    tune count
+       10..    20 bytes per tune  name 12 / start offset 4 / length 4
+       then    VGM data (YM3812, waits based on 44100Hz)
 
-   곡 (swopl.c 의 순서와 같다)
-       SWTITLE  타이틀과 메뉴    원판 타이틀 곡(악보 tunes[])의 금관 편곡 (되풀이)
-       SWFLY    비행 중          1차대전 풍 행진곡, 트리오는 원판 주제 (되풀이)
-       SWWIN    이겼을 때        짧은 팡파르
-       SWOVER   게임 끝          느리게 내려오는 G 단조
+   tunes (same order as in swopl.c)
+       SWTITLE  title and menus   brass arrangement of the original title tune (score tunes[]) (loops)
+       SWFLY    in flight         WWI-style march, trio is the original theme (loops)
+       SWWIN    on winning        short fanfare
+       SWOVER   game over         slowly descending G minor
 
-   음색표, VGM 쓰기, 묶기는 allycat/tools/mkmusic.py 와 같다.
+   instrument table, VGM writing and bundling are the same as allycat/tools/mkmusic.py.
 """
 import os, struct, sys, math
 
 SR = 44100
-TICK = SR * 65536 / 1193182.0           # BIOS 시계 한 틱 (약 55ms) 의 샘플 수
+TICK = SR * 65536 / 1193182.0           # samples per BIOS clock tick (about 55ms)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 EXE = open(os.path.join(ROOT, 'SOPWITH2.EXE'), 'rb').read()
-DSEG = EXE[0x9B60:]                     # 데이터 세그먼트 초기값
+DSEG = EXE[0x9B60:]                     # data segment initial values
 
-# ---------------------------------------------------------------- 음색 ------
-# (모듈레이터 20 40 60 80 E0), (캐리어 20 40 60 80 E0), C0
+# ---------------------------------------------------------------- instruments
+# (modulator 20 40 60 80 E0), (carrier 20 40 60 80 E0), C0
 P_BASS    = ((0x20, 0x1D, 0xB4, 0x0F, 0x00), (0x21, 0x00, 0xC3, 0x0F, 0x00), 0x3E)
 P_UPRIGHT = ((0x01, 0x15, 0xF6, 0x58, 0x00), (0x01, 0x00, 0xF4, 0x58, 0x00), 0x0A)
 P_PIZZ    = ((0x01, 0x1C, 0xF8, 0x7A, 0x00), (0x01, 0x02, 0xF6, 0x7A, 0x00), 0x08)
@@ -44,7 +44,7 @@ P_GLOCK   = ((0x06, 0x1F, 0xF6, 0x44, 0x00), (0x01, 0x06, 0xF4, 0x44, 0x00), 0x0
 P_PLUCK   = ((0x01, 0x1B, 0xF6, 0x56, 0x00), (0x01, 0x08, 0xF4, 0x57, 0x00), 0x0A)
 P_PAD     = ((0x21, 0x22, 0x54, 0x24, 0x00), (0x21, 0x10, 0x53, 0x25, 0x00), 0x0C)
 P_STRINGS = ((0x31, 0x1C, 0x51, 0x13, 0x00), (0x21, 0x10, 0x52, 0x14, 0x00), 0x0E)
-# 리듬부
+# rhythm section
 P_BD      = ((0x00, 0x0B, 0xD8, 0x0F, 0x00), (0x00, 0x04, 0xF5, 0x0F, 0x00), 0x38)
 P_HH_SD   = ((0x01, 0x10, 0xF8, 0x0F, 0x00), (0x01, 0x0A, 0xF7, 0x0F, 0x00), 0x39)
 P_TOM_CY  = ((0x04, 0x08, 0xF7, 0x0F, 0x00), (0x0E, 0x10, 0xC9, 0x0F, 0x00), 0x3D)
@@ -77,7 +77,7 @@ def midi(name):
 
 
 def seq(text):
-    """'E5/4 B4/2 r/2 ...' -> [(시작, 길이, midi 또는 None)]"""
+    """'E5/4 B4/2 r/2 ...' -> [(start, length, midi or None)]"""
     out, t = [], 0
     for tok in text.split():
         name, ln = tok.split('/')
@@ -87,7 +87,7 @@ def seq(text):
     return out, t
 
 
-# ---------------------------------------------------------------- 악보 틀 ---
+# ---------------------------------------------------------------- score frame
 class Song:
     def __init__(self, bpm=None, div=4, tick_samples=None):
         self.tick_samples = tick_samples if tick_samples else SR * 60.0 / bpm / div
@@ -183,7 +183,7 @@ def render(song, name):
                 v.w(0xB0 + e[3], 0x20 | blk << 2 | fn >> 8)
                 last_b0[e[3]] = blk << 2 | fn >> 8
             elif kind == 'off':
-                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # 음높이는 두고 키만 뗀다
+                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # keep the pitch, release only the key
             elif kind == 'drum':
                 mask |= e[3]
             elif kind == 'tompitch':
@@ -211,7 +211,7 @@ def render(song, name):
         struct.pack_into('<I', hdr, 0x1C, DATA + loop_offset - 0x1C)
         struct.pack_into('<I', hdr, 0x20, v.samples - int(round(song.loop_tick * song.tick_samples)))
     struct.pack_into('<I', hdr, 0x34, DATA - 0x34)
-    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 클럭
+    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 clock
     print('%-12s %6d bytes  %5.1fs%s' % (name, DATA + len(v.d),
           v.samples / SR, '  (loop)' if loop_offset is not None else ''))
     return name, bytes(hdr) + bytes(v.d)
@@ -232,7 +232,7 @@ def bundle(path, songs):
 
 
 
-# ---------------------------------------------------------------- 도움 함수 --
+# ---------------------------------------------------------------- helpers ----
 TONES = {'G': 'G B D', 'D7': 'D F# A C', 'C': 'C E G', 'A7': 'A C# E G', 'D': 'D F# A',
          'E7': 'E G# B D', 'Am': 'A C E', 'Em': 'E G B', 'G7': 'G B D F', 'F': 'F A C',
          'Dm': 'D F A', 'Gm': 'G Bb D', 'Cm': 'C Eb G', 'Eb': 'Eb G Bb', 'Bb': 'Bb D F'}
@@ -243,7 +243,7 @@ def pcs(name):
 
 
 def voicing(name, lo=55, n=3):
-    """lo 위로 가장 가까운 화음 음 n 개 (닫힌 화음)"""
+    """the n chord tones nearest above lo (closed voicing)"""
     p = pcs(name)
     out, m = [], lo
     while len(out) < n:
@@ -260,19 +260,19 @@ def bass_root(name, lo=36):
 
 
 def bars_chords(bars):
-    """마디마다 'C' 또는 'D7 G' (반 마디씩) -> [(마디 안 시작 16분, 길이, 이름)]"""
+    """per bar 'C' or 'D7 G' (half a bar each) -> [(start in 16ths within the bar, length, name)]"""
     out = []
     for b, text in enumerate(bars):
         names = text.split()
-        ln = 16 // len(names)            # 한 마디에 하나, 둘, 넷
+        ln = 16 // len(names)            # one, two or four per bar
         for k, n in enumerate(names):
             out.append((b * 16 + k * ln, ln, n))
     return out
 
 
 def tune_notes():
-    """원판 악보(tunes[], DS:0037..) 를 원판 playnote 와 같은 규칙으로 읽는다.
-       -> 한 바퀴(356 틱) 의 (틱, 길이, midi 또는 None)"""
+    """reads the original score (tunes[], DS:0037..) by the same rules as the original playnote.
+       -> (tick, length, midi or None) for one cycle (356 ticks)"""
     tofs = struct.unpack_from('<7H', DSEG, 0x9BB)
 
     def cstr(o):
@@ -337,14 +337,14 @@ def tune_notes():
                 o <<= 1
             f = (freq[i] * oct_ * o) >> 16
             m = int(round(69 + 12 * math.log2(f / 440.0)))
-        if wrapped:                     # 한 바퀴 돌아 처음 음이다
+        if wrapped:                     # went around once, back at the first note
             return out, t
         out.append((t, dur, m))
         t += dur
 
 
 def oompah(s, t, chords, chs=(1, 2, 3), bassch=4, drums=True, snare=True):
-    """행진곡 반주: 1, 3 박 베이스(뿌리, 다섯째), 2, 4 박 화음, 큰북/작은북"""
+    """march accompaniment: bass on beats 1, 3 (root, fifth), chords on beats 2, 4, bass drum/snare"""
     for st, ln, name in chords:
         root = bass_root(name, 36)
         for k in range(0, ln, 4):
@@ -360,7 +360,7 @@ def oompah(s, t, chords, chs=(1, 2, 3), bassch=4, drums=True, snare=True):
                     s.drum(b, SD)
 
 
-# ---------------------------------------------------------------- 타이틀 ----
+# ---------------------------------------------------------------- title -----
 TITLE_CHORDS = [(0, 'G'), (22, 'D7'), (31, 'G'), (40, 'C'), (49, 'A7'), (58, 'D'), (67, 'C'),
                 (89, 'D7'), (92, 'G'), (95, 'C'), (98, 'G'),
                 (116, 'G'), (138, 'D7'), (147, 'G'), (156, 'C'), (165, 'A7'), (174, 'D'),
@@ -370,11 +370,11 @@ TITLE_CHORDS = [(0, 'G'), (22, 'D7'), (31, 'G'), (40, 'C'), (49, 'A7'), (58, 'D'
 
 
 def song_title():
-    """타이틀: 원판 타이틀 곡 (여섯 줄 악보, 한 바퀴 356 틱) 의 편곡.
-       가락과 박자는 원판 그대로 (한 틱 = BIOS 시계 한 틱).  두 번 돈다.
-         1 바퀴   클라리넷 가락, 호른 화음을 길게, 튜바 베이스, 큰북만
-         2 바퀴   트럼펫 가락 + 뒤 절반은 플루트가 한 옥타브 위, 박마다 화음을 끊어
-                  행진곡처럼, 작은북, 심벌
+    """title: arrangement of the original title tune (six-line score, one cycle 356 ticks).
+       Melody and timing are as in the original (one tick = one BIOS clock tick).  Plays twice.
+         cycle 1  clarinet melody, long horn chords, tuba bass, bass drum only
+         cycle 2  trumpet melody + in the second half the flute an octave above, chords cut on every beat
+                  like a march, snare, cymbal
     """
     s = Song(tick_samples=TICK)
     notes, period = tune_notes()
@@ -400,7 +400,7 @@ def song_title():
                     s.note(t0 + st, en - st, 1 + v, m, gap=0.5)
                 s.note(t0 + st, en - st, 4, root, gap=0.5)
                 s.drum(t0 + st, BD)
-            else:                   # 박(9 틱)마다 끊어서
+            else:                   # cut on every beat (9 ticks)
                 b = st
                 while b < en:
                     ln = min(9, en - b)
@@ -415,7 +415,7 @@ def song_title():
     return s
 
 
-# ---------------------------------------------------------------- 비행 중 ---
+# ---------------------------------------------------------------- in flight -
 MARCH_A = [
     "D5/4 B4/2 C5/2 D5/4 G5/4",
     "F#5/2 E5/2 D5/2 C5/2 B4/4 D5/4",
@@ -429,7 +429,7 @@ MARCH_A = [
 MARCH_A2 = MARCH_A[:6] + ["C5/2 B4/2 A4/2 G4/2 F#4/4 A4/4", "G4/4 D4/2 G4/2 G4/4 r/4"]
 MARCH_A_CH = ['G', 'D7 G', 'C Am', 'A7', 'D', 'A7 D', 'D7', 'G']
 MARCH_A2_CH = MARCH_A_CH[:6] + ['D7', 'G']
-# 트리오: 원판 주제를 4 박으로 다듬어 C 장조로 (G 에서 다섯 도 내려 적는다)
+# trio: original theme reshaped into 4 beats, in C major (written a fifth down from G)
 MARCH_B = [
     "B4/4 D5/4 D5/8", "C5/2 B4/2 A4/4 B4/8", "C5/4 C#5/4 D5/8", "D5/12 r/2 D5/2",
     "E5/4 G5/4 G5/8", "A5/2 G5/2 E5/4 D5/8", "B4/4 D5/4 D5/8", "C5/2 B4/2 A4/4 B4/8",
@@ -441,13 +441,13 @@ MARCH_B_CH = ['C', 'G7 C', 'F D7 G G', 'G7', 'F', 'G7 Dm C C', 'C', 'G7 C',
 
 
 def song_fly():
-    """비행 중 (되풀이): 1차대전 풍 행진곡, 한 박 = 4분음표 116.
-         머리 2 마디   작은북 굴림, D7 화음 세 번
-         A (16 마디)   트럼펫 가락, 뒤 여덟 마디는 플루트가 한 옥타브 위를 겹친다
-         트리오 (16)   원판 타이틀 주제를 4 박으로 다듬어 C 장조로, 트롬본과 클라리넷
-         다시 A 로 (머리 뒤부터 되풀이)
-       붐-짝 반주: 1, 3 박 튜바, 2, 4 박 호른.  비행기 소리(PC 스피커)와 같이 들리므로
-       크게 튀지 않게 음량을 잡았다.
+    """in flight (loops): WWI-style march, one beat = quarter note at 116.
+         intro 2 bars   snare roll, D7 chord three times
+         A (16 bars)    trumpet melody, the flute doubles an octave above in the last eight bars
+         trio (16)      original title theme reshaped into 4 beats in C major, trombone and clarinet
+         back to A (loops from after the intro)
+       oom-pah accompaniment: tuba on beats 1, 3, horn on 2, 4.  It is heard together with the plane sound (PC speaker),
+       so the volume is set not to stand out too much.
     """
     s = Song(bpm=116, div=4)
     BAR = 16
@@ -456,7 +456,7 @@ def song_fly():
         s.patch(0, ch, P_MUTED)
     s.patch(0, 4, P_BASS)
     s.patch(0, 5, P_FLUTE)
-    # 머리
+    # intro
     for k in range(16):
         s.drum(k, SD)
     s.drum(0, BD)
@@ -480,7 +480,7 @@ def song_fly():
     s.drum(2 * BAR, CYM | BD)
     s.drum(10 * BAR, CYM | BD)
     t += 8 * BAR
-    # 트리오
+    # trio
     s.patch(t, 0, P_TROMB)
     s.patch(t, 5, P_CLAR)
     for b, line in enumerate(MARCH_B):
@@ -488,7 +488,7 @@ def song_fly():
         s.melody(t + b * BAR, line, 5, shift=-7, gap=0.25)
     oompah(s, t, bars_chords(MARCH_B_CH), snare=False)
     s.drum(t, CYM | BD)
-    for k in range(12, 16):                  # 넘어가기 전 작은북 굴림
+    for k in range(12, 16):                  # snare roll before the transition
         s.drum(t + 15 * BAR + k, SD)
     s.patch(t + 16 * BAR, 0, P_BRASS)
     s.patch(t + 16 * BAR, 5, P_FLUTE)
@@ -497,9 +497,9 @@ def song_fly():
     return s
 
 
-# ---------------------------------------------------------------- 승리 / 끝 --
+# ---------------------------------------------------------------- win / end -
 def song_win():
-    """이겼을 때: 짧은 팡파르 (트럼펫 둘, 호른, 팀파니 대신 탐, 심벌)"""
+    """on winning: short fanfare (two trumpets, horn, tom instead of timpani, cymbal)"""
     s = Song(bpm=132, div=4)
     s.patch(0, 0, P_BRASS)
     s.patch(0, 1, P_BRASS)
@@ -524,7 +524,7 @@ def song_win():
 
 
 def song_over():
-    """게임 끝: 느리게 내려오는 G 단조 (클라리넷, 현악 화음, 튜바)"""
+    """game over: slowly descending G minor (clarinet, string chords, tuba)"""
     s = Song(bpm=76, div=4)
     s.patch(0, 0, P_CLAR)
     for ch in (1, 2, 3):

@@ -1,4 +1,4 @@
-# 로더가 게임(원조 Digger COM)을 풀어 실행하는 순간의 메모리를 떠서 GAME.BIN / GAMEPSP.BIN 으로 남긴다
+# Dump memory at the moment the loader unpacks and runs the game (original Digger COM), saved as GAME.BIN / GAMEPSP.BIN
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from emu import *

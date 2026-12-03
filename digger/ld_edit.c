@@ -1,30 +1,30 @@
-/* ld_edit.c - 로더의 그림(판) 편집기 (원본 09F2) 와 칸 그리기 (0A92, 0BAD..0D38)
+/* ld_edit.c - the loader's picture (level) editor (original 09F2) and cell drawing (0A92, 0BAD..0D38)
  *
- * 한 판은 15 x 10 칸 (줄 우선), 칸 하나는 20 x 18 점.
- * 칸 (x, y) 의 왼쪽 위는 (x*20+4, y*18+16), 둘레 4 점은 흙 테두리.
- * 칸 글자: ' ' 흙, 'H' 가로 굴, 'V' 세로 굴, 'S' 둥근 굴 ("Sphere"),
- *          'C' 에메랄드, 'B' 금 자루 (판마다 7 개까지).
- * 오른쪽 (x 313) 에 판 번호 1..8 이 세로로 있고 지금 판은 색 3 이다.
+ * A level is 15 x 10 cells (row-major), a cell is 20 x 18 dots.
+ * Cell (x, y) has its top left at (x*20+4, y*18+16); the 4 dots around it are the dirt border.
+ * Cell characters: ' ' dirt, 'H' horizontal tunnel, 'V' vertical tunnel, 'S' round tunnel ("Sphere"),
+ *          'C' emerald, 'B' gold bag (up to 7 per level).
+ * On the right (x 313) the level numbers 1..8 run vertically; the current level is color 3.
  *
- * 편집 (edit = 1): 칸마다 십자 커서가 깜박인다.
- *   화살표/Home/End/PgUp/PgDn  커서 옮기기
- *   F1 G   금 자루      F2 E  에메랄드     F5 H  가로 굴
- *   F6 V   세로 굴      F8 S  둥근 굴      빈칸  흙으로 지우기
- *   1..8   판 바꾸기 (지금 판이면 커서를 처음 자리 (7,9) 로)
- *   ESC F10 Alt-X  끝.  고친 것이 있으면 1 을 돌려준다.
- * 보기 (edit = 0): 판 번호가 깜박이고 위/아래, 1..8 로 판을 넘긴다.
+ * Edit (edit = 1): a cross cursor blinks on the cell.
+ *   arrows/Home/End/PgUp/PgDn  move cursor
+ *   F1 G   gold bag      F2 E  emerald         F5 H  horizontal tunnel
+ *   F6 V   vertical tunnel   F8 S  round tunnel    space  erase to dirt
+ *   1..8   change level (if current level, cursor to the start position (7,9))
+ *   ESC F10 Alt-X  quit.  Returns 1 if anything was changed.
+ * View (edit = 0): the level number blinks; up/down and 1..8 flip through levels.
  */
 #include <string.h>
 #include "dig.h"
 #include "ld.h"
 #include "bgi.h"
 
-/* 판 lev (1..8) 의 칸 (x, y).  그림 버퍼의 0002 부터 판마다 150 바이트 */
+/* Cell (x, y) of level lev (1..8).  150 bytes per level from 0002 of the picture buffer */
 #define CELL(pic, lev, x, y)  ((pic)[2 + ((lev) - 1) * 150 + (y) * 15 + (x)])
 
-/* ---- 그림 자료 (모듈마다의 데이터 세그먼트) ---- */
+/* ---- image data (each module's data segment) ---- */
 
-/* 1E67:0002 에메랄드 20 x 18 (2 = 그리지 않음) */
+/* 1E67:0002 emerald 20 x 18 (2 = not drawn) */
 static const u8 emerald_bmp[18 * 20] = {
     2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
     2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
@@ -46,7 +46,7 @@ static const u8 emerald_bmp[18 * 20] = {
     2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
 };
 
-/* 1E7D:000A 금 자루 20 x 18 (0 과 3 만 그린다) */
+/* 1E7D:000A gold bag 20 x 18 (only 0 and 3 are drawn) */
 static const u8 bag_bmp[18 * 20] = {
     2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
     2,2,2,2,2,2,2,0,0,0,0,0,0,2,2,2,2,2,2,2,
@@ -68,10 +68,10 @@ static const u8 bag_bmp[18 * 20] = {
     2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
 };
 
-/* 1E94:0002 둥근 굴 바탕 (getimage, 가리킴은 1E94:0066) */
+/* 1E94:0002 round tunnel background (getimage, pointer at 1E94:0066) */
 static u8 hole_img[100];
 
-/* 1E9A:000A 흙 무늬: 판마다 4 줄, 줄마다 점 색 (0 에서 줄 처음으로 돈다) */
+/* 1E9A:000A dirt pattern: 4 rows per level, dot colors per row (0 wraps to the row start) */
 static const u8 dirt_pat[8 * 4 * 11] = {
     2,2,3,3,3,3,3,3,2,2,0,
     3,2,2,3,3,3,3,2,2,3,0,
@@ -107,19 +107,19 @@ static const u8 dirt_pat[8 * 4 * 11] = {
     2,3,3,2,2,3,3,2,0,0,0,
 };
 
-/* 1E9A:016A 판마다 왼쪽 테두리 무늬의 시작 자리 (+4) */
+/* 1E9A:016A start position of the left border pattern per level (+4) */
 static const u8 dirt_x0[8] = { 10, 8, 8, 10, 10, 8, 8, 8 };
 
-/* 1E9A:0172 칸 안 줄 -> 무늬 줄 (짝수 칸 줄 / 홀수 칸 줄: 18 줄이라 두 줄 어긋난다) */
+/* 1E9A:0172 row within cell -> pattern row (even cell rows / odd cell rows: 18 rows, so offset by two rows) */
 static const u8 dirt_row[2][18] = {
     { 0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3,0,1 },
     { 2,3,0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3 },
 };
 
-/* 1E9A:0196, 1E9A:01FA 흙 칸 한 개 (짝/홀 줄), 가리킴은 1E9A:025E */
+/* 1E9A:0196, 1E9A:01FA one dirt cell (even/odd rows), pointer at 1E9A:025E */
 static u8 dirt_tile[2][100];
 
-/* 1EC0:0006 가로 굴 가장자리 (0 인 점을 검게) */
+/* 1EC0:0006 horizontal tunnel edge (0 dots drawn black) */
 static const u8 htun_bmp[18 * 20] = {
     2,2,0,0,2,2,0,0,2,2,0,0,2,2,0,0,2,2,0,0,
     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -140,10 +140,10 @@ static const u8 htun_bmp[18 * 20] = {
     2,0,0,2,2,0,0,2,2,0,0,2,2,0,0,2,2,0,0,2,
     0,0,2,2,0,0,2,2,0,0,2,2,0,0,2,2,0,0,2,2,
 };
-static const int htun_rows[3] = { 0, 16, 17 };   /* 1EC0:016E 볼 줄 */
-static u8 htun_img[100];                          /* 1EC0:0174 (가리킴 1EC0:01D8) */
+static const int htun_rows[3] = { 0, 16, 17 };   /* 1EC0:016E rows to check */
+static u8 htun_img[100];                          /* 1EC0:0174 (pointer 1EC0:01D8) */
 
-/* 1EDD:000C 세로 굴 가장자리 */
+/* 1EDD:000C vertical tunnel edge */
 static const u8 vtun_bmp[18 * 20] = {
     2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
     2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,
@@ -164,15 +164,15 @@ static const u8 vtun_bmp[18 * 20] = {
     2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,
     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,
 };
-static const int vtun_cols[4] = { 0, 1, 18, 19 };  /* 1EDD:0174 볼 칸 */
-static u8 vtun_img[100];                           /* 1EDD:017C (가리킴 1EDD:01E0) */
+static const int vtun_cols[4] = { 0, 1, 18, 19 };  /* 1EDD:0174 columns to check */
+static u8 vtun_img[100];                           /* 1EDD:017C (pointer 1EDD:01E0) */
 
-/* 0A92:0003 오른쪽의 판 번호 n (1..8) 을 색 color 로 */
+/* 0A92:0003 level number n (1..8) on the right in color color */
 static void ed_levelno(int n, int color)
 {
     setcolor(color);
     switch (n) {
-    case 1: outtextxy(0x13a, 0x1e, "1"); break;    /* 1 만 한 점 오른쪽 */
+    case 1: outtextxy(0x13a, 0x1e, "1"); break;    /* only 1 is one dot to the right */
     case 2: outtextxy(0x139, 0x32, "2"); break;
     case 3: outtextxy(0x139, 0x46, "3"); break;
     case 4: outtextxy(0x139, 0x5a, "4"); break;
@@ -183,7 +183,7 @@ static void ed_levelno(int n, int color)
     }
 }
 
-/* 0BAD:0001 칸 (cx, cy) 에 에메랄드 (그림의 가운데 줄 4..13, 칸 2..16 만 본다) */
+/* 0BAD:0001 emerald at cell (cx, cy) (only the image's middle rows 4..13, columns 2..16 are checked) */
 static void ed_emerald(int cx, int cy)
 {
     int x = cx * 20 + 4, y = cy * 18 + 16, i, j;
@@ -197,7 +197,7 @@ static void ed_emerald(int cx, int cy)
             }
 }
 
-/* 0BBA:000F 칸 (cx, cy) 에 금 자루 (밑에 있던 것 위에 그대로 덧그린다) */
+/* 0BBA:000F gold bag at cell (cx, cy) (drawn straight over whatever was underneath) */
 static void ed_bag(int cx, int cy)
 {
     int x = cx * 20 + 4, y = cy * 18 + 16, i, j;
@@ -210,36 +210,36 @@ static void ed_bag(int cx, int cy)
             }
 }
 
-/* 0BC6:0002 칸 (cx, cy) 에 둥근 굴 ('S').  (-1,-1) 이면 바탕을 떠 둔다 */
+/* 0BC6:0002 round tunnel ('S') at cell (cx, cy).  (-1,-1) captures the background */
 static void ed_hole(int cx, int cy)
 {
     int x, y;
 
     if (cx == -1 && cy == -1) {
-        getimage(1, 1, 0x12, 0x10, hole_img);   /* 막 지운 화면: 검은 18 x 16 */
+        getimage(1, 1, 0x12, 0x10, hole_img);   /* freshly cleared screen: black 18 x 16 */
         return;
     }
     x = cx * 20 + 4;
     y = cy * 18 + 16;
     putimage(x + 1, y + 1, hole_img, COPY_PUT);
     setcolor(0);
-    line(x + 1, y, x + 18, y);                  /* 칸 둘레 */
+    line(x + 1, y, x + 18, y);                  /* cell outline */
     line(x + 1, y + 17, x + 18, y + 17);
     line(x, y + 1, x, y + 16);
     line(x + 19, y + 1, x + 19, y + 16);
-    line(x + 4, y - 1, x + 15, y - 1);          /* 위로 둥글게 */
+    line(x + 4, y - 1, x + 15, y - 1);          /* round upward */
     line(x + 7, y - 2, x + 12, y - 2);
-    line(x + 4, y + 18, x + 15, y + 18);        /* 아래로 */
+    line(x + 4, y + 18, x + 15, y + 18);        /* downward */
     line(x + 7, y + 19, x + 12, y + 19);
-    line(x - 1, y + 3, x - 1, y + 14);          /* 왼쪽으로 */
+    line(x - 1, y + 3, x - 1, y + 14);          /* to the left */
     line(x - 2, y + 5, x - 2, y + 12);
     line(x - 3, y + 7, x - 3, y + 10);
-    line(x + 20, y + 3, x + 20, y + 14);        /* 오른쪽으로 */
+    line(x + 20, y + 3, x + 20, y + 14);        /* to the right */
     line(x + 21, y + 5, x + 21, y + 12);
     line(x + 22, y + 7, x + 22, y + 10);
 }
 
-/* 무늬 줄 row 의 *si 번째 점 색 (0 을 만나면 줄 처음으로).  원본은 0BE7 안에 그대로 풀려 있다 */
+/* Color of the *si-th dot of pattern row row (back to row start on 0).  Unrolled inside 0BE7 in the original */
 static int dirt_px(int row, int *si)
 {
     int c;
@@ -251,14 +251,14 @@ static int dirt_px(int row, int *si)
     return c;
 }
 
-/* 0BE7:0009 칸 (cx, cy) 을 판 lev 의 흙으로 (가장자리 칸이면 테두리도).
- * 칸 (0,0) 과 (0,1) 에서만 점을 찍어 만들고 떠 두었다가 나머지는 putimage 로 */
+/* 0BE7:0009 cell (cx, cy) to level lev's dirt (plus border for edge cells).
+ * Only cells (0,0) and (0,1) are built by plotting dots and captured; the rest use putimage */
 static void ed_dirt(int cx, int cy, int lev)
 {
     int base = (lev - 1) * 4, x, y, ph, i, j, si;
 
     if (cx == 0 && cy == 0) {
-        /* 테두리 네 귀퉁이 4 x 4 (x 0..3 / 304..307, y 12..15 / 196..199) */
+        /* the four 4 x 4 border corners (x 0..3 / 304..307, y 12..15 / 196..199) */
         x = 0;
         y = 12;
         for (i = 0; i <= 3; i++) {
@@ -269,7 +269,7 @@ static void ed_dirt(int cx, int cy, int lev)
                 putpixel(x + j, y + i, c);
                 putpixel(x + j, y + i + 0xb8, c);
             }
-            for (j = 0x130; j <= 0x133; j++) {  /* si 는 이어서 */
+            for (j = 0x130; j <= 0x133; j++) {  /* si continues */
                 c = dirt_px(base + i, &si);
                 putpixel(x + j, y + i, c);
                 putpixel(x + j, y + i + 0xb8, c);
@@ -278,7 +278,7 @@ static void ed_dirt(int cx, int cy, int lev)
     }
     x = cx * 20;
     y = cy * 18;
-    ph = y % 4 != 0;                            /* 홀수 칸 줄이면 무늬가 두 줄 어긋난다 */
+    ph = y % 4 != 0;                            /* on odd cell rows the pattern is offset by two rows */
     x += 4;
     y += 16;
     if ((cx == 0 && cy == 0) || (cx == 0 && cy == 1)) {
@@ -291,25 +291,25 @@ static void ed_dirt(int cx, int cy, int lev)
     } else
         putimage(x, y, dirt_tile[ph], COPY_PUT);
 
-    if (cy == 0)                                /* 위 테두리 (y 12..15) */
+    if (cy == 0)                                /* top border (y 12..15) */
         for (i = 0; i <= 3; i++) {
             si = 0;
             for (j = 0; j <= 19; j++)
                 putpixel(x + j, y + i - 4, dirt_px(dirt_row[ph][i] + base, &si));
         }
-    if (cy == 9)                                /* 아래 테두리 (y 196..199) */
+    if (cy == 9)                                /* bottom border (y 196..199) */
         for (i = 2; i <= 5; i++) {
             si = 0;
             for (j = 0; j <= 19; j++)
                 putpixel(x + j, y + i + 0x10, dirt_px(dirt_row[ph][i] + base, &si));
         }
-    if (cx == 0)                                /* 왼쪽 테두리 (x 0..3) */
+    if (cx == 0)                                /* left border (x 0..3) */
         for (i = 0; i <= 17; i++) {
             si = dirt_x0[lev - 1] - 4;
             for (j = 0; j <= 3; j++)
                 putpixel(x + j - 4, y + i, dirt_px(dirt_row[ph][i] + base, &si));
         }
-    if (cx == 14)                               /* 오른쪽 테두리 (x 304..307) */
+    if (cx == 14)                               /* right border (x 304..307) */
         for (i = 0; i <= 17; i++) {
             si = 0;
             for (j = 0; j <= 3; j++)
@@ -317,25 +317,25 @@ static void ed_dirt(int cx, int cy, int lev)
         }
 }
 
-/* 0C41:000C 칸 (cx, cy) 에 가로 굴 ('H').  (-1,-1) 이면 바탕을 떠 둔다.
- * 옆 칸이 세로 굴이면 그쪽 끝을 막지 않고 트인다 */
+/* 0C41:000C horizontal tunnel ('H') at cell (cx, cy).  (-1,-1) captures the background.
+ * If the neighboring cell is a vertical tunnel, that end is left open instead of closed */
 static void ed_htunnel(int cx, int cy, const u8 *pic, int lev)
 {
     int x, y, k, j;
 
     if (cx == -1 && cy == -1) {
-        getimage(0, 1, 0x13, 0xf, htun_img);    /* 검은 20 x 15 */
+        getimage(0, 1, 0x13, 0xf, htun_img);    /* black 20 x 15 */
         return;
     }
     x = cx * 20 + 4;
     y = cy * 18 + 16;
     putimage(x, y + 1, htun_img, COPY_PUT);
-    for (k = 0; k <= 2; k++)                    /* 위아래 들쭉날쭉한 가장자리 */
+    for (k = 0; k <= 2; k++)                    /* jagged top/bottom edges */
         for (j = 0; j <= 19; j++)
             if (htun_bmp[htun_rows[k] * 20 + j] == 0)
                 putpixel(x + j, y + htun_rows[k], 0);
     setcolor(0);
-    line(x - 1, y + 2, x - 1, y + 15);          /* 양 끝 둥글게 */
+    line(x - 1, y + 2, x - 1, y + 15);          /* round both ends */
     line(x - 2, y + 4, x - 2, y + 13);
     line(x - 3, y + 5, x - 3, y + 12);
     line(x + 20, y + 2, x + 20, y + 15);
@@ -351,25 +351,25 @@ static void ed_htunnel(int cx, int cy, const u8 *pic, int lev)
     }
 }
 
-/* 0C6D:000C 칸 (cx, cy) 에 세로 굴 ('V').  (-1,-1) 이면 바탕을 떠 둔다.
- * 위아래 칸이 가로 굴이면 그쪽으로 트인다 */
+/* 0C6D:000C vertical tunnel ('V') at cell (cx, cy).  (-1,-1) captures the background.
+ * If the cell above/below is a horizontal tunnel, it opens toward it */
 static void ed_vtunnel(int cx, int cy, const u8 *pic, int lev)
 {
     int x, y, i, k;
 
     if (cx == -1 && cy == -1) {
-        getimage(2, 0, 0x11, 0x11, vtun_img);   /* 검은 16 x 18 */
+        getimage(2, 0, 0x11, 0x11, vtun_img);   /* black 16 x 18 */
         return;
     }
     x = cx * 20 + 4;
     y = cy * 18 + 16;
     putimage(x + 2, y, vtun_img, COPY_PUT);
-    for (i = 0; i <= 17; i++)                   /* 양옆 들쭉날쭉한 가장자리 */
+    for (i = 0; i <= 17; i++)                   /* jagged side edges */
         for (k = 0; k <= 3; k++)
             if (vtun_bmp[i * 20 + vtun_cols[k]] == 0)
                 putpixel(x + vtun_cols[k], y + i, 0);
     setcolor(0);
-    line(x + 4, y - 1, x + 15, y - 1);          /* 위아래 끝 둥글게 */
+    line(x + 4, y - 1, x + 15, y - 1);          /* round top/bottom ends */
     line(x + 7, y - 2, x + 12, y - 2);
     line(x + 4, y + 18, x + 15, y + 18);
     line(x + 7, y + 19, x + 12, y + 19);
@@ -383,7 +383,7 @@ static void ed_vtunnel(int cx, int cy, const u8 *pic, int lev)
     }
 }
 
-/* 칸 (cx, cy) 이 굴이면 다시 그린다 (원본 0D10 안에 네 번 풀려 있다) */
+/* Redraw cell (cx, cy) if it is a tunnel (unrolled four times inside original 0D10) */
 static void ed_tunnel(int lev, int cx, int cy, const u8 *pic)
 {
     switch (CELL(pic, lev, cx, cy)) {
@@ -393,7 +393,7 @@ static void ed_tunnel(int lev, int cx, int cy, const u8 *pic)
     }
 }
 
-/* 0D10:000B 칸 (cx, cy) 을 새로 그리고, 둘레 네 칸의 굴도 (끝이 걸치므로) 다시 그린다 */
+/* 0D10:000B redraw cell (cx, cy), and also redraw tunnels in the four surrounding cells (their ends overlap) */
 static void ed_redraw(int lev, int cx, int cy, const u8 *pic)
 {
     ed_dirt(cx, cy, lev);
@@ -414,7 +414,7 @@ static void ed_redraw(int lev, int cx, int cy, const u8 *pic)
         ed_tunnel(lev, cx + 1, cy, pic);
 }
 
-/* 이 칸과 둘레 네 칸을 다시 그린다 (원본 09F2 안의 한 덩어리, 09F2:064D) */
+/* Redraw this cell and the four surrounding cells (one chunk inside original 09F2, 09F2:064D) */
 static void ed_redraw_around(int lev, int cx, int cy, const u8 *pic)
 {
     ed_redraw(lev, cx, cy, pic);
@@ -428,16 +428,16 @@ static void ed_redraw_around(int lev, int cx, int cy, const u8 *pic)
         ed_redraw(lev, cx, cy + 1, pic);
 }
 
-/* 틱이 4 번 지나거나 (약 0.22 초) 키가 눌릴 때까지 */
+/* Until 4 ticks pass (about 0.22 s) or a key is pressed */
 static void wait4(long t)
 {
     while (biostime0() - t < 4 && !bioskey(1))
         ;
 }
 
-/* 0D38:000A 커서 한 번 깜박이기 (키가 눌리면 곧 끝난다).
- * 편집이면 칸 가운데에 십자 (점 색을 뒤집어 0 <-> 3) 를 켰다 끄고,
- * 보기이면 판 번호를 색 0 으로 지웠다 3 으로 다시 쓴다 */
+/* 0D38:000A blink the cursor once (ends early if a key is pressed).
+ * When editing, a cross (dot colors inverted 0 <-> 3) at the cell center is turned on and off;
+ * when viewing, the level number is erased in color 0 and rewritten in 3 */
 static void ed_cursor(int cx, int cy, int lev, int edit)
 {
     int hs[17], vs[16], x, y, i, c;
@@ -455,13 +455,13 @@ static void ed_cursor(int cx, int cy, int lev, int edit)
     x = cx * 20 + 4;
     y = cy * 18 + 16;
     t = biostime0();
-    for (i = 2; i <= 16; i++) {                 /* 가로 줄 (가운데 점은 세로에서) */
+    for (i = 2; i <= 16; i++) {                 /* horizontal line (center dot from the vertical) */
         if (i == 9)
             continue;
         c = hs[i] = getpixel(x + i, y + 9);
         putpixel(x + i, y + 9, c == 0 ? 3 : 0);
     }
-    for (i = 2; i <= 15; i++) {                 /* 세로 줄 */
+    for (i = 2; i <= 15; i++) {                 /* vertical line */
         c = vs[i] = getpixel(x + 9, y + i);
         putpixel(x + 9, y + i, c == 0 ? 3 : 0);
     }
@@ -479,8 +479,8 @@ static void ed_cursor(int cx, int cy, int lev, int edit)
     wait4(t);
 }
 
-/* 09F2:000A 그림 편집기.  edit = 1 이면 고치기, 0 이면 보기만.
- * 판을 고쳤으면 1 (main 이 점수표를 지울지 묻고 저장한다), 아니면 0 */
+/* 09F2:000A picture editor.  edit = 1 to modify, 0 to view only.
+ * 1 if a level was changed (main asks whether to clear the score table and saves), otherwise 0 */
 struct ld_edview ld_ev;
 
 static int ed_main(int edit, u8 *pic);
@@ -500,7 +500,7 @@ int ld_edit(int edit, u8 *pic)
 
 static int ed_main(int edit, u8 *pic)
 {
-    char name[13] = "";         /* 원본은 DS:0008 의 13 바이트 (모두 0) 로 채운다 */
+    char name[13] = "";         /* the original fills it from 13 bytes at DS:0008 (all 0) */
     int lev, newlev, i, x, key, cx, cy, nbags, changed, c;
     u8 *p;
 
@@ -508,7 +508,7 @@ static int ed_main(int edit, u8 *pic)
     ld_cls();
     setvisualpage(1);
     setactivepage(0);
-    /* 막 지운 화면에서 굴 바탕 (검은 네모) 들을 떠 둔다 */
+    /* capture the tunnel backgrounds (black rectangles) from the freshly cleared screen */
     ed_htunnel(-1, -1, pic, lev);
     ed_vtunnel(-1, -1, pic, lev);
     ed_hole(-1, -1);
@@ -529,7 +529,7 @@ static int ed_main(int edit, u8 *pic)
     setvisualpage(0);
 
     for (;;) {
-        /* 0131: 판 lev 를 그린다 (흙 -> 굴 -> 자루/에메랄드) */
+        /* 0131: draw level lev (dirt -> tunnels -> bags/emeralds) */
         ed_levelno(lev, 3);
         ld_ev.lev = lev;
         cx = 7;
@@ -552,7 +552,7 @@ static int ed_main(int edit, u8 *pic)
                 case 'C': ed_emerald(x, i); break;
                 }
 
-        /* 025E: 키 */
+        /* 025E: keys */
         newlev = 0;
         do {
             while (bioskey(1) == 0)
@@ -578,7 +578,7 @@ static int ed_main(int edit, u8 *pic)
                 newlev = (key >> 8) - 1;
                 break;
 
-            case 0x4800: case 0x4838:           /* 위 (보기: 앞 판) */
+            case 0x4800: case 0x4838:           /* up (view: previous level) */
                 if (edit == 0) {
                     if (lev == 1)
                         ld_beep();
@@ -589,7 +589,7 @@ static int ed_main(int edit, u8 *pic)
                 } else if (cy != 0)
                     cy--;
                 break;
-            case 0x5000: case 0x5032:           /* 아래 (보기: 다음 판) */
+            case 0x5000: case 0x5032:           /* down (view: next level) */
                 if (edit == 0) {
                     if (lev == 8)
                         ld_beep();
@@ -600,23 +600,23 @@ static int ed_main(int edit, u8 *pic)
                 } else if (cy != 9)
                     cy++;
                 break;
-            case 0x4d00: case 0x4d36:           /* 오른쪽 */
+            case 0x4d00: case 0x4d36:           /* right */
                 if (edit != 0 && cx != 14)
                     cx++;
                 break;
-            case 0x4b00: case 0x4b34:           /* 왼쪽 */
+            case 0x4b00: case 0x4b34:           /* left */
                 if (edit != 0 && cx != 0)
                     cx--;
                 break;
-            /* 아래 넷은 보기에서도 커서를 옮긴다 (보이지는 않는다) */
+            /* the four below move the cursor even in view mode (it is not visible) */
             case 0x4700: case 0x4737: cx = 0; break;    /* Home */
             case 0x4f00: case 0x4f31: cx = 14; break;   /* End */
             case 0x4900: case 0x4939: cy = 0; break;    /* PgUp */
             case 0x5100: case 0x5133: cy = 9; break;    /* PgDn */
 
-            /* 칸 바꾸기.  칸 글자가 ' HVSCB' 가 아니면 원본은 다음 키의
-             * 처리로 흘러내려 간다: 빈칸 -> 자루 -> 에메랄드 -> H -> V -> S */
-            case 0x3920:                        /* 빈칸: 흙으로 */
+            /* Change cell.  If the cell character is not one of ' HVSCB', the original falls
+             * through to the next key's handling: space -> bag -> emerald -> H -> V -> S */
+            case 0x3920:                        /* space: to dirt */
                 if (edit == 0)
                     break;
                 c = *p;
@@ -631,7 +631,7 @@ static int ed_main(int edit, u8 *pic)
                     break;
                 }
                 /* fall through */
-            case 0x3b00: case 0x2247: case 0x2267:     /* F1 G g: 금 자루 */
+            case 0x3b00: case 0x2247: case 0x2267:     /* F1 G g: gold bag */
                 if (edit == 0)
                     break;
                 if (nbags >= 7) {
@@ -644,7 +644,7 @@ static int ed_main(int edit, u8 *pic)
                     nbags--;
                     break;
                 }
-                if (c == ' ' || c == 'C') {     /* 흙/에메랄드 위에는 덧그리기만 */
+                if (c == ' ' || c == 'C') {     /* over dirt/emerald just draw on top */
                     changed = 1;
                     *p = 'B';
                     ed_bag(cx, cy);
@@ -656,9 +656,9 @@ static int ed_main(int edit, u8 *pic)
                     ed_redraw_around(lev, cx, cy, pic);
                     break;
                 }
-                /* 모르는 글자: nbags 를 늘린 채로 넘어간다 (원본 그대로) */
+                /* unknown character: falls through with nbags incremented (as in the original) */
                 /* fall through */
-            case 0x3c00: case 0x1245: case 0x1265:     /* F2 E e: 에메랄드 */
+            case 0x3c00: case 0x1245: case 0x1265:     /* F2 E e: emerald */
                 if (edit == 0)
                     break;
                 c = *p;
@@ -679,7 +679,7 @@ static int ed_main(int edit, u8 *pic)
                     break;
                 }
                 /* fall through */
-            case 0x3f00: case 0x2348: case 0x2368:     /* F5 H h: 가로 굴 */
+            case 0x3f00: case 0x2348: case 0x2368:     /* F5 H h: horizontal tunnel */
                 if (edit == 0)
                     break;
                 c = *p;
@@ -694,7 +694,7 @@ static int ed_main(int edit, u8 *pic)
                     break;
                 }
                 /* fall through */
-            case 0x4000: case 0x2f56: case 0x2f76:     /* F6 V v: 세로 굴 */
+            case 0x4000: case 0x2f56: case 0x2f76:     /* F6 V v: vertical tunnel */
                 if (edit == 0)
                     break;
                 c = *p;
@@ -709,7 +709,7 @@ static int ed_main(int edit, u8 *pic)
                     break;
                 }
                 /* fall through */
-            case 0x4200: case 0x1f53: case 0x1f73:     /* F8 S s: 둥근 굴 */
+            case 0x4200: case 0x1f53: case 0x1f73:     /* F8 S s: round tunnel */
                 if (edit == 0)
                     break;
                 c = *p;
@@ -718,7 +718,7 @@ static int ed_main(int edit, u8 *pic)
                     if (c == 'B')
                         nbags--;
                     *p = 'S';
-                    ed_redraw(lev, cx, cy, pic);    /* 둘레는 다시 그리지 않는다 */
+                    ed_redraw(lev, cx, cy, pic);    /* surroundings are not redrawn */
                 }
                 break;
             }

@@ -1,9 +1,9 @@
-; 256색 개선판 갈고리 자리 (드라이버 EGAIO, 두 게임 같음).  드라이버 API 진입 32 곳은 저절로 들어간다.
-1209:01c8   ; 글자 (API 4/29 공통)
-1209:0263   ; 점수판 글자 (API 26)
-1209:3218   ; 8x8 덩어리 저장 + 표시 (API 27)
-1209:332c   ; 8x8 덩어리 되돌리기 (API 28)
-; 경기장 타일 가져오기 (mov si,[bx])
+; 256-color remaster hook locations (driver EGAIO, same for both games).  The 32 driver API entries are added automatically.
+1209:01c8   ; text (shared by API 4/29)
+1209:0263   ; scoreboard text (API 26)
+1209:3218   ; save + show 8x8 block (API 27)
+1209:332c   ; restore 8x8 block (API 28)
+; fetch a pitch tile (mov si,[bx])
 1209:0ac9
 1209:0b42
 1209:0bbb

@@ -1,12 +1,12 @@
 # ============================================================================
-#  TETRIS (Spectrum HoloByte, 1988)  -  djgpp 빌드
+#  TETRIS (Spectrum HoloByte, 1988)  -  djgpp build
 # ----------------------------------------------------------------------------
 #      make -f tt.mak            TETRIS.EXE, TETVGA.EXE
 #      make -f tt.mak clean
 #
-#  TETRIS.EXE - 원판 CTETRIS.EXE 를 C 로 옮긴 것 (CGA 화면을 VGA 로 보인다)
-#       필요한 파일 : CWSDPMI.EXE 와 원판 자료 (BKGR0..9, TETRIS.TTL, SLC)
-#  TETVGA.EXE - 개선판: 256색 그림 (ttvga.c + TTVGA.DAT) 과 애드립 배경음악 (ttmusic.c + SOUND.DAT)
+#  TETRIS.EXE - the original CTETRIS.EXE translated to C (CGA screen shown on VGA)
+#       Required files : CWSDPMI.EXE and the original data (BKGR0..9, TETRIS.TTL, SLC)
+#  TETVGA.EXE - remaster: 256-color pictures (ttvga.c + TTVGA.DAT) and AdLib background music (ttmusic.c + SOUND.DAT)
 # ============================================================================
 
 CC      = gcc

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""너구리가 떨어질 때 나는 "삐이익~" 소리 (BB06.VGM).
-   높은 음에서 낮은 음으로 미끄러져 내려가며 살짝 떨린다. 되풀이 없음, 약 1.6초."""
+"""The "wheee~" sound when the raccoon falls (BB06.VGM).
+   Slides from a high note down to a low one with a slight wobble. No loop, about 1.6 s."""
 import struct, math
 OP1=[0x00,0x01,0x02,0x08,0x09,0x0A,0x10,0x11,0x12]
 OP2=[0x03,0x04,0x05,0x0B,0x0C,0x0D,0x13,0x14,0x15]
@@ -24,13 +24,13 @@ class V:
         for r,x in zip((0x20,0x40,0x60,0x80,0xE0),c): s.w(r+o2,x)
         s.w(0xC0+ch,c0)
 
-# 호루라기 같은 맑은 소리 : 변조기는 아주 약하게, 반송파는 계속 울린다
+# clear whistle-like sound : modulator very weak, carrier keeps sounding
 P_WHI=((0x21,0x2A,0xF0,0x0F,0x00),(0x21,0x00,0xF0,0x0F,0x00),0x06)
-# 한 옥타브 위에서 살짝 겹쳐 주는 소리 (쇳소리)
+# a slightly overlaid sound one octave up (metallic edge)
 P_THIN=((0x21,0x3A,0xF0,0x1F,0x01),(0x21,0x16,0xF0,0x1F,0x00),0x04)
 
-HZ0, HZ1, DUR = 1900.0, 170.0, 1.62     # 처음/끝 주파수, 길이(초)
-STEP = 0.008                            # 8ms 마다 음을 바꾼다
+HZ0, HZ1, DUR = 1900.0, 170.0, 1.62     # start/end frequency, length (s)
+STEP = 0.008                            # change the pitch every 8ms
 SR   = 44100
 
 v=V()
@@ -42,15 +42,15 @@ first=True
 for i in range(n):
     t=i*STEP
     r=t/DUR
-    hz=HZ0*((HZ1/HZ0)**r)                       # 지수로 미끄러져 내려간다
-    hz*=1.0+0.035*math.sin(2*math.pi*7.5*t)     # 살짝 떨림
+    hz=HZ0*((HZ1/HZ0)**r)                       # slide down exponentially
+    hz*=1.0+0.035*math.sin(2*math.pi*7.5*t)     # slight wobble
     for ch,mul in ((0,1.0),(1,2.0)):
         f,b=fnb(hz*mul)
         v.w(0xA0+ch,f&0xFF); v.w(0xB0+ch,0x20|(b<<2)|(f>>8))
     if first:
         v.w(0x40+OP2[0],0x00); v.w(0x40+OP2[1],0x16); first=False
     else:
-        # 뒤로 갈수록 조금씩 작아진다
+        # gets a little quieter toward the end
         v.w(0x40+OP2[0], min(0x3F,int(0x00+0x1E*r)))
         v.w(0x40+OP2[1], min(0x3F,int(0x16+0x24*r)))
     v.wait(int(STEP*SR))

@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""플레이 영상용 입력 찾기 - movie.exe plan 을 되풀이해 돌려 빔 탐색으로 키 입력을 고른다.
+"""Finding inputs for gameplay videos - runs movie.exe plan repeatedly and picks key inputs by beam search.
 
-   python tools/movieplay.py 결과.txt [길이초]
+   python tools/movieplay.py result.txt [seconds]
 
-   - 게임은 결정적이다 (가상 시간 = 8088 클럭).  그래서 처음부터 같은 입력을 주면
-     늘 같은 판이 된다.  0.5초마다 이어 붙일 입력 후보를 여러 개 돌려 보고
-     데이터 세그먼트로 점수를 매겨 좋은 것 몇 개(빔)만 남긴다.
-   - 연출: 어느 창문이든 들어갈 방은 목표 방이 되게 방 표(DS:0421..0431)를
-     바꿔 둔다 (게임이 창문에 따라 방을 고르는 표).  나머지는 진짜로 논다.
+   - The game is deterministic (virtual time = 8088 clocks).  So the same input from the start
+     always gives the same game.  Every 0.5 s several candidate inputs to append are tried,
+     scored from the data segment, and only a few good ones (the beam) are kept.
+   - Staging: the room table (DS:0421..0431) is changed so that any window leads to the target
+     room (the table the game uses to pick a room by window).  Everything else is played for real.
 """
 import os, sys, struct, subprocess, tempfile, random, shutil
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +25,7 @@ BEAM = 6
 DIRS = [None, 'left', 'right', 'up', 'down', 'pgup', 'pgdn', 'home', 'end']
 ACTIONS = [(d, a) for a in (False, True) for d in DIRS]
 
-# 타이틀 -> 메뉴 -> 시작
+# title -> menu -> start
 PREFIX = [(10.0, 'down n'), (10.1, 'up n'), (11.2, 'down n'), (11.3, 'up n'),
           (12.4, 'down k'), (12.5, 'up k'), (13.4, 'down space'), (13.5, 'up space')]
 START = 14.0
@@ -41,13 +41,13 @@ class DS:
     def W(self, o):
         return self.b[o] | self.b[o + 1] << 8
 
-    def S(self, o):                       # 부호 있는 바이트
+    def S(self, o):                       # signed byte
         v = self.b[o]
         return v - 256 if v >= 128 else v
 
 
 def run(events, snaps, tag):
-    """events: [(t, 문자열)], snaps: [초] -> {초: DS}"""
+    """events: [(t, string)], snaps: [seconds] -> {seconds: DS}"""
     fn = os.path.join(WORK, 's%s.txt' % tag)
     out = os.path.join(WORK, 'd%s.bin' % tag)
     end = max(snaps) + 0.01
@@ -76,7 +76,7 @@ def action_events(t0, t1, act):
     return ev
 
 
-# ---------------------------------------------------------------- 점수 ------
+# ---------------------------------------------------------------- Scoring ------
 ROOM, PREV_ROOM, LIVES = 0x0004, 0x0006, 0x1F80
 CAT_X, CAT_Y, CAT_VDIR = 0x0579, 0x057B, 0x0571
 EXIT_ROOM, CAT_CAUGHT, ROOM_CLEARED = 0x0551, 0x0552, 0x0553
@@ -89,7 +89,7 @@ def dist(ds, x, y):
 
 
 def room_progress(ds, r):
-    """방 안에서 할 일을 얼마나 했나 (클수록 좋다)"""
+    """How much of the room's task has been done (bigger is better)"""
     s = 0
     if r == 1:
         if ds.W(ROOM) == 2:
@@ -98,11 +98,11 @@ def room_progress(ds, r):
         else:
             return -ds.B(CAT_Y) * 30
     if r == 2:
-        if ds.B(0x05F3):                                # 빠지는 중
+        if ds.B(0x05F3):                                # drowning
             return -9e7
         left = ds.B(0x3410)
         s += (12 - left) * 60000
-        # 숨 (틱): 거품이 나오기 시작하는 시간(판마다 표)의 60% 가 지나면 물 위로
+        # breath (ticks): after 60% of the time until bubbles start (per-level table), go to the surface
         air = (ds.W(0x057D) - ds.W(0x05F1)) & 0xFFFF
         bubble = ds.W(0x0589 + ds.W(0x0008) * 2)
         if air * 5 >= bubble * 3:
@@ -155,7 +155,7 @@ def score(goal, ds, lives0):
         if room == r or (r == 1 and room == 2):
             return 1e7
         if room != 0:
-            return 1e6                      # 다른 방이라도 들어가긴 했다
+            return 1e6                      # at least it entered some room, even a different one
         s -= ds.B(CAT_Y) * 25
         a = ds.B(WINDOW_ANIM)
         if 5 <= a < 0x19:
@@ -240,7 +240,7 @@ def main():
               (t, goal[0], goal[1], best[0], d1.W(CAT_X), d1.B(CAT_Y), d1.W(ROOM), d1.B(LIVES),
                best[2]), flush=True)
         if best[0] <= -5e7 and d1 is not None:
-            # 어떤 입력으로도 피할 수 없었다 (목숨을 잃었거나 방에서 쫓겨남): 받아들이고 다음으로
+            # no input could avoid it (lost a life or chased out of the room): accept and move on
             lives0 = min(lives0, d1.B(LIVES))
             if goal[0] == 'clear' and d1.W(ROOM) == 0 and not d1.B(ROOM_CLEARED):
                 gi += 1
@@ -248,7 +248,7 @@ def main():
                 base += director_pokes(t, goal)
                 print('--- failed room, goal -> %s %d at %.1f' % (goal[0], goal[1], t), flush=True)
         if success(goal, d1) and best[0] > 0:
-            # 목표를 이뤘다: 가장 좋은 것만 남기고 다음 목표로
+            # goal reached: keep only the best one and go to the next goal
             beam = [(best[0], best[1], best[2])]
             lives0 = d1.B(LIVES)
             gi += 1

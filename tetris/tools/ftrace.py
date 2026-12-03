@@ -1,5 +1,5 @@
-# 함수에 들어갈 때마다 레지스터를 원본(에뮬레이터)과 옮긴 C(hostft.exe)로 적어 첫 차이를 찾는다
-#   python tools/ftrace.py 개수 "키 키 ..."
+# Logs registers on every function entry for the original (emulator) and the translated C (hostft.exe) and finds the first difference
+#   python tools/ftrace.py count "key key ..."
 import sys, os, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, scan, difftest
@@ -11,7 +11,7 @@ N = int(sys.argv[1])
 JOY = sys.argv[3] if len(sys.argv) > 3 else 'n'
 keys = difftest.parse(sys.argv[2]) if len(sys.argv) > 2 else []
 
-# 옮긴 C 쪽
+# translated C side
 fh = os.path.join(HERE, '_ft_host.txt')
 kf = os.path.join(HERE, '_ft_keys.txt')
 open(kf, 'w').write(''.join('%d %x\n' % k for k in keys))
@@ -19,7 +19,7 @@ env = dict(os.environ, TTFTRACE=fh, TTFTRACEMAX=str(N))
 subprocess.run([os.path.join(emu.ROOT, 'hostft.exe'), os.path.join(HERE, '_ft_tr.txt'), JOY, kf, emu.ROOT],
                env=env, timeout=1200)
 
-# 원본 쪽
+# original side
 m = emu.Machine(keys=list(keys), mode=JOY)
 CB = emu.LOADSEG * 16 + 0x8150
 F = set(CB + f for f in scan.funcs)

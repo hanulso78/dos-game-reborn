@@ -1,5 +1,5 @@
-# 원본(grun.py)과 이식판(hosttest)의 틀별 상태 비교
-#   python tools/gdiff.py emu.bin host.bin [보여 줄 차이 수]
+# Per-frame state comparison of the original (grun.py) and the port (hosttest)
+#   python tools/gdiff.py emu.bin host.bin [number of differences to show]
 import sys, struct, re, os
 
 DSIZE, CSIZE = 0x5390, 0x4000
@@ -7,9 +7,9 @@ REC = 6 + DSIZE + CSIZE
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
 
-# 견주지 않는 곳: 시작 코드의 argv, 소리 (타이머 인터럽트가 아무 때나 바꾼다), 스택
+# Not compared: argv from startup code, sound (the timer interrupt changes it at any time), stack
 SKIP_D = [(0x0000, 0x0046), (0x0248, 0x0255), (0x0647, 0x064b), (0x4566, 0x45e4)]
-# 로더가 BGI 로 그리는 "Level n" (x 216..299, y 0..8)
+# "Level n" drawn by the loader with BGI (x 216..299, y 0..8)
 def cga_skip(a):
     bank = a >> 13
     row = ((a & 0x1fff) // 80) * 2 + bank
@@ -18,7 +18,7 @@ def cga_skip(a):
 
 
 def load_names():
-    # 매크로 이름 -> DS 오프셋 (C 원본의 #define 에서)
+    # macro name -> DS offset (from the #defines in the C source)
     names = {}
     for fn in os.listdir(ROOT):
         if not fn.endswith(('.c', '.h')):

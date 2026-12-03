@@ -1,16 +1,16 @@
 /* ============================================================================
- *  score.c  -  점수, 최고 점수, 목숨, 방을 깼을 때의 보너스
+ *  score.c  -  Score, high score, lives, bonus for clearing a room
  * ----------------------------------------------------------------------------
- *  원본 코드 2690..2788 (점수), 38B0..3B20 (보너스).
+ *  Original code 2690..2788 (score), 38B0..3B20 (bonus).
  *
- *  점수는 7자리 BCD (한 바이트에 숫자 하나, 앞자리부터).  화면에는
- *  "000-0000" 모양으로 숫자 그림(8점 x 8줄)을 찍는다.
+ *  The score is 7-digit BCD (one digit per byte, most significant first).  On screen,
+ *  digit sprites (8 pixels x 8 lines) are drawn in the form "000-0000".
  * ========================================================================== */
 #include "allycat.h"
 
 /* ---------------------------------------------------------------------------
- *  8086 의 adc + aaa 를 그대로 (한 자리 더하기).  *carry 는 들어오고 나가는 CF.
- *  al 은 더하기 전 값, 반환은 aaa 뒤의 al.
+ *  The 8086 adc + aaa as is (adding one digit).  *carry is the CF in and out.
+ *  al is the value before the add; returns al after aaa.
  * ------------------------------------------------------------------------- */
 static uint8_t bcd_digit_add(uint8_t a, uint8_t b, int *carry)
 {
@@ -27,7 +27,7 @@ static uint8_t bcd_digit_add(uint8_t a, uint8_t b, int *carry)
     return sum;
 }
 
-/* 원래: 271E  7자리 BCD 더하기  dst += src */
+/* Original: 271E  7-digit BCD add  dst += src */
 void bcd_add(uint16_t dst, uint16_t src)
 {
     int carry = 0, i;
@@ -37,7 +37,7 @@ void bcd_add(uint16_t dst, uint16_t src)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2706  점수에 더하기 (points 는 십의 자리 값)
+ *  Original: 2706  add to the score (points is the tens-digit value)
  * ------------------------------------------------------------------------- */
 void add_score(uint8_t points)
 {
@@ -47,12 +47,12 @@ void add_score(uint8_t points)
     for (i = 5; i >= 0; i--) {
         c = 0;
         DB(SCORE + i) = bcd_digit_add(a, DB(SCORE + i), &c);
-        a = (uint8_t)c;                 /* aaa 가 올린 ah (0 또는 1) */
+        a = (uint8_t)c;                 /* ah raised by aaa (0 or 1) */
     }
     draw_score();
 }
 
-/* 원래: 2690  점수가 최고 점수보다 크면 옮기기 */
+/* Original: 2690  copy the score to the high score if it is greater */
 void update_high_score(void)
 {
     int i;
@@ -66,7 +66,7 @@ void update_high_score(void)
     }
 }
 
-/* 원래: 26B3  목숨 수 (바뀌었을 때만) */
+/* Original: 26B3  number of lives (only when changed) */
 void draw_lives(void)
 {
     if (lives == lives_shown)
@@ -75,7 +75,7 @@ void draw_lives(void)
     blit(0x1260, (uint16_t)(lives * 16 + DIGIT_SPR), 0x0801);
 }
 
-/* 원래: 26DA, 26E1, 26E8 */
+/* Original: 26DA, 26E1, 26E8 */
 void clear_score(void)
 {
     int i;
@@ -90,7 +90,7 @@ void clear_high_score(void)
         DB(HIGH_SCORE + i) = 0;
 }
 
-/* 원래: 2739  숫자 7개 찍기 (세 자리 뒤에 한 칸 띈다) */
+/* Original: 2739  draw 7 digits (a gap after the third digit) */
 static void draw_digits(uint16_t digits, uint16_t dst)
 {
     digit_scr = dst;
@@ -107,7 +107,7 @@ static void draw_digits(uint16_t digits, uint16_t dst)
     }
 }
 
-/* 원래: 26F2, 26FC */
+/* Original: 26F2, 26FC */
 void draw_high_score(void)
 {
     draw_digits(HIGH_SCORE, 0x12CA);
@@ -119,19 +119,19 @@ void draw_score(void)
 }
 
 /* ============================================================================
- *  방을 깼을 때 (원래 38B0)
- *      시간 보너스 = (남은 시간) -> 십진수로 바꿔서 방마다의 기본 점수를 더한다.
- *      골목 방: "BONUS" 그림이 아래에서 올라오고 점수를 찍는다.
- *      사랑의 방(판 끝): 판 시간 보너스 x 판마다의 배수 ("BONUS MULTIPLIER").
+ *  When a room is cleared (originally 38B0)
+ *      Time bonus = (time left) -> converted to decimal and added to the room's base score.
+ *      Alley rooms: the "BONUS" sprite rises from below and the points are drawn.
+ *      Love room (level end): level time bonus x per-level multiplier ("BONUS MULTIPLIER").
  * ========================================================================== */
 
-/* 원래: 3A96  보너스 그림을 mask 로 걸러 SCRATCH 로 */
+/* Original: 3A96  filter the bonus sprite with mask into SCRATCH */
 static void mask_bonus_sprite(uint16_t mask)
 {
     ds_and_words(SCRATCH, BONUS_SPR, mask, 0x1E);
 }
 
-/* 원래: 3AF4  2진 시간 -> 7자리 BCD (BONUS_DIGITS).  비트마다 2의 거듭제곱을 더한다 */
+/* Original: 3AF4  binary time -> 7-digit BCD (BONUS_DIGITS).  Adds a power of two for each bit */
 static void time_to_bcd(uint16_t value)
 {
     uint16_t bit = 0x1000, pow = BCD_POW2 + 12 * 7;
@@ -150,7 +150,7 @@ static void time_to_bcd(uint16_t value)
     }
 }
 
-/* 원래: 3AAC  보너스 그림 목록을 아래에서 위로 올리기 (stop 까지) */
+/* Original: 3AAC  raise the bonus sprite list from bottom to top (up to stop) */
 static void raise_bonus(uint16_t stop)
 {
     bonus_stop = stop;
@@ -171,7 +171,7 @@ static void raise_bonus(uint16_t stop)
     speaker_off();
 }
 
-/* 원래: 3A3A  보너스 점수 네 자리 찍기 (BIOS 글자) */
+/* Original: 3A3A  draw the four bonus score digits (BIOS text) */
 static void print_bonus(void)
 {
     bios_set_cursor((uint8_t)(bonus_row >> 3), 0x12);
@@ -179,7 +179,7 @@ static void print_bonus(void)
         bios_putc((uint8_t)(DB(BONUS_DIGITS + bonus_print_i) + '0'), 3);
 }
 
-/* 원래: 3A6C  "BONUS MULTIPLIER: nn" */
+/* Original: 3A6C  "BONUS MULTIPLIER: nn" */
 static void print_multiplier(void)
 {
     int i;
@@ -190,7 +190,7 @@ static void print_multiplier(void)
         bios_putc(DB(MULTIPLIER_TEXT + i), 3);
 }
 
-/* 원래: 3A1C  수직 귀선에 맞춰 배경색 깜빡이기.  시계를 돌려준다 */
+/* Original: 3A1C  flash the background color in step with vertical retrace.  Returns the clock */
 static uint16_t flash_background(void)
 {
     uint16_t t = (uint16_t)sys_ticks();
@@ -201,14 +201,14 @@ static uint16_t flash_background(void)
     return t;
 }
 
-/* 원래: 39FA  보너스 글자가 덮을 곳 저장 */
+/* Original: 39FA  save the area the bonus text will cover */
 static void save_bonus_area(void)
 {
     save_rect(SCRATCH, 0x08E4, 0x0804);
     save_rect(SCRATCH + 0x40, 0x0C94, 0x0814);
 }
 
-/* 원래: 38B0 */
+/* Original: 38B0 */
 void room_bonus(void)
 {
     uint16_t t, v, count;

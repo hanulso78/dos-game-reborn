@@ -1,4 +1,4 @@
-# 드라이버 API 부름 기록: python tools/apilog.py 대본 시작틱 끝틱
+# Driver API call log: python tools/apilog.py script starttick endtick
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image, cover

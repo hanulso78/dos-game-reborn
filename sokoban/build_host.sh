@@ -1,7 +1,7 @@
 #!/bin/sh
-# PC(MSYS2 mingw)용 대조 시험판 hosttest.exe
+# Comparison test build hosttest.exe for the PC (MSYS2 mingw)
 export PATH=/c/MSYS2/mingw64/bin:$PATH
 cd "$(dirname "$0")"
 gcc -O2 -w -o hosttest.exe tools/hosttest.c cpu.c skbcode.c skbdata.c "$@"
-# 개선판 미리보기 (같은 게임 코드 + 256색 그림자, SKBSHOT=경로접두 면 화면을 BMP 로)
+# Remaster preview (same game code + 256-color shadow; SKBSHOT=path prefix saves screens as BMP)
 gcc -O2 -w -DSKBVGA -o hostvga.exe tools/hosttest.c cpu.c skbcode.c skbdata.c skbvga.c "$@"

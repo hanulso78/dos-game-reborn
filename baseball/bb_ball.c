@@ -1,4 +1,4 @@
-/* bb_ball.c - Street Sports Baseball (BALL.EXE) 를 tools/asm2c.py 로 옮긴 것.  손대지 말 것. */
+/* bb_ball.c - Street Sports Baseball (BALL.EXE) translated by tools/asm2c.py.  Do not edit. */
 #include "cpu.h"
 #include "bbvga.h"
 
@@ -12792,7 +12792,7 @@ dispatch:
     case 0x17fe9: goto L17fe9;
     case 0x18000: goto L18000;
     }
-    if (jkey == KEY(PSPSEG, 0)) return;          /* retf 로 PSP:0000 (int 20h) */
+    if (jkey == KEY(PSPSEG, 0)) return;          /* retf to PSP:0000 (int 20h) */
     jkey = bb_unknown(jkey);
     goto dispatch;
 }

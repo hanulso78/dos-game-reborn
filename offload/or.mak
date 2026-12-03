@@ -1,14 +1,14 @@
 # ============================================================================
-#  OFF-ROAD (Montsoft 1988, IBM CGA) - djgpp 빌드
+#  OFF-ROAD (Montsoft 1988, IBM CGA) - djgpp build
 # ----------------------------------------------------------------------------
-#      make -f or.mak            ORC.EXE   (원판을 옮긴 것 그대로, CGA 4색)
-#      make -f or.mak vga        ORVGA.EXE (256색 리마스터)
+#      make -f or.mak            ORC.EXE   (straight translation of the original, CGA 4 colors)
+#      make -f or.mak vga        ORVGA.EXE (256-color remaster)
 #      make -f or.mak clean
 # ============================================================================
 
 CC      = gcc
 CFLAGS  = -O2 -march=i386 -mtune=i486 -Wall -Wno-unused-label -Wno-unused-variable -Wno-unused-but-set-variable -fno-strict-aliasing
-# 옮긴 코드는 함수 하나가 커서 -Os (DOSBox 386 급에서 -O1/-O2 보다 12% 빨랐다)
+# The translated code is one huge function, so -Os (12% faster than -O1/-O2 on a DOSBox 386-class machine)
 CODEFLAGS = -Os -march=i386 -mtune=i486 -w -fno-strict-aliasing
 
 ORIG    = or_code.o orimg.o orfont.o orrt.o orfast.o sys_dos.o

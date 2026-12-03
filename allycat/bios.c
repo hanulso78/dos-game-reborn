@@ -1,20 +1,20 @@
 /* ============================================================================
- *  bios.c  -  원본이 쓴 BIOS 화면 기능 (int 10h) 흉내
+ *  bios.c  -  Emulation of the BIOS video functions (int 10h) used by the original
  * ----------------------------------------------------------------------------
- *      AH=00h  모드 4 (320x200 4색)          -> bios_set_mode4
- *      AH=0Bh  바탕색(BH=0) / 팔레트(BH=1)   -> bios_set_color
- *      AH=02h  커서                          -> bios_set_cursor
- *      AH=0Eh  텔레타이프 (그래픽 화면, BL=색) -> bios_putc
+ *      AH=00h  mode 4 (320x200 4 colors)     -> bios_set_mode4
+ *      AH=0Bh  background (BH=0) / palette (BH=1) -> bios_set_color
+ *      AH=02h  cursor                        -> bios_set_cursor
+ *      AH=0Eh  teletype (graphics screen, BL=color) -> bios_putc
  *
- *  CGA 색 선택 레지스터(포트 3D9h): 비트 0-3 바탕색, 비트 4 밝게, 비트 5 팔레트.
- *  BIOS 는 마지막에 쓴 값을 기억해 두고(0040:0066) 거기서 비트를 바꾼다.
- *  원본은 처음에 3D9h 에 20h 를 바로 써서 어두운 팔레트 1 로 만든다.
+ *  CGA color select register (port 3D9h): bits 0-3 background, bit 4 bright, bit 5 palette.
+ *  The BIOS remembers the last value written (0040:0066) and changes bits from there.
+ *  The original first writes 20h directly to 3D9h to select the dark palette 1.
  * ========================================================================== */
 #include <string.h>
 #include "allycat.h"
 
-uint8_t cga_color_select = 0x30;        /* 포트 3D9h 실제 값 */
-static uint8_t bios_palette = 0x30;     /* BIOS 가 기억하는 값 (0040:0066) */
+uint8_t cga_color_select = 0x30;        /* actual value of port 3D9h */
+static uint8_t bios_palette = 0x30;     /* value remembered by the BIOS (0040:0066) */
 static uint8_t cursor_row, cursor_col;
 
 void cga_color_select_out(uint8_t value)
@@ -62,7 +62,7 @@ void bios_set_cursor(uint8_t row, uint8_t col)
     cursor_col = col;
 }
 
-/* 글자 하나를 커서 자리에 (글자 칸 8x8) */
+/* One character at the cursor position (8x8 character cell) */
 static void draw_char(uint8_t ch, uint8_t color)
 {
     const uint8_t *glyph = sys_font8x8() + ch * 8;
@@ -83,7 +83,7 @@ static void draw_char(uint8_t ch, uint8_t color)
             vram_set(off, (uint8_t)(row >> 8));
             vram_set(off + 1, (uint8_t)row);
 #ifdef CATVGA
-            /* 개선판: 글자 점만 읽기 좋은 색으로 (바탕은 그대로) */
+            /* enhanced build: only the glyph pixels get a readable color (background unchanged) */
             if (text_col256) {
                 extern uint8_t vram_col[VRAM_SIZE * 4];
                 uint8_t *vc = vram_col + (unsigned)(off & 0x3FFF) * 4;
@@ -96,7 +96,7 @@ static void draw_char(uint8_t ch, uint8_t color)
     }
 }
 
-/* 화면을 글자 한 줄(8점) 올리기 */
+/* Scroll the screen up one text line (8 pixels) */
 static void scroll_up(void)
 {
     int plane;

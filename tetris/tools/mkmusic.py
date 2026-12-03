@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""TETVGA.EXE 배경음악 - Tetris Classic (1992, Spectrum HoloByte, 음악 Paul Mogg) 의
-   OPL3(YMF262) VGM 을 화면별로 골라 SOUND.DAT 하나로 묶는다.
+"""TETVGA.EXE background music - picks OPL3 (YMF262) VGMs of Tetris Classic (1992, Spectrum HoloByte, music by Paul Mogg)
+   per screen and bundles them into a single SOUND.DAT.
 
-   쓰는 법 :  python tools/mkmusic.py [--wav]      (--wav: 들어 보기용 WAV 도 뽑는다)
+   Usage :  python tools/mkmusic.py [--wav]      (--wav: also writes WAVs for listening)
 
-   원본(vgm/)이 이미 OPL3 스트림이라 고치지 않고 그대로 담는다.  ttmusic.c 가
-   0x5E/0x5F (뱅크 0/1) 명령을 애드립 포트 388/389, 38A/38B 로 그대로 내보낸다.
-   (아타리판 POKEY 음악을 OPL2 로 옮기던 길은 tools/vgm2opl.py 에 남아 있다)
+   The sources (vgm/) are already OPL3 streams, so they are stored unchanged.  ttmusic.c
+   sends the 0x5E/0x5F (bank 0/1) commands straight to AdLib ports 388/389, 38A/38B.
+   (the old route converting the Atari version's POKEY music to OPL2 remains in tools/vgm2opl.py)
 """
 import os, sys, gzip, struct, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,7 +15,7 @@ from oplvgm import bundle
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 SRC = os.path.join(ROOT, 'vgm')
 
-#  (곡 이름, 원본 파일)  - ttvga.h 의 MUS_* 차례와 같아야 한다
+#  (song name, source file)  - must match the MUS_* order in ttvga.h
 TRACKS = [
     ('SPLASH', '01_Splash.vgm'),
     ('TITLE', '02_Title.vgm'),

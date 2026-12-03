@@ -1,4 +1,4 @@
-# 드라이버가 읽는 RLE 파일 풀기: [길이 2][탈출 1] 다음 바이트들 (탈출, 값, 개수)
+# Unpack RLE files read by the driver: [length 2][escape 1] then bytes (escape, value, count)
 import sys, os
 def unrle(d):
     n = d[0] | d[1] << 8

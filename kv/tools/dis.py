@@ -1,4 +1,4 @@
-# 간단 역어셈블러: python dis.py 선형주소(16진) [바이트수]
+# Simple disassembler: python dis.py linear-address(hex) [byte count]
 import sys, struct
 from capstone import *
 e=open('B_UNP.EXE','rb').read()

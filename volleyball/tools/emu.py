@@ -1,5 +1,5 @@
-# AV.EXE (Arcade Volleyball 1988) 를 unicorn(8086 실모드)으로 돌리는 기준 에뮬레이터
-#   BIOS/DOS 는 필요한 만큼만 흉내 낸다.
+# Reference emulator that runs AV.EXE (Arcade Volleyball 1988) with unicorn (8086 real mode)
+#   Emulates only as much BIOS/DOS as needed.
 import struct, sys, os, zlib
 from unicorn import *
 from unicorn.x86_const import *
@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..'))
 EXE = os.path.join(ROOT, 'AV.EXE')
 
-LOADSEG = 0x1000                # 적재 세그먼트 (PSP = LOADSEG - 0x10)
+LOADSEG = 0x1000                # load segment (PSP = LOADSEG - 0x10)
 PSP = LOADSEG - 0x10
 BIOSSEG = 0xF000
 MEMTOP = 0xA000
@@ -34,7 +34,7 @@ class Machine:
         mu.mem_write(LOADSEG * 16, bytes(img))
         mu.mem_write(PSP * 16, b'\xcd\x20')
         mu.mem_write(PSP * 16 + 2, struct.pack('<H', MEMTOP))
-        # 환경: 빈 환경 + 프로그램 이름
+        # environment: empty environment + program name
         envseg = 0x0800
         env = b'PATH=C:\\\x00COMSPEC=C:\\COMMAND.COM\x00\x00\x01\x00C:\\DLOAD.EXE\x00'
         mu.mem_write(envseg * 16, env)
@@ -46,15 +46,15 @@ class Machine:
             mu.mem_write(BIOSSEG * 16 + n * 4, bytes([0xCD, n, 0xCF, 0x90]))
         mu.mem_write(0x41A, struct.pack('<HH', 0x1E, 0x1E))
         mu.mem_write(0x413, struct.pack('<H', 640))
-        mu.mem_write(0x410, struct.pack('<H', 0x0021))     # 장비: 80x25 컬러
+        mu.mem_write(0x410, struct.pack('<H', 0x0021))     # equipment: 80x25 color
         mu.mem_write(0x449, bytes([3]))
         mu.mem_write(0x44A, struct.pack('<H', 80))
         mu.mem_write(0x463, struct.pack('<H', 0x3D4))
         mu.mem_write(0x484, bytes([24]))
         mu.mem_write(0xFFFFE, bytes([0xFC]))
-        mu.mem_write(0xFFA6E, open(os.path.join(ROOT, 'ROMFONT.BIN'), 'rb').read())   # BIOS 8x8 글꼴
+        mu.mem_write(0xFFA6E, open(os.path.join(ROOT, 'ROMFONT.BIN'), 'rb').read())   # BIOS 8x8 font
         self.mouse = False
-        self.joy = 0xFF              # 포트 201h 가 돌려줄 값 (조이스틱 없음)
+        self.joy = 0xFF              # value returned by port 201h (no joystick)
         mu.reg_write(UC_X86_REG_CS, LOADSEG + h[11])
         mu.reg_write(UC_X86_REG_IP, h[10])
         mu.reg_write(UC_X86_REG_SS, LOADSEG + h[7])
@@ -79,8 +79,8 @@ class Machine:
         self.find = []
         self.stop_now = False
         self.on_poll = None
-        self.pending = []           # 넣을 하드웨어 인터럽트 번호
-        self.vfiles = {}            # 만든 파일 (디스크에 쓰지 않는다)
+        self.pending = []           # hardware interrupt numbers to deliver
+        self.vfiles = {}            # created files (not written to disk)
         self.port60 = 0
         self.port3d9 = 0
         self.bios_pal = 0x30
@@ -134,7 +134,7 @@ class Machine:
         ip = self.mu.reg_read(UC_X86_REG_IP)
         return '%04X:%04X' % ((cs - LOADSEG) & 0xFFFF, ip)
 
-    # ---- 자판 ----
+    # ---- Keyboard ----
     def peek_key(self):
         if not self.keys:
             return None
@@ -156,7 +156,7 @@ class Machine:
         self.log.append('%s key %04X  bt %s' % (self.where(), k, self.backtrace()))
         return k
 
-    # ---- 인터럽트 넣기 ----
+    # ---- Delivering interrupts ----
     def vector(self, n):
         mu = self.mu
         cs = mu.reg_read(UC_X86_REG_CS)
@@ -176,7 +176,7 @@ class Machine:
         return seg != BIOSSEG
 
     def irq(self, n, port60=None):
-        # 하드웨어 인터럽트를 넣는다 (코드 훅 안에서 부르면 멈춘 뒤 run 이 넣는다)
+        # deliver a hardware interrupt (if called inside a code hook, run delivers it after stopping)
         if port60 is not None:
             self.port60 = port60
         self.pending.append(n)
@@ -266,7 +266,7 @@ class Machine:
             self.port3d9 = self.bios_pal
         elif ah == 0x1A:
             mu.reg_write(UC_X86_REG_AX, 0x001A)
-            mu.reg_write(UC_X86_REG_BX, 0x0008)     # VGA 컬러
+            mu.reg_write(UC_X86_REG_BX, 0x0008)     # VGA color
         elif ah == 0x12:
             if r(UC_X86_REG_BX) & 0xFF == 0x10:
                 mu.reg_write(UC_X86_REG_BX, 0x0003)
@@ -306,7 +306,7 @@ class Machine:
                     v = self.rb(0xB8000 + 160, 160 * 24)
                     mu.mem_write(0xB8000, v + b'\x20\x07' * 80)
         elif ah in (0x06, 0x07) and al == 0 and self.vmode in (4, 5):
-            # 창 지우기 (BGI CGA 드라이버의 cleardevice): 글자 칸 = 8 줄 x 2 바이트
+            # clear window (cleardevice of the BGI CGA driver): character cell = 8 rows x 2 bytes
             cx, dx = r(UC_X86_REG_CX), r(UC_X86_REG_DX)
             c0, r0, c1, r1 = cx & 0xFF, cx >> 8, min(dx & 0xFF, 39), min(dx >> 8, 24)
             fill = bytes([((r(UC_X86_REG_BX) >> 8) & 3) * 0x55]) * ((c1 - c0 + 1) * 2)
@@ -331,7 +331,7 @@ class Machine:
         r = mu.reg_read
         ok = True
         if ah == 0x30:
-            mu.reg_write(UC_X86_REG_AX, 0x0005)      # 도스 5.0
+            mu.reg_write(UC_X86_REG_AX, 0x0005)      # DOS 5.0
             mu.reg_write(UC_X86_REG_BX, 0)
             mu.reg_write(UC_X86_REG_CX, 0)
         elif ah == 0x4A:
@@ -575,7 +575,7 @@ CGA16 = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 
 
 
 def cga_palette(v):
-    # 3D9: 비트 0..3 바탕색, 4 밝게, 5 팔레트 (0 초록/빨강/갈색, 1 하늘/분홍/흰)
+    # 3D9: bits 0..3 background color, 4 bright, 5 palette (0 green/red/brown, 1 cyan/magenta/white)
     hi = 8 if v & 0x10 else 0
     if v & 0x20:
         fg = [3 + hi, 5 + hi, 7 + hi]

@@ -1,8 +1,8 @@
-/* ld_main.c - 로더 본체: 명령줄, 첫 그림, 주 메뉴, 그림 고르기, 빠르기, 조작 키 안내, 게임 돌리기
+/* ld_main.c - loader main: command line, opening picture, main menu, picture selection, speed, controls help, running the game
  *   0744:08C8 main          08AD:000A ld_splash      08D5:0001 ld_mainmenu
  *   0909:000F ld_calibrate  0915:000C ld_choosepic   091B:0006 ld_listpics   0924:000A ld_picmenu
  *   09B4:0004 ld_rungame    09D6:000C ld_keyscreen   0D5E:000D ld_cls        08D2:000E ld_flushkeys
- *   0D85:000A 비디오 판별    0C95:000F VGA 첫 그림 뒤 CGA 로    0744:1606, 0744:1642 쓰기 검사
+ *   0D85:000A video detection    0C95:000F to CGA after the VGA opening picture    0744:1606, 0744:1642 write check
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,10 +19,10 @@
 #endif
 
 int  ld_video;
-long ld_calib = 1000;           /* 원본은 잰 값.  여기서는 "2 틱(110 ms) = 1000 바퀴" 로 둔다 */
+long ld_calib = 1000;           /* measured in the original.  Here fixed as "2 ticks (110 ms) = 1000 iterations" */
 
-static u8   pic[PIC_SIZE];                  /* main 의 [bp-0x5ac] */
-static char names[MAXPICS][NAMELEN];        /* main 의 [bp-0x8aa] */
+static u8   pic[PIC_SIZE];                  /* main's [bp-0x5ac] */
+static char names[MAXPICS][NAMELEN];        /* main's [bp-0x8aa] */
 
 static void ld_exit(int code)
 {
@@ -35,13 +35,13 @@ void ld_beep(void)
     sys_beep();
 }
 
-/* 원본의 빈 고리 "for (l = 0; l < n; l++);" : ld_calib 바퀴 = 110 ms */
+/* The original's empty loop "for (l = 0; l < n; l++);" : ld_calib iterations = 110 ms */
 void ld_delay_calib(long n)
 {
     sys_delay_ms((int)(n * 110 / ld_calib));
 }
 
-/* 0D5E:000D: 화면을 7 바이트 건너 여덟 번에 걸쳐 지운다 */
+/* 0D5E:000D: clear the screen in eight passes, skipping 7 bytes */
 void ld_cls(void)
 {
     int d, i;
@@ -51,20 +51,20 @@ void ld_cls(void)
     scr_dirty = 1;
 }
 
-/* 08D2:000E: 원본은 while (bioskey(1)) bioskey(0); */
+/* 08D2:000E: the original does while (bioskey(1)) bioskey(0); */
 void ld_flushkeys(void)
 {
     sys_kbflush();
 }
 
-/* 0D85:000A: int 10h AX=1B00 (VGA 상태 정보) 이 되면 VGA */
+/* 0D85:000A: VGA if int 10h AX=1B00 (VGA state information) works */
 static int ld_detectvideo(void)
 {
     return sys_is_vga() ? 2 : 1;
 }
 
-/* 0744:1642: 지금 디렉터리에 파일을 만들 수 있나.  원본은 "test" 를 만들고 지우는데,
- * 같은 이름의 디렉터리가 있으면 쓸 수 없다고 잘못 안다 - 여기서는 겹치지 않을 이름으로 */
+/* 0744:1642: can a file be created in the current directory.  The original creates and deletes "test",
+ * and wrongly concludes it is not writable if a directory with that name exists - here a non-clashing name is used */
 static int ld_testwrite(void)
 {
     FILE *f = fopen("DLOAD.$$$", "wb");
@@ -85,7 +85,7 @@ static void ld_needwrite(int writable, const char *mode)
     }
 }
 
-/* 08AD:000A: 첫 그림.  CGA 는 고양이 그림을 흩어 찍고, VGA 는 사진을 팔레트로 밝혀 온다 */
+/* 08AD:000A: opening picture.  CGA scatters the cat picture, VGA fades the photo in with the palette */
 static void ld_splash(int video)
 {
     int d, i, s;
@@ -112,20 +112,20 @@ static void ld_splash(int video)
             pal[0xc9] = 0;     pal[0xca] = F(s);      pal[0xcb] = F(s - 58);  /* 67 */
 #undef F
             sys_setdac(pal);
-            sys_delay_ms(20);          /* 원본은 팔레트 쓰기만큼 (286 에서 한 걸음 약 20 ms) */
+            sys_delay_ms(20);          /* the original takes as long as the palette writes (about 20 ms per step on a 286) */
         }
     }
 }
 
-/* 0C95:000F: VGA 사진 뒤 CGA 모드 5, 팔레트 0 */
+/* 0C95:000F: after the VGA photo, CGA mode 5, palette 0 */
 static void ld_cgamode(void)
 {
     sys_int10_setmode(5);
     sys_int10_palette(1, 0);
-    sys_delay_ms(1);                  /* 원본: 3000 바퀴 빈 고리 */
+    sys_delay_ms(1);                  /* original: empty loop of 3000 iterations */
 }
 
-/* 08D5:0001: 주 메뉴.  고른 줄 번호 (1 자동 빠르기 .. 7 도스로) */
+/* 08D5:0001: main menu.  Selected row number (1 auto speed .. 7 to DOS) */
 static int menusel = 1;                               /* 1dd0:0004 */
 static const int menuy[8] = { 0, 0x26, 0x35, 0x5d, 0x6c, 0x7b, 0x8a, 0xa2 };   /* 1dd0:0006 */
 
@@ -169,15 +169,15 @@ int ld_mainmenu(void)
         setcolor(0);
         rectangle(0x46, menuy[menusel], 0xfa, menuy[menusel] + 0x0e);
         switch (k) {
-        case 0x1c0d: case 0x3920:                     /* Enter, 빈칸 */
+        case 0x1c0d: case 0x3920:                     /* Enter, space */
             return menusel;
         case 0: case 0x4400:                          /* F10 */
             return 7;
-        case 0x4800: case 0x4838:                     /* 위 */
+        case 0x4800: case 0x4838:                     /* up */
             if (--menusel == 0)
                 menusel = 7;
             break;
-        case 0x5000: case 0x5032:                     /* 아래 */
+        case 0x5000: case 0x5032:                     /* down */
             if (++menusel == 8)
                 menusel = 1;
             break;
@@ -191,16 +191,16 @@ int ld_mainmenu(void)
     }
 }
 
-/* 0909:000F: 빠르기 재기.  원본은 두 틱 동안 빈 고리를 세어 게임의 틀마다 늦추기
- * (int 66 의 고리 수)를 정한다: 1 = "1.5 XT 로", 2 = 늦추지 않음.
- * 여기서는 PIT 로 틀 시간을 재므로 빠르기만 정한다 (sys_dos.c 의 speed_x10). */
+/* 0909:000F: speed measurement.  The original counts empty loop iterations over two ticks to set the per-frame
+ * slowdown of the game (loop count of int 66): 1 = "as 1.5 XT", 2 = no slowdown.
+ * Here the frame time is measured with the PIT, so only the speed is set (speed_x10 in sys_dos.c). */
 static int ld_calibrate(int mode)
 {
     ld_setspeed(mode == 2 ? 25 : 15);
     return (int)ld_calib;
 }
 
-/* 091B:0006: a*.pic .. z*.pic 을 차례로 찾아 이름을 모은다 (많아야 50) */
+/* 091B:0006: find a*.pic .. z*.pic in turn and collect the names (at most 50) */
 int ld_listpics(char nm[][NAMELEN])
 {
     char pat[8] = "a*.pic", found[16];
@@ -217,7 +217,7 @@ int ld_listpics(char nm[][NAMELEN])
     return n;
 }
 
-/* 0924:000A: 그림 고르기 (다섯 줄로 늘어놓고 화살표로) */
+/* 0924:000A: picture selection (laid out in five rows, chosen with arrows) */
 static int picsel;                                    /* 1de0:0002 */
 
 int ld_picmenu(int last, char nm[][NAMELEN], int mode)
@@ -240,7 +240,7 @@ int ld_picmenu(int last, char nm[][NAMELEN], int mode)
     }
     outtextxy(0x32, 0xbc, "Use arrow to select and press <Enter>");
     for (i = 0; i <= last; i++) {
-        for (j = 0; nm[i][j] != '.'; j++)             /* 원본은 점이 없으면 넘쳐 간다 */
+        for (j = 0; nm[i][j] != '.'; j++)             /* the original runs past the end if there is no dot */
             s[j] = nm[i][j];
         s[j] = 0;
         row = i / 5 + 1;
@@ -262,21 +262,21 @@ int ld_picmenu(int last, char nm[][NAMELEN], int mode)
             return picsel;
         case 0: case 0x11b: case 0x4400:              /* ESC, F10 */
             return -1;
-        case 0x4800: case 0x4838:                     /* 위 */
+        case 0x4800: case 0x4838:                     /* up */
             if (picsel >= 5)
                 picsel -= 5;
             break;
-        case 0x5000: case 0x5032:                     /* 아래 */
+        case 0x5000: case 0x5032:                     /* down */
             if (last - 5 >= picsel)
                 picsel += 5;
             break;
-        case 0x4b00: case 0x4b34:                     /* 왼쪽 */
+        case 0x4b00: case 0x4b34:                     /* left */
             if (picsel < 1)
                 picsel = last;
             else
                 picsel--;
             break;
-        case 0x4d00: case 0x4d36:                     /* 오른쪽 */
+        case 0x4d00: case 0x4d36:                     /* right */
             if (picsel < last)
                 picsel++;
             else
@@ -305,7 +305,7 @@ int ld_choosepic(char nm[][NAMELEN], u8 *p, int mode, int writable)
     return cursel;
 }
 
-/* 09D6:000C: 조작 키 안내.  밑줄이 양끝에서 가운데로 자라는 동안 키를 누르면 끝 */
+/* 09D6:000C: controls help.  Pressing a key while the underline grows from both ends to the middle ends it */
 static void ld_keyscreen(int calib)
 {
     int i;
@@ -337,7 +337,7 @@ static void ld_keyscreen(int calib)
     }
 }
 
-/* 09B4:0004: 키를 기다려 게임을 돌린다.  0 = 안 함, 1 = F10 (로더로), 2 = ESC (도스로), 3 = Ctrl-Alt-Del */
+/* 09B4:0004: wait for a key and run the game.  0 = no, 1 = F10 (to loader), 2 = ESC (to DOS), 3 = Ctrl-Alt-Del */
 static int ld_rungame(void)
 {
     int k = bioskey(0);
@@ -353,10 +353,10 @@ static int ld_rungame(void)
         game_main();
     sys_cgaview(1);
 #ifdef DIGVGA
-    mus_stop();                           /* F10/ESC 로 게임을 끊었을 때 */
+    mus_stop();                           /* when the game was interrupted with F10/ESC */
 #endif
-    sys_out(0x3d8, 0x0a);                 /* 게임이 화면을 끈 채로 끝났을 수도 있다 */
-    /* 원본: 인터럽트 벡터 되돌림, PIT 0 을 BIOS 빠르기로, 소리 끔 */
+    sys_out(0x3d8, 0x0a);                 /* the game may have ended with the screen turned off */
+    /* original: restore interrupt vectors, PIT 0 to BIOS rate, sound off */
     sys_hook_kbd(0);
     sys_hook_timer(0);
     sys_out(0x40, 0);
@@ -373,7 +373,7 @@ static int ld_rungame(void)
     return 1;
 }
 
-/* 게임에서 돌아왔을 때 (0744:1419) */
+/* On return from the game (0744:1419) */
 static void ld_aftergame(int r, int sel, int writable)
 {
     sys_int10_palette(0, 0x10);
@@ -389,7 +389,7 @@ static void ld_aftergame(int r, int sel, int writable)
     }
 }
 
-/* 첫 그림을 보이고 5.5 초(100 틱) 또는 키를 기다린다 */
+/* Show the opening picture and wait 5.5 s (100 ticks) or for a key */
 static void ld_intro(int video, long t0)
 {
     initgraph_cga();
@@ -416,7 +416,7 @@ int main(int argc, char **argv)
     const char *arg = 0;
     long t0;
 
-    /* 명령줄: "-x 이름" 또는 "/x 이름" (원본 0B9D 는 PSP 의 명령 꼬리를 한 낱말씩 읽는다) */
+    /* command line: "-x name" or "/x name" (original 0B9D reads the PSP command tail word by word) */
     if (argc > 1 && (argv[1][0] == '-' || argv[1][0] == '/')) {
         sw = argv[1][1];
         arg = argc > 2 ? argv[2] : 0;
@@ -431,7 +431,7 @@ int main(int argc, char **argv)
     t0 = biostime0();
     sw = tolower((u8)sw);
 
-    /* 그래픽을 켜기 전에 (글자 화면에서) 끝나는 것들 */
+    /* things that finish before graphics are turned on (in the text screen) */
     switch (sw) {
     case 0: case 'p':
         break;
@@ -440,7 +440,7 @@ int main(int argc, char **argv)
             usage_die(sw);
         if (sw == 'e')
             ld_needwrite(writable, "edit");
-        if (sw == 'c') {                  /* 최고 점수 지우기 */
+        if (sw == 'c') {                  /* clear high scores */
             ld_needwrite(writable, "clear");
             strcpy(names[0], arg);
             ld_loadpic(pic, 0, names, writable);
@@ -451,7 +451,7 @@ int main(int argc, char **argv)
         }
         strcpy(names[0], arg);
         break;
-    case 'x':                             /* 게임 .COM 꺼내기: 이 이식판에는 없다 */
+    case 'x':                             /* extract the game .COM: not in this port */
         printf("\nSorry, extract mode is not supported in this version.\n\n");
         return 0;
     default:
@@ -464,21 +464,21 @@ int main(int argc, char **argv)
     ld_intro(sw == 'p' ? 1 : ld_video, t0);
     sel = 0;
     switch (sw) {
-    case 's':                             /* 그림 하나로 바로 게임 (자동 빠르기) */
-    case 'f':                             /* (제 빠르기) */
+    case 's':                             /* play directly with one picture (auto speed) */
+    case 'f':                             /* (full speed) */
         mode = sw == 's' ? 1 : 2;
         single = 1;
         ld_loadpic(pic, sel, names, writable);
         goto play;
-    case 'v':                             /* 그림 보기 */
+    case 'v':                             /* view picture */
         ld_loadpic(pic, 0, names, writable);
         ld_edit(0, pic);
         goto quit;
-    case 'e':                             /* 그림 고치기 */
+    case 'e':                             /* edit picture */
         single = 1;
         ld_loadpic(pic, sel, names, writable);
         goto edit;
-    case 'a':                             /* 속성 */
+    case 'a':                             /* attributes */
         for (i = 0; names[0][i]; i++)
             names[0][i] = toupper((u8)names[0][i]);
         ld_loadpic(pic, 0, names, writable);

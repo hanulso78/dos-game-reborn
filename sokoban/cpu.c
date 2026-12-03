@@ -1,5 +1,5 @@
 /* ============================================================================
- *  cpu.c  -  8086 상태와 메모리, 원본 적재 (DOS 판과 PC 시험판이 같이 쓴다)
+ *  cpu.c  -  8086 state and memory, loading the original (shared by the DOS build and the PC test build)
  * ========================================================================== */
 #include <string.h>
 #include "cpu.h"
@@ -12,7 +12,7 @@ reg16_t cpu_a, cpu_b, cpu_c, cpu_d;
 uint16_t SI, DI, BP, SP, CS_, DS_, ES_, SS_;
 int CF, ZF, SF, OF;
 
-/* tools/emu.py 의 Machine.__init__ 과 같은 모양으로 메모리를 채운다 */
+/* Fill memory the same way as Machine.__init__ in tools/emu.py */
 void cpu_reset(void)
 {
     unsigned n;
@@ -26,7 +26,7 @@ void cpu_reset(void)
     M[psp + 3] = 0xA0;
     M[psp + 0x80] = 0;
     M[psp + 0x81] = 0x0D;
-    /* 인터럽트 벡터 -> F000:n*4 ("int n; iret") */
+    /* Interrupt vectors -> F000:n*4 ("int n; iret") */
     for (n = 0; n < 256; n++) {
         M[n * 4] = (uint8_t)(n * 4);
         M[n * 4 + 1] = (uint8_t)((n * 4) >> 8);
@@ -37,7 +37,7 @@ void cpu_reset(void)
         M[0xF0000 + n * 4 + 2] = 0xCF;
         M[0xF0000 + n * 4 + 3] = 0x90;
     }
-    /* BIOS 자료: 자판 버퍼 머리/꼬리, 메모리 크기, 기계 종류 (AT) */
+    /* BIOS data: keyboard buffer head/tail, memory size, machine type (AT) */
     M[0x41A] = 0x1E;
     M[0x41C] = 0x1E;
     M[0x413] = 0x80;

@@ -1,41 +1,41 @@
 /* ============================================================================
- *  allycat.h  -  ALLEY CAT (1984, Bill Williams / SynSoft, IBM) 공용 선언
+ *  allycat.h  -  ALLEY CAT (1984, Bill Williams / SynSoft, IBM) shared declarations
  * ----------------------------------------------------------------------------
- *  ALLYCAT.EXE 는 어셈블리로 짠 16비트 도스 프로그램이다 (코드 세그먼트 0723,
- *  데이터 세그먼트 0010).  심볼 정보가 없어서 함수와 변수 이름은 하는 일을 보고
- *  새로 붙였다.  함수마다 "원래: XXXX" 로 코드 세그먼트 오프셋을 적어 두었다.
+ *  ALLYCAT.EXE is a 16-bit DOS program written in assembly (code segment 0723,
+ *  data segment 0010).  There is no symbol information, so function and variable names
+ *  were given anew based on what they do.  Each function notes its code segment offset as "Original: XXXX".
  *
- *  원본은 데이터 세그먼트 안의 위치를 곳곳에서 숫자로 주고받는다 (그림 위치를
- *  변수에 넣어 두거나, 표 안의 표를 가리키거나).  그래서 이 판도 데이터
- *  세그먼트를 64K 바이트 배열 ds[] 로 그대로 두고, 변수는 그 안의 이름 붙은
- *  자리로 쓴다:
+ *  The original passes data segment offsets around as plain numbers everywhere (storing sprite
+ *  offsets in variables, or pointing at tables inside tables).  So this version also keeps the data
+ *  segment as a 64K byte array ds[] as is, and variables are named
+ *  locations inside it:
  *
- *      #define cat_x  DW(0x0579)       -> 원래 [0579] 워드
- *      #define cat_y  DB(0x057B)       -> 원래 [057B] 바이트
+ *      #define cat_x  DW(0x0579)       -> originally word [0579]
+ *      #define cat_y  DB(0x057B)       -> originally byte [057B]
  *
- *  화면은 CGA 320x200 4색 메모리(16K)를 vram[] 로 흉내 내고 원본과 똑같이
- *  그린다.  보여 주는 일은 플랫폼 쪽(sys_*.c)이 VGA 로 옮긴다.
+ *  The screen emulates the CGA 320x200 4-color memory (16K) as vram[] and draws exactly
+ *  as the original does.  Displaying it is moved to VGA by the platform side (sys_*.c).
  * ========================================================================== */
 #ifndef ALLYCAT_H
 #define ALLYCAT_H
 
 #include <stdint.h>
 
-/* ---- 메모리 ---------------------------------------------------------------- */
-#define DS_IMAGE_SIZE   0x7130          /* 실행 파일 안의 데이터 세그먼트 크기 */
+/* ---- Memory ---------------------------------------------------------------- */
+#define DS_IMAGE_SIZE   0x7130          /* size of the data segment inside the executable */
 #define VRAM_SIZE       0x4000
 
-extern uint8_t ds[0x10000];             /* 데이터 세그먼트 (data.c) */
-extern uint8_t vram[VRAM_SIZE];         /* CGA 화면 메모리 (gfx.c) */
-extern int vram_dirty;                  /* 화면이 바뀌었나 (플랫폼이 보고 지운다) */
+extern uint8_t ds[0x10000];             /* data segment (data.c) */
+extern uint8_t vram[VRAM_SIZE];         /* CGA video memory (gfx.c) */
+extern int vram_dirty;                  /* has the screen changed (the platform checks and clears it) */
 
-/* 원판이 IBM PC(8088 4.77MHz)에서 쓰던 시간을 클럭 수로 센다 (gfx.c).
-   게임 규칙에는 쓰지 않고, 도스 판이 이 속도에 맞춰 기다린다 (sys_dos.c).
-   값은 tools/cpucost.py 로 원본을 재서 정했다. */
+/* Counts, in clock cycles, the time the original took on the IBM PC (8088 4.77MHz) (gfx.c).
+   Not used for game rules; the DOS version waits to match this speed (sys_dos.c).
+   The values were set by measuring the original with tools/cpucost.py. */
 extern unsigned long cpu_clocks;
 #define CPU(n)  (cpu_clocks += (unsigned long)(n))
 
-/* 개선판: 지금 화면에 그린 방 (색 테마, col256.c).  원판에서는 아무것도 안 한다 */
+/* Enhanced build: the room currently drawn on screen (color theme, col256.c).  Does nothing in the original build */
 #ifdef CATVGA
 extern int theme_room;
 #define SET_THEME(r)    (theme_room = (r))
@@ -43,11 +43,11 @@ extern int theme_room;
 #define SET_THEME(r)    ((void)0)
 #endif
 
-/* 개선판: 고양이, 불독, 쥐, 새를 부드럽게 (actor.c).  원판에서는 아무것도 안 한다 */
-#define ACTORS  10      /* 직접 잡는 번호: 0 고양이, 1 불독, 2..4 빨랫줄 쥐, 5..8 치즈 방 쥐, 9 새 */
-/* 개선판: 어항 속 헤엄이 한 틱에 한 걸음이라 굼뜨다 - 한 틱에 세 걸음, 걸음은 3/4
-   (모두 합쳐 원판의 2.25 배쯤, 방향 바꾸기와 가속은 세 배 빨리 먹힌다).
-   키를 떼면 네 배 빨리 멈춘다 (원판은 한참 미끄러져서 돌아서기 어려웠다) */
+/* Enhanced build: smooth cat, bulldog, mice and bird (actor.c).  Does nothing in the original build */
+#define ACTORS  10      /* directly captured indices: 0 cat, 1 bulldog, 2..4 clothesline mice, 5..8 cheese-room mice, 9 bird */
+/* Enhanced build: swimming in the fishbowl is sluggish at one step per tick - three steps per tick, each step 3/4
+   (about 2.25x the original overall; turning and acceleration take effect three times faster).
+   Releasing the keys stops four times faster (the original slid for a long time, making it hard to turn around) */
 #ifdef CATVGA
 #define SWIM_BOOST(v)   (((v) * 3 + 2) / 4)
 #define SWIM_DECEL      4
@@ -57,13 +57,13 @@ extern int theme_room;
 #endif
 #ifdef CATVGA
 extern int actor_capture;
-extern int actor_title;            /* 첫 화면 중 (고양이 테두리) */
-extern int actor_fast;             /* 느린 기계에서 모양 섞기를 건너뛴다 */
+extern int actor_title;            /* on the title screen (cat outline) */
+extern int actor_fast;             /* skip shape blending on slow machines */
 extern int actor_shift, actor_shift_on;
-extern uint8_t text_col256;         /* 0 이 아니면 BIOS 글자를 이 색으로 (bios.c) */
-/* 바뀐 곳만 다시 칠하기: 줄마다 바뀐 구간 (gfx.c 가 적고, col256.c 가 읽는다) */
+extern uint8_t text_col256;         /* if nonzero, BIOS text uses this color (bios.c) */
+/* Repaint only changed areas: changed span per line (written by gfx.c, read by col256.c) */
 extern short dirty_lx[200], dirty_rx[200];
-extern short off_row[0x2000], off_col[0x2000];   /* 화면 위치 -> 점 좌표 (gfx.c) */
+extern short off_row[0x2000], off_col[0x2000];   /* screen offset -> pixel coordinates (gfx.c) */
 void off_table_init(void);
 void vram_dirty_span(int y, int x0, int x1);
 void vram_dirty_all(void);
@@ -80,7 +80,7 @@ void actor_auto_end(uint16_t org_scr, uint16_t src);
 void actor_begin_key(uint32_t key);
 void actor_line_scroll(int line, uint16_t band_start, int dir);
 void actor_reset_all(void);
-extern volatile int warp_room;     /* Alt+1..7: 들어갈 방 (main.c) */
+extern volatile int warp_room;     /* Alt+1..7: room to enter (main.c) */
 extern int warp_target;
 void vram_plot(int x, int y, uint8_t v);
 #define ACTOR_BEGIN(id)             actor_begin(id)
@@ -98,9 +98,9 @@ void vram_plot(int x, int y, uint8_t v);
 #define ACTOR_SHIFT(dx)             ((void)0)
 #endif
 
-/* 개선판: 애드립 배경음악 (musvgm.c).  원판에서는 아무것도 안 한다.
-   TUNE_SPEAKER 가 0 이면 원판의 음악(타이틀 곡, 걷는 베이스, 판 끝 곡)은
-   스피커를 건드리지 않고 박자만 센다. */
+/* Enhanced build: AdLib background music (musvgm.c).  Does nothing in the original build.
+   If TUNE_SPEAKER is 0, the original's music (title tune, walking bass, end-of-level tune)
+   does not touch the speaker and only counts the beat. */
 enum { SONG_NONE, SONG_TITLE, SONG_ALLEY, SONG_ROOM, SONG_FISH, SONG_LOVE,
        SONG_HEARTS, SONG_WIN, SONG_BONUS, SONG_SAD, SONG_CAUGHT, SONGS };
 #ifdef CATVGA
@@ -121,49 +121,49 @@ void music_pause(int on);
 #define DB(o)   (ds[(uint16_t)(o)])
 #define DW(o)   (*(uint16_t *)(ds + (uint16_t)(o)))    /* -fno-strict-aliasing */
 
-/* ---- 방 번호 --------------------------------------------------------------- */
+/* ---- Room numbers --------------------------------------------------------------- */
 enum {
-    ROOM_ALLEY = 0,         /* 골목 */
-    ROOM_TABLE,             /* 1 탁자 위 어항 */
-    ROOM_FISHBOWL,          /* 2 어항 속 */
-    ROOM_SPIDER,            /* 3 책장과 거미 */
-    ROOM_MICE,              /* 4 치즈의 쥐구멍 */
-    ROOM_BIRDCAGE,          /* 5 새장 */
-    ROOM_DOGS,              /* 6 잠자는 개들 */
-    ROOM_LOVE               /* 7 사랑의 방 */
+    ROOM_ALLEY = 0,         /* alley */
+    ROOM_TABLE,             /* 1 fishbowl on the table */
+    ROOM_FISHBOWL,          /* 2 inside the fishbowl */
+    ROOM_SPIDER,            /* 3 bookshelf and spider */
+    ROOM_MICE,              /* 4 cheese mouse holes */
+    ROOM_BIRDCAGE,          /* 5 birdcage */
+    ROOM_DOGS,              /* 6 sleeping dogs */
+    ROOM_LOVE               /* 7 love room */
 };
 
-/* ---- 키 (키보드 인터럽트가 DS:06B7+번호 에 0 = 누름, 80 = 뗌) ------------- */
+/* ---- Keys (the keyboard interrupt puts 0 = pressed, 80 = released at DS:06B7+index) ------------- */
 enum {
     KEY_ALT, KEY_UP_ARROW, KEY_RIGHT_ARROW, KEY_DOWN_ARROW, KEY_LEFT_ARROW,
     KEY_PGUP, KEY_PGDN, KEY_END, KEY_HOME, KEY_ESC, KEY_Y, KEY_N,
     KEY_K, KEY_H, KEY_T, KEY_A, KEY_S, KEY_R, KEY_CTRL, KEY_DEL, KEY_M, KEY_9,
     KEY_COUNT
 };
-#define KEY_SCANCODES           0x06A1  /* 스캔 코드 22개 */
+#define KEY_SCANCODES           0x06A1  /* 22 scan codes */
 #define KEY_STATE               0x06B7
 #define key_state(k)            DB(KEY_STATE + (k))
 #define KEY_DOWN(k)             (!(key_state(k) & 0x80))
 
 /* ============================================================================
- *  데이터 세그먼트 이름표
- *      이름(i) 는 표 (워드 표는 DW(자리 + 2*i)),  대문자는 그림/버퍼/표 자리
+ *  Data segment labels
+ *      name(i) is a table (word tables are DW(addr + 2*i)),  uppercase is a sprite/buffer/table address
  * ========================================================================== */
 
-/* ---- 본체 (main.c) --------------------------------------------------------- */
-#define sound_on                DB(0x0000)  /* FF = 소리 켬 (Ctrl-S) */
-#define alley_cat_x             DW(0x0001)  /* 방에 들어갈 때 골목 위치 */
+/* ---- Main (main.c) --------------------------------------------------------- */
+#define sound_on                DB(0x0000)  /* FF = sound on (Ctrl-S) */
+#define alley_cat_x             DW(0x0001)  /* alley position when entering a room */
 #define alley_cat_y             DB(0x0003)
 #define room                    DW(0x0004)
 #define prev_room               DW(0x0006)
-#define level                   DW(0x0008)  /* 판 0..7 (난이도에서 시작) */
-#define SCRATCH                 0x000E      /* 임시 그림 버퍼 */
+#define level                   DW(0x0008)  /* level 0..7 (starts from the difficulty) */
+#define SCRATCH                 0x000E      /* scratch sprite buffer */
 #define frame_div               DB(0x040F)
 #define room_start_ticks        DW(0x0410)
 #define level_start_ticks       DW(0x0412)
-#define rooms_won               DW(0x0414)  /* 이번 판에 깬 방 = 사랑의 방 선물 수 */
+#define rooms_won               DW(0x0414)  /* rooms cleared this level = number of love-room gifts */
 #define unused_416              DW(0x0416)
-#define love_room_next          DB(0x0418)  /* 방을 깼다: 다음 창문은 사랑의 방 */
+#define love_room_next          DB(0x0418)  /* a room was cleared: the next window is the love room */
 #define back_from_room          DB(0x0419)
 #define menu_done               DB(0x041A)
 #define restart_req             DB(0x041B)  /* Ctrl-R */
@@ -173,7 +173,7 @@ enum {
 #define room_by_window(i)       DB(0x0421 + (i))
 #define random_room(i)          DB(0x042D + (i))
 
-/* ---- 빨랫줄 (clothes.c) ---------------------------------------------------- */
+/* ---- Clotheslines (clothes.c) ---------------------------------------------------- */
 #define CLOTHES_TOP_SPR         0x0460
 #define CLOTHES_BIG_SPR         0x0490
 #define clothes_item_sprite(i)  DW(0x04D0 + 2 * (i))
@@ -198,14 +198,14 @@ enum {
 #define line_bits_base(i)       DB(0x1025 + (i))
 #define clothes_rate(i)         DB(0x2ABA + (i))
 
-/* ---- 고양이 (cat.c) -------------------------------------------------------- */
-#define cat_perch               DB(0x0550)  /* 1 담장 위, 2 담장 뒤로 떨어지는 중 */
-#define exit_room               DB(0x0551)  /* 방으로 들어간다 / 방에서 나간다 */
-#define cat_caught              DB(0x0552)  /* 방에서 잡혔다 (DD = 개에게 쫓겨남) */
+/* ---- Cat (cat.c) -------------------------------------------------------- */
+#define cat_perch               DB(0x0550)  /* 1 on the fence, 2 falling behind the fence */
+#define exit_room               DB(0x0551)  /* entering a room / leaving a room */
+#define cat_caught              DB(0x0552)  /* caught in a room (DD = chased out by the dog) */
 #define room_cleared            DB(0x0553)
 #define fishbowl_entered        DW(0x0554)
 #define perch_ticks             DW(0x0556)
-#define cat_enter_steps         DB(0x0558)  /* 가장자리에서 들어오는 중 */
+#define cat_enter_steps         DB(0x0558)  /* entering from the edge */
 #define cat_enter_delay         DB(0x0559)
 #define cat_knocked_down        DB(0x055A)
 #define cat_jump_delay          DB(0x055B)
@@ -239,7 +239,7 @@ enum {
 #define cat_bounced             DB(0x0584)
 #define cat_bounce_frame        DW(0x0585)
 #define cat_swim_frame          DW(0x0587)
-#define AIR_BUBBLE_TIME         0x0589      /* 판마다 (워드 표) */
+#define AIR_BUBBLE_TIME         0x0589      /* per level (word table) */
 #define AIR_DROWN_TIME          0x0599
 #define AIR_WARN1_TIME          0x05A9
 #define AIR_WARN2_TIME          0x05B9
@@ -281,20 +281,20 @@ enum {
 #define on_trash_can            DB(0x127C)
 #define SPLAT_SPR               0x1679      /* "BONK!" */
 
-/* ---- 입력 (main.c) --------------------------------------------------------- */
+/* ---- Input (main.c) --------------------------------------------------------- */
 #define crt_hpos                DB(0x0690)
 #define last_key_count          DW(0x0691)
-#define key_count               DW(0x0693)  /* 키를 누를 때마다 는다 */
+#define key_count               DW(0x0693)  /* increases with every key press */
 #define machine_model           DB(0x0697)
 #define joy_x                   DB(0x0698)
 #define joy_y                   DB(0x0699)
-#define fire                    DB(0x069A)  /* 0 = 눌림 */
+#define fire                    DB(0x069A)  /* 0 = pressed */
 #define use_joystick            DB(0x069B)
 #define joy_start               DW(0x069C)
 #define joy_pending             DB(0x069E)
 #define input_ticks             DW(0x069F)
 
-/* ---- 창문과 던진 물건 (alley.c) -------------------------------------------- */
+/* ---- Windows and thrown objects (alley.c) -------------------------------------------- */
 #define dog_sprites(i)          DW(0x15C8 + 2 * (i))
 #define WINDOW_SWEETIE_SPR      0x15E0
 #define window_col_x(i)         DW(0x1658 + 2 * (i))
@@ -332,7 +332,7 @@ enum {
 #define window_open_ticks(i)    DW(0x181E + 2 * (i))
 #define WINDOW_GLASS_SPR        0x2681
 
-/* ---- 화면 바꾸기 (screen.c) ------------------------------------------------ */
+/* ---- Screen changes (screen.c) ------------------------------------------------ */
 #define failed_ticks            DW(0x1830)
 #define wipe_x                  DW(0x1832)
 #define wipe_y                  DB(0x1834)
@@ -349,9 +349,9 @@ enum {
 #define failed_sprite           DW(0x1C2E)
 #define chased_out_frame        DW(0x1C30)
 
-/* ---- 개 (dog.c) ------------------------------------------------------------ */
+/* ---- Dog (dog.c) ------------------------------------------------------------ */
 #define DOG_SAVE                0x1C40
-#define dog_has_cat             DB(0x1CB8)  /* 고양이를 물고 가는 방향 */
+#define dog_has_cat             DB(0x1CB8)  /* direction while carrying the cat in its mouth */
 #define dog_wiggle              DW(0x1CB9)
 #define dog_sprite              DW(0x1CBB)
 #define dog_scr                 DW(0x1CBD)
@@ -370,7 +370,7 @@ enum {
 #define dog_turn_chance(i)      DB(0x1CD9 + (i))
 #define dog_steps               DW(0x1CE1)
 
-/* ---- 쓰레기통 놈 (alley.c) ------------------------------------------------- */
+/* ---- Trash-can critter (alley.c) ------------------------------------------------- */
 #define POPPER_SPR              0x1CF0
 #define POPPER_SAVE             0x1D24
 #define popper_woke_dog         DB(0x1D58)
@@ -384,7 +384,7 @@ enum {
 #define popper_size             DW(0x1D64)
 #define popper_save_size        DW(0x1D66)
 
-/* ---- 빨랫줄 쥐 (alley.c) --------------------------------------------------- */
+/* ---- Clothesline mice (alley.c) --------------------------------------------------- */
 #define SQUEEK_SPR              0x1D70
 #define MOUSE_SIT_SPR           0x1E30
 #define MOUSE_RUN_SPR           0x1E50
@@ -407,19 +407,19 @@ enum {
 #define mouse_turn              DW(0x1F6C)
 #define mouse_flee_chance(i)    DB(0x1F6E + (i))
 
-/* ---- 점수 (score.c) -------------------------------------------------------- */
+/* ---- Score (score.c) -------------------------------------------------------- */
 #define lives                   DB(0x1F80)
 #define lives_shown             DB(0x1F81)
-#define SCORE                   0x1F82      /* 7자리 BCD */
+#define SCORE                   0x1F82      /* 7-digit BCD */
 #define HIGH_SCORE              0x1F89
 #define digit_scr               DW(0x1F90)
 #define digit_count             DB(0x1F92)
 #define digit_ptr               DW(0x1F93)
 #define DIGIT_SPR               0x2720
 
-/* ---- 방과 골목 그리기 (draw.c) --------------------------------------------- */
+/* ---- Drawing rooms and the alley (draw.c) --------------------------------------------- */
 #define room_list_base          DW(0x2634)
-#define room_exit_x             DW(0x2650)  /* 방의 나가는 창문 */
+#define room_exit_x             DW(0x2650)  /* the room's exit window */
 #define room_exit_y             DB(0x2652)
 #define wave_last               DB(0x2653)
 #define wave_draw_col           DW(0x2654)
@@ -444,7 +444,7 @@ enum {
 #define DECOR_LISTS             0x5908
 #define decor_base              DW(0x5918)
 
-/* ---- 사랑의 방 (love.c) ---------------------------------------------------- */
+/* ---- Love room (love.c) ---------------------------------------------------- */
 #define GIFT_SPR                0x2AF0
 #define gift_start_x(i)         DW(0x2B4A + 2 * (i))
 #define gift_x(i)               DW(0x2B5A + 2 * (i))
@@ -468,7 +468,7 @@ enum {
 #define gift_drop_x             DW(0x2E96)
 #define gift_drop_y             DB(0x2E98)
 #define SUITOR_STAND_SPR        0x4500
-#define SUITOR                  0x4548      /* 지금 움직이는 수컷 고양이 (12바이트) */
+#define SUITOR                  0x4548      /* tomcat currently moving (12 bytes) */
 #define suitor_x                DW(0x4548)
 #define suitor_dir              DB(0x454A)
 #define suitor_y                DB(0x454B)
@@ -503,7 +503,7 @@ enum {
 #define FLOOR_TILE_X            0x70FC
 #define floor_tile_y(i)         DB(0x7120 + (i))
 
-/* ---- 빗자루 (broom.c) ------------------------------------------------------ */
+/* ---- Broom (broom.c) ------------------------------------------------------ */
 #define BROOM_SAVE              0x31E8
 #define BROOM_SPRITES           0x3260
 #define broom_frame             DW(0x327A)
@@ -528,7 +528,7 @@ enum {
 #define broom_old_y             DB(0x32F1)
 #define broom_speed(i)          DW(0x32F2 + 2 * (i))
 
-/* ---- 어항 (fishbowl.c) ----------------------------------------------------- */
+/* ---- Fishbowl (fishbowl.c) ----------------------------------------------------- */
 #define WAVE_SPR                0x2020
 #define FISH_SPR                0x3300
 #define EEL_SPR                 0x3330
@@ -560,10 +560,10 @@ enum {
 #define bowl_frame              DW(0x35D8)
 #define bowl_ticks              DW(0x35DA)
 
-/* ---- 보너스 (score.c) ------------------------------------------------------ */
+/* ---- Bonus (score.c) ------------------------------------------------------ */
 #define BONUS_SPR               0x35E0
 #define BONUS_LIST              0x361C
-#define BCD_POW2                0x3630      /* 7자리 BCD 1, 2, 4 .. 4096 */
+#define BCD_POW2                0x3630      /* 7-digit BCD 1, 2, 4 .. 4096 */
 #define bonus_time_bits         DW(0x368B)
 #define BONUS_DIGITS            0x368D
 #define bonus_ticks             DW(0x3695)
@@ -581,7 +581,7 @@ enum {
 #define MULTIPLIER_TEXT         0x370E
 #define bonus_show_ticks        DW(0x3722)
 
-/* ---- 책장과 거미 (spider.c) ------------------------------------------------ */
+/* ---- Bookshelf and spider (spider.c) ------------------------------------------------ */
 #define BOOK_SPR                0x3730
 #define shelf_row_scr           DW(0x37A0)
 #define shelf_tile              DB(0x37A2)
@@ -610,8 +610,8 @@ enum {
 #define spider_new_scr          DW(0x39CA)
 #define spider_speeds(i)        DW(0x39CC + 2 * (i))
 
-/* ---- 치즈 (cheese.c) ------------------------------------------------------- */
-#define hole_index              DB(0x39E0)  /* 서 있는 구멍 번호+1 */
+/* ---- Cheese (cheese.c) ------------------------------------------------------- */
+#define hole_index              DB(0x39E0)  /* index+1 of the hole being stood at */
 #define hole_anim               DB(0x39E1)
 #define hole_in_scr             DW(0x39E2)
 #define hole_in_ofs             DW(0x39E4)
@@ -650,7 +650,7 @@ enum {
 #define m4_ticks                DW(0x3EDC)
 #define m4_near(i)              DW(0x3EDE + 2 * (i))
 
-/* ---- 새장 (birdcage.c) ----------------------------------------------------- */
+/* ---- Birdcage (birdcage.c) ----------------------------------------------------- */
 #define BIRD_SAVE               0x3F2C
 #define BROKEN_CAGE_SPR         0x3F36
 #define CAGE_SPR                0x3FBE
@@ -682,7 +682,7 @@ enum {
 #define PERCH_Y                 0x40F4
 #define bird_count              DB(0x40FF)
 
-/* ---- 개들과 우유 (dogs.c) -------------------------------------------------- */
+/* ---- Dogs and milk (dogs.c) -------------------------------------------------- */
 #define DOG6_EYES_SPR           0x4100
 #define BOWL_SPR                0x41FC
 #define DRINK_SAVE              0x43A0
@@ -718,7 +718,7 @@ enum {
 #define dog6_sense(i)           DW(0x44EC + 2 * (i))
 #define dogs_growl              DB(0x44FC)
 
-/* ---- 판 끝 장면 (win.c) ---------------------------------------------------- */
+/* ---- End-of-level scenes (win.c) ---------------------------------------------------- */
 #define win_ticks               DW(0x4A80)
 #define KISSING_CATS_SPR        0x4A82
 #define BIG_HEART_SPR           0x4B8A
@@ -761,7 +761,7 @@ enum {
 #define sleepy_ticks            DW(0x6F26)
 #define snore_ticks             DW(0x6F28)
 
-/* ---- 소리 (sound.c) -------------------------------------------------------- */
+/* ---- Sound (sound.c) -------------------------------------------------------- */
 #define title_tune_pos          DW(0x5320)
 #define title_tune_ticks        DW(0x5322)
 #define TITLE_PITCHES           0x5324
@@ -833,7 +833,7 @@ enum {
 #define siren_ticks             DW(0x5B10)
 #define siren_pitch             DW(0x5B12)
 
-/* ---- 타이틀과 메뉴 (title.c) ----------------------------------------------- */
+/* ---- Title and menu (title.c) ----------------------------------------------- */
 #define title_key_count         DW(0x6150)
 #define attract_ticks           DW(0x6A88)
 #define title_button_seen       DB(0x6A8A)
@@ -854,7 +854,7 @@ enum {
 #define esc_key_count           DW(0x6E00)
 
 /* ============================================================================
- *  함수
+ *  Functions
  * ========================================================================== */
 
 /* gfx.c */
@@ -884,8 +884,8 @@ void random_seed(void);
 int rects_overlap(uint16_t x1, uint16_t w1, uint8_t y1, uint8_t h1,
                   uint16_t x2, uint16_t w2, uint8_t y2, uint8_t h2);
 
-/* bios.c - int 10h 흉내 (모드 4 그래픽 화면) */
-extern uint8_t cga_color_select;        /* 포트 3D9h 에 지금 들어 있는 값 */
+/* bios.c - int 10h emulation (mode 4 graphics screen) */
+extern uint8_t cga_color_select;        /* value currently in port 3D9h */
 void bios_set_mode4(void);
 void bios_set_color(uint8_t bh, uint8_t bl);
 void bios_set_cursor(uint8_t row, uint8_t col);
@@ -1033,7 +1033,7 @@ void love_failed(void);
 void speaker_off(void);
 void speaker_divisor(uint16_t div);
 void speaker_tone(uint16_t div);
-void tune_tone(uint16_t div);          /* 원판 음악의 스피커 (개선판은 소리 없음) */
+void tune_tone(uint16_t div);          /* speaker for the original's music (silent in the enhanced build) */
 void tune_off(void);
 void reset_dog_sound(void);
 void reset_music(void);
@@ -1072,28 +1072,28 @@ void options_menu(void);
 void pause_game(void);
 
 /* ============================================================================
- *  플랫폼 (sys_dos.c = 도스/djgpp,  tools/hosttest.c = 시험용)
- *  원본이 하드웨어를 만지던 곳.  sys_ticks, sys_in_retrace, sys_pit_counter_raw,
- *  sys_idle 은 시험판에서 "사건"이다 (tools/emu.py 와 같은 순서로 불려야 한다).
+ *  Platform (sys_dos.c = DOS/djgpp,  tools/hosttest.c = for testing)
+ *  Where the original touched hardware.  sys_ticks, sys_in_retrace, sys_pit_counter_raw and
+ *  sys_idle are "events" in the test build (they must be called in the same order as in tools/emu.py).
  * ========================================================================== */
 uint32_t sys_ticks(void);                   /* int 1Ah AH=0 */
 void sys_set_ticks(uint32_t t);             /* int 1Ah AH=1 */
-int sys_in_retrace(void);                   /* in 3DAh 의 비트 3 */
-uint16_t sys_pit_counter_raw(void);         /* out 43h,0 뒤 in 40h 두 번 (먼저 읽은 것이 위) */
+int sys_in_retrace(void);                   /* bit 3 of in 3DAh */
+uint16_t sys_pit_counter_raw(void);         /* out 43h,0 then in 40h twice (first read is the high byte) */
 uint8_t sys_in61(void);
 void sys_out61(uint8_t v);
 void sys_out42(uint8_t v);
 void sys_out43(uint8_t v);
-uint8_t sys_in201(void);                    /* 게임 포트 */
+uint8_t sys_in201(void);                    /* game port */
 void sys_out201(void);
-void sys_idle(void);                        /* 메모리만 보며 키를 기다리는 곳 */
-void sys_cpu_loop(unsigned n);              /* 8088 에서 "loop $" n 번 걸리는 시간 */
+void sys_idle(void);                        /* where it waits for a key watching only memory */
+void sys_cpu_loop(unsigned n);              /* time taken by "loop $" n times on an 8088 */
 uint16_t sys_equipment(void);               /* int 11h */
 uint8_t sys_machine_model(void);            /* F000:FFFE */
 void sys_install_keyboard(void);
 void sys_remove_keyboard(void);
 void sys_exit(void);
-const uint8_t *sys_font8x8(void);           /* 글자 0..255, 8바이트씩 */
-void sys_cga_port_changed(void);            /* 포트 3D9h 값이 바뀌었다 */
+const uint8_t *sys_font8x8(void);           /* characters 0..255, 8 bytes each */
+void sys_cga_port_changed(void);            /* the value of port 3D9h changed */
 
 #endif

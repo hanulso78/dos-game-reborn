@@ -1,4 +1,4 @@
-# 코드 안의 바이트에 쓰는 명령 찾기 (자기 수정 코드)
+# Find instructions that write to bytes inside the code (self-modifying code)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan
@@ -20,7 +20,7 @@ for a, i in sorted(scan.code.items()):
     for idx, op in enumerate(ops):
         if op.type == X86_OP_MEM and op.mem.base == 0 and op.mem.index == 0 and op.mem.segment in (0, X86_REG_DS, X86_REG_CS):
             t = op.mem.disp & 0xffff
-            # 쓰기인가: 첫 피연산자, 또는 xchg
+            # is it a write: first operand, or xchg
             if idx == 0 or m == 'xchg':
                 for k in range(op.size):
                     if t + k in owner:

@@ -1,5 +1,5 @@
-# DOSBox 에서 시험판(ALLEYTST.EXE / ALLEYVTST.EXE)을 돌려 저장된 화면을 한 장으로 모은다.
-#   python tools/dosshot.py 스크립트 결과.png [alleyvt.exe]
+# Runs the test build (ALLEYTST.EXE / ALLEYVTST.EXE) in DOSBox and gathers the saved screens into one image.
+#   python tools/dosshot.py script result.png [alleyvt.exe]
 import os, sys, subprocess, glob, shutil, tempfile
 from PIL import Image
 
@@ -33,7 +33,7 @@ for ln in open(script):
     if len(p) >= 3 and p[1] in ('shot', 'shown'):
         names.append(p[2])
 imgs = []
-save_dir = os.environ.get('DOSSHOT_DIR')      # 한 장씩 따로 저장할 폴더 (없으면 모아서 한 장)
+save_dir = os.environ.get('DOSSHOT_DIR')      # folder to save each shot separately (if unset, combine into one image)
 if save_dir:
     os.makedirs(save_dir, exist_ok=True)
 for n in names:

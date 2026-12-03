@@ -1,4 +1,4 @@
-# CTETRIS 코드 세그먼트 흐름 따라가기
+# Follow code flow of the CTETRIS code segment
 import struct, sys
 from capstone import *
 from capstone.x86 import *
@@ -6,12 +6,12 @@ from capstone.x86 import *
 E = open('CT_UNP.EXE', 'rb').read()
 H = struct.unpack('<14H', E[:28])
 IMG = E[H[4] * 16:]
-CB = H[11] * 16                 # 코드 세그먼트 시작(이미지 오프셋)
+CB = H[11] * 16                 # code segment start (image offset)
 CODE = IMG[CB:]
 CEND = len(CODE)
 ENTRY = H[10]
-DB = 0x0D * 16                  # 자료 세그먼트(이미지 오프셋)
-# 15DA 의 간접 분기: 자판 처리표 DS:5C8D (키 23 개)
+DB = 0x0D * 16                  # data segment (image offset)
+# indirect branch at 15DA: keyboard handler table DS:5C8D (23 keys)
 JT = 0x5C8D
 JUMPTAB = {0x15DA: [struct.unpack('<H', IMG[DB + JT + 2 * k:DB + JT + 2 * k + 2])[0] for k in range(23)]}
 

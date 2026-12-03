@@ -1,7 +1,7 @@
-# 원본(emu.py)과 C 판(hosttest.exe)을 같은 기록으로 돌려 프레임마다 대조한다
-#   python tools/difftest.py 기록.his 프레임수 [게임 인자...]
-# 처음 다른 프레임에서 멈추고, 다른 필드를 찍는다.  화면/버퍼/땅은 CRC 로 비교하고
-# 다르면 두 쪽 메모리를 test/diff_*.bin 으로 남긴다.
+# run the original (emu.py) and the C version (hosttest.exe) on the same recording and compare every frame
+#   python tools/difftest.py recording.his frames [game args...]
+# stops at the first differing frame and prints the differing fields.  Screen/buffer/ground are compared by CRC;
+# if they differ, both sides' memory is saved as test/diff_*.bin.
 import sys, os, struct, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, state

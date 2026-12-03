@@ -1,20 +1,20 @@
 /* ============================================================================
- *  cat.c  -  고양이 (걷기, 뛰기, 떨어지기, 헤엄치기, 딛기)
+ *  cat.c  -  The cat (walking, jumping, falling, swimming, landing)
  * ----------------------------------------------------------------------------
- *  원본 코드 0700..11F6, 15D0..16C5 (쓰레기통), 16C6..1798 (방의 발판).
+ *  Original code 0700..11F6, 15D0..16C5 (trash cans), 16C6..1798 (room platforms).
  *
- *  위치     cat_x (점, 0..127h), cat_y (위쪽 끝), cat_foot_y = cat_y + 32h
- *  방향     cat_hdir  -1 왼쪽, 0 멈춤, 1 오른쪽
- *           cat_vdir  -1 올라감, 0 섰음, 1 떨어짐
- *  세로 속도 cat_vy 는 cat_vy_frac 에서 cat_vy_rate 를 뺄 때마다(빌림이 나면)
- *  1씩 바뀐다 (올라가면 줄고, 떨어지면 4까지 는다).
+ *  Position cat_x (pixels, 0..127h), cat_y (top edge), cat_foot_y = cat_y + 32h
+ *  Direction cat_hdir  -1 left, 0 stopped, 1 right
+ *           cat_vdir  -1 rising, 0 standing, 1 falling
+ *  Vertical speed cat_vy changes by 1 each time cat_vy_rate is subtracted from cat_vy_frac
+ *  (on a borrow) (decreasing while rising, increasing up to 4 while falling).
  *
- *  그리기   덮을 자리를 CAT_SAVE 에 저장하고 AND 로 그린다.  지울 때는 저장한 것을
- *           되돌린다.  cat_hidden 이 켜져 있으면 지금 화면에 없다는 뜻.
+ *  Drawing  The area to be covered is saved in CAT_SAVE and the cat is drawn with AND.  Erasing restores
+ *           what was saved.  If cat_hidden is set, the cat is currently not on screen.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 0700 */
+/* Original: 0700 */
 static void reset_cat_ticks(void)
 {
     cat_ticks = 0;
@@ -22,8 +22,8 @@ static void reset_cat_ticks(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 070D  골목 바닥 가장자리에서 새로 시작 (목숨을 잃었을 때도)
- *  cat_x 가 화면 가운데보다 오른쪽이면 오른쪽 끝에서 왼쪽을 보고 나온다.
+ *  Original: 070D  restart at the edge of the alley floor (also after losing a life)
+ *  If cat_x is right of the screen center, it comes out from the right edge facing left.
  * ------------------------------------------------------------------------- */
 void reset_cat(void)
 {
@@ -63,7 +63,7 @@ void reset_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 07A1  방(또는 골목의 들어갔던 창문)에 고양이 놓기 - 떨어지는 중으로
+ *  Original: 07A1  place the cat in a room (or the alley window it entered) - as falling
  * ------------------------------------------------------------------------- */
 void place_cat(void)
 {
@@ -114,7 +114,7 @@ void place_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0872  빗자루 등에 맞아 튕겨 나가기 (방의 창문 쪽으로)
+ *  Original: 0872  get knocked away by the broom etc. (toward the room's window)
  * ------------------------------------------------------------------------- */
 void bounce_cat(void)
 {
@@ -135,7 +135,7 @@ void bounce_cat(void)
     }
     if (d >> 8)
         d = 0xFF;
-    a = (uint8_t)~(uint8_t)d;           /* 가까울수록 세게 */
+    a = (uint8_t)~(uint8_t)d;           /* the closer, the harder */
     if (a < 0x30)
         a = 0x30;
     b = a >> 2;
@@ -150,7 +150,7 @@ void bounce_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0FC9  가로로 움직이기.  벽에 막히면 1 (원래 CF)
+ *  Original: 0FC9  move horizontally.  1 if blocked by a wall (originally CF)
  * ------------------------------------------------------------------------- */
 int move_cat_x(void)
 {
@@ -182,7 +182,7 @@ int move_cat_x(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1020  걷는 그림 고르기 (조금씩 빨라진다)
+ *  Original: 1020  pick the walking sprite (gradually speeding up)
  * ------------------------------------------------------------------------- */
 static uint16_t cat_walk_sprite(void)
 {
@@ -205,8 +205,8 @@ static uint16_t cat_walk_sprite(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0F87  화면 가장자리에서 들어오는 중: 그림을 steps 워드만 보이게 잘라
- *  SCRATCH 에 만든다
+ *  Original: 0F87  entering from the screen edge: cut the sprite to show only steps words and
+ *  build it in SCRATCH
  * ------------------------------------------------------------------------- */
 static void clip_entering_cat(uint8_t steps, uint8_t dir)
 {
@@ -224,7 +224,7 @@ static void clip_entering_cat(uint8_t steps, uint8_t dir)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1069  가만히 있을 때 - 가끔 고개와 꼬리를 바꿔 그린다
+ *  Original: 1069  when idle - occasionally redraw with a different head and tail
  * ------------------------------------------------------------------------- */
 static void cat_idle(void)
 {
@@ -249,7 +249,7 @@ static void cat_idle(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 10DD  던진 물건에 맞아 떨어지기 시작
+ *  Original: 10DD  start falling after being hit by a thrown object
  * ------------------------------------------------------------------------- */
 void knock_down_cat(void)
 {
@@ -265,21 +265,21 @@ void knock_down_cat(void)
     cat_perch = 2;
 }
 
-/* 원래: 1112  지금 위치로 저장 위치를 다시 잡고 배경 저장 */
+/* Original: 1112  reset the save position to the current position and save the background */
 void resave_cat(void)
 {
     cat_scr = screen_offset(cat_x, cat_y);
     save_under_cat();
 }
 
-/* 원래: 1124  고양이 자리 배경 저장 */
+/* Original: 1124  save the background under the cat */
 void save_under_cat(void)
 {
     save_rect(CAT_SAVE, cat_scr, cat_save_size);
     cat_hidden = 0;
 }
 
-/* 원래: 1145  고양이 그리기 */
+/* Original: 1145  draw the cat */
 void draw_cat(void)
 {
     cat_save_size = cat_sprite_size;
@@ -290,7 +290,7 @@ void draw_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1166  고양이가 맞았다 (펑 그림을 잠깐 보여 주고, 맞은 것이면 목숨 하나)
+ *  Original: 1166  the cat was hit (briefly show the bang sprite; if it was a hit, lose a life)
  * ------------------------------------------------------------------------- */
 void cat_hit_flash(void)
 {
@@ -314,23 +314,23 @@ void cat_hit_flash(void)
         lives--;
 }
 
-/* 원래: 11E3  고양이 지우기 (저장한 배경 되돌리기) */
+/* Original: 11E3  erase the cat (restore the saved background) */
 void restore_under_cat(void)
 {
     blit(cat_scr, CAT_SAVE, cat_save_size);
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 08E5  고양이 움직이기 (고리마다)
+ *  Original: 08E5  move the cat (every loop iteration)
  * ------------------------------------------------------------------------- */
 static void move_cat_swim(void);
 static void move_cat_normal(void);
 
 #ifdef CATVGA
-static uint16_t swim_pit;       /* 개선판: 어항 속 사이 걸음 (마지막 걸음의 타이머 값) */
+static uint16_t swim_pit;       /* enhanced build: in-between steps in the fishbowl (timer value of the last step) */
 static uint8_t swim_extra;
-static uint16_t quick_tick;     /* 개선판: 키가 바뀌어 바로 걸은 틱 */
-static uint8_t air_steps;       /* 개선판: 뛰기 시작한 뒤 걸음 수 (대각선으로 바꿀 수 있는 동안) */
+static uint16_t quick_tick;     /* enhanced build: tick in which a step was taken immediately after a key change */
+static uint8_t air_steps;       /* enhanced build: steps since a jump started (while it can still turn diagonal) */
 static uint8_t step_jx, step_jy;
 #endif
 
@@ -339,7 +339,7 @@ void move_cat(void)
     uint16_t t = (uint16_t)sys_ticks(), n;
 
 #ifdef CATVGA
-    /* 개선판: 어항 속에서는 틱 사이에 1/3 틱마다 두 걸음 더 (타이머 0 로 잰다) */
+    /* enhanced build: in the fishbowl, two more steps every 1/3 tick between ticks (measured with timer 0) */
     if (room == ROOM_FISHBOWL && t == cat_ticks && swim_extra < 2) {
         uint16_t now = pit_counter();
         if ((uint16_t)(swim_pit - now) >= 43000) {
@@ -351,10 +351,10 @@ void move_cat(void)
     }
 #endif
 #ifdef CATVGA
-    /* 개선판: 땅 위에서 키가 바뀌면(서 있다 걷기, 방향 바꾸기, 멈추기, 뛰기) 다음 틱과
-       수직 귀선을 기다리지 않고 바로 한 걸음 (원판은 최대 두 틱 가까이 늦었다) */
-    /* 위/아래만 눌렸으면 바로 뛰지 않고 이번 틱이 끝날 때까지 좌/우를 기다린다
-       (화살표 두 개로 대각선 뛰기: 두 키가 몇 ms 차이로 들어온다) */
+    /* enhanced build: on the ground, when the keys change (standing to walking, turning, stopping, jumping), take
+       one step right away without waiting for the next tick and vertical retrace (the original lagged by up to nearly two ticks) */
+    /* if only up/down is pressed, do not jump yet; wait for left/right until this tick ends
+       (diagonal jumps with two arrow keys: the two keys arrive a few ms apart) */
     if (t == cat_ticks && quick_tick != t && room != ROOM_FISHBOWL && cat_vdir == 0 &&
         (joy_x != step_jx || joy_y != step_jy) && (joy_y == 0 || joy_x != 0)) {
         quick_tick = t;
@@ -373,7 +373,7 @@ void move_cat(void)
         n = 0x20;
         cat_frame_count = n;
     }
-    /* 한 틱에 32번까지.  움직이지 않을 때(와 헤엄칠 때)는 수직 귀선 때만 */
+    /* up to 32 times per tick.  When not moving (and when swimming), only during vertical retrace */
 #ifdef CATVGA
     if (room == ROOM_FISHBOWL || ((cat_vdir | cat_hdir) == 0 && joy_x == step_jx && joy_y == step_jy)) {
 #else
@@ -384,7 +384,7 @@ void move_cat(void)
     }
 #ifdef CATVGA
 step:
-    step_jx = joy_x;                    /* 이 걸음이 본 입력 */
+    step_jx = joy_x;                    /* input seen by this step */
     step_jy = joy_y;
 #endif
     cat_ticks = t;
@@ -404,9 +404,9 @@ step:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0953  어항 속에서 헤엄치기
- *  숨 쉴 시간이 지나면 배경이 파랑/자홍/빨강으로 바뀌며 경고하고, 더 지나면
- *  빠져 죽는다.  물 위(y<=3)에서 숨 쉬는 그림이면 숨 시간을 다시 잰다.
+ *  Original: 0953  swimming in the fishbowl
+ *  When the breath time runs out, the background turns blue/magenta/red as a warning, and later
+ *  the cat drowns.  The breathing sprite at the surface (y<=3) resets the breath time.
  * ------------------------------------------------------------------------- */
 static void move_cat_swim(void)
 {
@@ -428,7 +428,7 @@ static void move_cat_swim(void)
             y = (cat_y >= a) ? cat_y - a : 0;
 #ifdef CATVGA
             {
-                /* 개선판: 앞 "GLUB" 을 지우고 새로 (원판은 지우지 않아 여러 개가 남았다) */
+                /* enhanced build: erase the previous "GLUB" and draw a new one (the original did not erase, leaving several) */
                 static uint16_t glub_scr;
                 if (cat_drowning)
                     blit(glub_scr, SCRATCH, 0x0503);
@@ -458,7 +458,7 @@ static void move_cat_swim(void)
     cat_prev_hdir = cat_hdir;
     cat_prev_vdir = cat_vdir;
 
-    /* 가로: 같은 쪽을 누르고 있으면 빨라지고, 놓으면 느려진다 */
+    /* horizontal: holding the same direction speeds up, releasing slows down */
     a = joy_x;
     if (a == 0) {
         if (cat_swim_accel >= 0x10) {
@@ -482,10 +482,10 @@ set_speed:
     cat_speed_x = sp;
     move_cat_x();
 
-    /* 세로 */
+    /* vertical */
     a = joy_y;
     if (a == 0) {
-        a = 0xFF;                       /* 손을 떼면 떠오른다 */
+        a = 0xFF;                       /* floats up when keys are released */
         if (cat_vy >= 0x10) {
             cat_vy--;
             goto vertical;
@@ -510,7 +510,7 @@ vertical:
     } else if (cat_vdir != 0) {
         if (y < vy || (uint8_t)(y - vy) <= 3) {
             if (DW(SWIM_SPRITES + 0x12) == cat_sprite)
-                air_ticks = cat_ticks;          /* 물 위에서 숨 쉼 */
+                air_ticks = cat_ticks;          /* breathing at the surface */
             y = 2;
         } else {
             y -= vy;
@@ -519,7 +519,7 @@ vertical:
     cat_y = y;
     cat_new_scr = screen_offset(cat_x, y);
 
-    /* 그림 고르기 */
+    /* pick the sprite */
     if (cat_drowning) {
         n_swim = 0x10;
     } else if (cat_hdir != cat_prev_hdir || cat_vdir != cat_prev_vdir) {
@@ -546,7 +546,7 @@ chosen:
     cat_sprite = DW(SWIM_SPRITES + n_swim);
     cat_sprite_size = DW(SWIM_SIZES + n_swim);
     if (cat_y <= 8) {
-        /* 물 위에서는 수직 귀선에 맞춰 조금 쉰다 */
+        /* at the surface, rest a little in step with vertical retrace */
         while (sys_in_retrace())
             ;
         while (!sys_in_retrace())
@@ -561,7 +561,7 @@ chosen:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0BAC  골목과 방에서 고양이 움직이기
+ *  Original: 0BAC  move the cat in the alley and rooms
  * ------------------------------------------------------------------------- */
 static void move_cat_normal(void)
 {
@@ -573,7 +573,7 @@ static void move_cat_normal(void)
     if (dog_has_cat)
         return;
 
-    /* ---- 화면 가장자리에서 들어오는 중 ---- */
+    /* ---- entering from the screen edge ---- */
     if (cat_enter_steps) {
         if (cat_enter_delay) {
             if (dog_running == 0)
@@ -594,8 +594,8 @@ static void move_cat_normal(void)
         if (dog_catches_cat())
             return;
         cat_scr = screen_offset(cat_x, cat_y);
-        /* 개선판: 왼쪽에서 들어올 때 보이는 것은 몸의 오른쪽 조각이다 - 몸의 실제 자리를 알려
-           부드럽게 밀려 나오게 (오른쪽에서는 그린 자리가 곧 몸의 자리) */
+        /* enhanced build: when entering from the left, the visible part is the right piece of the body - report the body's
+           true position so it slides out smoothly (from the right, the drawn position is the body position) */
         ACTOR_SHIFT(cat_hdir == 0xFF ? 0 : -(int)cat_enter_steps * 8);
         draw_cat();
         return;
@@ -604,7 +604,7 @@ static void move_cat_normal(void)
 check_standing:
     if (cat_standing >= 1) {
         if (cat_standing == 1) {
-            /* 막 내려앉았다: 앉은 그림 */
+            /* just landed: sitting sprite */
             cat_standing++;
             cat_speed_x = 6;
             cat_new_scr = screen_offset(cat_x, cat_y);
@@ -626,10 +626,10 @@ check_standing:
     if (cat_vdir == 0)
         goto on_ground;
 
-    /* ---- 공중 ---- */
+    /* ---- in the air ---- */
 #ifdef CATVGA
-    /* 개선판: 제자리에서 뛴 직후(세 걸음 안)에 좌/우가 들어오면 대각선으로 바꾼다
-       (화살표 두 개를 몇 ms 차이로 누르면 먼저 들어온 위/아래로만 뛰던 것) */
+    /* enhanced build: if left/right arrives right after a jump in place (within three steps), turn it diagonal
+       (pressing two arrow keys a few ms apart used to jump only in the up/down direction that arrived first) */
     if (air_steps < 3 && cat_hdir == 0 && joy_x != 0 && !cat_knocked_down && !cat_bounced) {
         bl = (uint8_t)((joy_x + 1) << 1);
         if (cat_vdir != 0xFF)
@@ -642,7 +642,7 @@ check_standing:
         air_steps++;
 #endif
     if (move_cat_x()) {
-        /* 벽에 부딪쳐 떨어진다 */
+        /* hits a wall and falls */
         cat_hdir = 0;
         cat_vy = 2;
         cat_vdir = 1;
@@ -689,7 +689,7 @@ fall:
         if (a < 0xF8)
             goto new_y;
         a = 0xF8;
-        exit_room = 1;                  /* 사랑의 방 바닥으로 떨어지면 나간다 */
+        exit_room = 1;                  /* falling to the love room floor leaves the room */
         goto new_y;
     }
     a = 0xE6;
@@ -726,7 +726,7 @@ new_y:
     cat_sprite = sprite;
     cat_sprite_size = size;
 
-    /* 화면 위로 삐져나가면 위쪽 줄을 잘라서 */
+    /* if it sticks out above the screen, cut off the top lines */
     if (cat_foot_y < 0x32) {
         a = 0x32 - cat_foot_y;
         sys_cpu_loop(0x168);
@@ -742,7 +742,7 @@ new_y:
         goto draw;
     }
 
-    /* 바닥 아래로 삐져나가면 아래쪽 줄을 잘라서 */
+    /* if it sticks out below the floor, cut off the bottom lines */
     if (room == ROOM_LOVE) {
         if (cat_y < 0xBB)
             goto draw;
@@ -758,7 +758,7 @@ new_y:
             exit_room = 1;
             return;
         }
-        reset_cat();                    /* 담장 뒤로 떨어졌다 */
+        reset_cat();                    /* fell behind the fence */
         fall_sound();
         return;
     }
@@ -769,12 +769,12 @@ draw:
     return;
 
 on_ground:
-    /* ---- 섰거나 기대어 있음 ---- */
+    /* ---- standing or leaning ---- */
     if (room == ROOM_LOVE || cat_y < 0xB4) {
         if (!find_support()) {
             cat_hdir = 0;
             cat_vdir = 1;
-            goto jump_up_or_fall;           /* 발 밑이 비었다: 떨어진다 */
+            goto jump_up_or_fall;           /* nothing under the feet: fall */
         }
         if (room == ROOM_ALLEY) {
             if (!popper_hits_cat()) {
@@ -804,14 +804,14 @@ start_move:
             goto walk;
         }
 jump_up_or_fall:
-        /* 아래로: 발판에서 뛰어내리기 */
+        /* down: jump off the platform */
         bh = 1;
         a = 0x20;
         cat_jump_delay = 8;
         if (cat_perch == 1)
             cat_perch = 0;
     } else {
-        /* 위로 뛰기: 빨리 달릴수록 높이 */
+        /* jump up: the faster the run, the higher */
         cat_jump_delay = 0;
         bl = (uint8_t)cat_speed_x;
         if (bl > 2)
@@ -859,7 +859,7 @@ walk:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1608  떨어지다가 디딜 것이 있나 (있으면 1, 위치를 맞춘다)
+ *  Original: 1608  is there something to land on while falling (1 if so, adjusts the position)
  * ------------------------------------------------------------------------- */
 int find_support(void)
 {
@@ -875,7 +875,7 @@ int find_support(void)
             return 1;
         return cat_land_on_line();
     }
-    /* 담장 위 */
+    /* on the fence */
     if (cat_perch >= 2)
         return 0;
     cat_y = y;
@@ -888,7 +888,7 @@ int find_support(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 15D0  쓰레기통 하나 고르기 (바로 앞과 다른 것) -> x, y
+ *  Original: 15D0  pick a trash can (different from the previous one) -> x, y
  * ------------------------------------------------------------------------- */
 uint16_t pick_trash_can(uint8_t *y)
 {
@@ -908,8 +908,8 @@ uint16_t pick_trash_can(uint8_t *y)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1657  쓰레기통 뚜껑에 내려앉기
- *  쓰레기통 표: 아래 7비트 = x/4, 윗비트 = 키 큰 통(위 88h) / 작은 통(90h)
+ *  Original: 1657  land on a trash can lid
+ *  Trash can table: low 7 bits = x/4, top bit = tall can (top 88h) / short can (90h)
  * ------------------------------------------------------------------------- */
 int land_on_trash_can(void)
 {
@@ -944,7 +944,7 @@ int land_on_trash_can(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 16C6  방 안에서 디딜 것 (나가는 곳, 방 3 의 책장, 방마다의 발판 표)
+ *  Original: 16C6  things to land on in a room (exit, room 3 bookshelf, per-room platform table)
  * ------------------------------------------------------------------------- */
 int room_find_support(void)
 {
@@ -956,7 +956,7 @@ int room_find_support(void)
     if (cat_vdir == 1) {
         if (rects_overlap(room_exit_x - 4, 0x0C, room_exit_y - 8, 0x10,
                           cat_x, 0x18, cat_y, 0x0E)) {
-            exit_room = 1;              /* 나가는 곳(창문)에 닿았다 */
+            exit_room = 1;              /* reached the exit (window) */
             return 0;
         }
     }

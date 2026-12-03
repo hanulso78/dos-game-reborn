@@ -1,4 +1,4 @@
-# 코드 자리에서 레지스터 찍어 보기: BBGAME=ball python tools/probe.py 대본 틱수 SSSS:OOOO[,..] [최대]
+# Print registers at code locations: BBGAME=ball python tools/probe.py script ticks SSSS:OOOO[,..] [max]
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image, emu

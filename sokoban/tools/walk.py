@@ -1,4 +1,4 @@
-# 키를 넣어 가며 화면을 여러 장 찍는다:  python tools/walk.py 모드 "폴수:키 ..." 명령어수 간격
+# Takes several screenshots while feeding keys:  python tools/walk.py mode "polls:key ..." instruction_count interval
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu

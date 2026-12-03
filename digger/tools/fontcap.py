@@ -1,12 +1,12 @@
-# 로더의 BGI SMALL 글꼴(크기 4)을 글자마다 떠 온다 -> tools/bgifont.txt, ../bgifont.c
-#   에뮬레이터로 로더를 첫 메뉴(글꼴이 settextstyle(2,0,4) 된 뒤)까지 돌리고,
-#   outtextxy(0000:41A6) 를 직접 불러 글자 하나씩 그려 CGA 메모리에서 점을 읽는다.
+# Capture the loader's BGI SMALL font (size 4) glyph by glyph -> tools/bgifont.txt, ../bgifont.c
+#   Runs the loader in the emulator up to the first menu (after the font is set by settextstyle(2,0,4)),
+#   then calls outtextxy(0000:41A6) directly to draw one glyph at a time and reads the dots from CGA memory.
 import sys, os, struct
 sys.path.insert(0, os.path.dirname(__file__))
 from emu import *
 
-STUB = 0x9800           # 돌아올 자리 (hlt)
-SBUF = 0x9810           # 글자열
+STUB = 0x9800           # return point (hlt)
+SBUF = 0x9810           # string
 
 
 class M(Machine):
@@ -27,7 +27,7 @@ def out(x, y, s):
     mu.mem_write(0xB8000, bytes(0x4000))
     mu.mem_write(SBUF * 16, s.encode('latin1') + b'\0')
     sp = sp0
-    for w in (SBUF, 0, y, x, STUB, 0):          # far char*, y, x, 돌아올 자리
+    for w in (SBUF, 0, y, x, STUB, 0):          # far char*, y, x, return point
         sp -= 2
         mu.mem_write(ss * 16 + sp, struct.pack('<H', w))
     mu.reg_write(UC_X86_REG_SP, sp)
@@ -60,11 +60,11 @@ for c in range(32, 127):
             break
     else:
         print('no adv', chr(c))
-# 공백: "A A" 와 "AA" 의 차
+# space: difference between "A A" and "AA"
 pa = {(x - X0, y - Y0) for x, y in out(X0, Y0, 'A A')}
 mx = max(x for x, y in pa)
 adv[32] = mx - max(x for x, y in glyph[65]) - adv[65]
-# 확인: 긴 글자열이 글자마다 더한 것과 같은가
+# check: does a long string equal the sum of the per-glyph advances
 for test in ("Main Menu Digger's Loader version 2.9b <Enter>", "(full) 1.5 XT ~!@#$%^&*_+{}|:? ABCDEFGHIJKLMNOPQRSTUVWXYZ",
              "abcdefghijklmnopqrstuvwxyz 0123456789 []\/=-;,.`'\""):
     got = {(x - X0, y - Y0) for x, y in out(X0 - 30, Y0, test)}
@@ -78,8 +78,8 @@ ys = [y for c in glyph for x, y in glyph[c]]
 xs = [x for c in glyph for x, y in glyph[c]]
 print('y range', min(ys), max(ys), 'x range', min(xs), max(xs))
 with open(os.path.join(ROOT, 'bgifont.c'), 'w', encoding='utf-8') as f:
-    f.write('/* 로더의 BGI SMALL 글꼴 크기 4 (tools/fontcap.py 가 에뮬레이터에서 떠 온 것) */\n')
-    f.write('/* 글자마다: 폭(다음 글자까지), 점 수, 점들(dx, dy) - (x, y) 는 outtextxy 의 기준점 */\n')
+    f.write('/* The loader\'s BGI SMALL font, size 4 (captured from the emulator by tools/fontcap.py) */\n')
+    f.write('/* Per glyph: width (advance to next glyph), dot count, dots (dx, dy) - (x, y) is the outtextxy reference point */\n')
     f.write('#include "bgi.h"\n\nconst signed char bgi_font_data[] = {\n')
     offs = []
     pos = 0

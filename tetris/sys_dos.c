@@ -1,14 +1,14 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 옮긴 코드의 int / in / out 을 진짜로 한다
+ *  sys_dos.c  -  DOS (djgpp) platform: performs the translated code's int / in / out for real
  * ----------------------------------------------------------------------------
- *  화면   원본은 CGA 모드 4/5 (320x200 4색) 에 그린다.  옮긴 코드는 M[] 안의
- *         B800 자리에 그리고, 여기서 그것을 VGA 모드 13h 로 풀어 보인다
- *         (키를 읽거나 시계를 볼 때, 70분의 1초에 한 번까지).
- *         시작할 때의 글자 화면(조이스틱 물음)은 진짜 BIOS/DOS 가 한다.
- *  자판   BIOS (int 16h).  게임이 BIOS 자판 버퍼를 비우면 진짜로 비운다.
- *  시계   int 1Ah 와 0040:006C 는 진짜 BIOS 틱.  게임은 이것으로 기계 속도를 잰다.
- *  소리   포트 42h/43h/61h 그대로.  "loop $" 시간 끌기는 8088 4.77MHz 만큼 기다린다.
- *  파일   DOS 파일 함수 그대로 (배경 그림, 점수표 HIGH)
+ *  Video  The original draws to CGA mode 4/5 (320x200 4 colors).  The translated code draws at
+ *         B800 inside M[], and here it is unpacked into VGA mode 13h for display
+ *         (when keys are read or the clock is checked, at most once per 1/70 s).
+ *         The text screen at startup (joystick question) is done by the real BIOS/DOS.
+ *  Keys   BIOS (int 16h).  When the game flushes the BIOS keyboard buffer, it is really flushed.
+ *  Clock  int 1Ah and 0040:006C are real BIOS ticks.  The game measures machine speed with them.
+ *  Sound  ports 42h/43h/61h as is.  "loop $" delays wait as long as on an 8088 at 4.77MHz.
+ *  Files  DOS file functions as is (background pictures, HIGH score table)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +26,7 @@
 #include "ttvga.h"
 #endif
 
-static int gfx;                 /* 0 글자, 4/5 CGA */
+static int gfx;                 /* 0 text, 4/5 CGA */
 static int vga_on;
 static uint8_t vbuf[64000];
 static uclock_t last_present;
@@ -39,8 +39,8 @@ static struct {
 } hfiles[64];
 #endif
 
-/* ---- 화면 ------------------------------------------------------------------ */
-/*  원본 CGA 모드 5(흑백 팔레트, 3D9=0): 0 검정, 1 청록, 2 빨강, 3 흰색 */
+/* ---- screen ------------------------------------------------------------------ */
+/*  original CGA mode 5 (monochrome palette, 3D9=0): 0 black, 1 cyan, 2 red, 3 white */
 static const uint8_t cgapal[4][3] = {{0, 0, 0}, {0, 42, 42}, {42, 0, 0}, {42, 42, 42}};
 
 static void set_vga(void)
@@ -75,9 +75,9 @@ static void present(void)
     int x, y;
 
     if (!gfx) {
-        /* 글자 화면(모드 3): 게임이 B800 에 직접 글자를 적는다 (도움말, 통계).
-           우리 M[] 안의 것을 진짜 화면으로 옮겨 준다.  시작할 때의 물음은 도스가
-           직접 찍으므로 M[] 이 비어 있고, 그때는 건드리지 않는다. */
+        /* text screen (mode 3): the game writes text straight to B800 (help, statistics).
+           What is in our M[] is copied to the real screen.  The question at startup is printed
+           directly by DOS, so M[] is empty then, and it is left alone. */
         int any = 0;
         for (x = 0; x < 4000; x++)
             if (v[x]) {
@@ -111,12 +111,12 @@ static void present(void)
 }
 
 #ifdef TTVGA
-static int no_music;                /* TTNOMUS=1 이면 배경음악 없이 */
+static int no_music;                /* TTNOMUS=1: no background music */
 #endif
 
-/* 기다리는 동안 불린다.  화면과 음악은 70 분의 1 초에 한 번까지만 돌본다
-   (도스박스에서는 시계 읽기도 포트 입출력이라, 빈 되돌이마다 부르면 그것만으로
-   3 할을 잡아먹어 게임이 제 속도를 잃는다) */
+/* Called while waiting.  Screen and music are serviced at most once per 1/70 s
+   (in DOSBox reading the clock is port I/O too, so calling this on every idle loop
+   eats 30% by itself and the game loses its proper speed) */
 static void maybe_present(void)
 {
     if (uclock() - last_present <= UCLOCKS_PER_SEC / 70)
@@ -130,10 +130,10 @@ static void maybe_present(void)
     present();
 }
 
-/* ---- 원판 속도 맞추기 ---------------------------------------------------------
- *  옮긴 C 는 원판보다 훨씬 빨라서 그냥 두면 조각이 번개처럼 떨어진다.  옮긴 코드가
- *  세어 둔 8088 클럭(sim_cyc)만큼 시간이 흐르도록 기다려 4.77MHz IBM PC 와 같은
- *  빠르기로 돌린다.  (TTFAST=1 이면 기다리지 않는다)
+/* ---- matching the original speed ---------------------------------------------------------
+ *  The translated C is much faster than the original, so left alone pieces drop like lightning.  We wait
+ *  until as much time has passed as the 8088 clocks counted by the translated code (sim_cyc), running at the
+ *  same speed as a 4.77MHz IBM PC.  (TTFAST=1 disables the wait)
  * ---------------------------------------------------------------------------- */
 #define PC_HZ 4772727.0
 static int no_pace;
@@ -148,7 +148,7 @@ static void pace(void)
         return;
     now = uclock();
     want = pace_t0 + (uclock_t)((double)(sim_cyc - pace_c0) * (double)UCLOCKS_PER_SEC / PC_HZ);
-    if (want < now || want - now > UCLOCKS_PER_SEC) {   /* 너무 뒤처졌으면 새로 맞춘다 */
+    if (want < now || want - now > UCLOCKS_PER_SEC) {   /* too far behind: resync */
         pace_t0 = now;
         pace_c0 = sim_cyc;
         return;
@@ -171,11 +171,11 @@ static void text_mode(void)
     gfx = 0;
 }
 
-/* ---- 시험 모드 ---------------------------------------------------------------
- *  TTTEST=스크립트파일 이면 자판 대신 스크립트를 읽는다 (tools/dosshot.py 가 쓴다)
- *     <밀리초> key <이름|16진>    그 시각부터 누른 것으로 친다
- *     <밀리초> shot <이름>        화면을 <이름>.BMP 로
- *     <밀리초> quit
+/* ---- test mode ---------------------------------------------------------------
+ *  With TTTEST=scriptfile, a script is read instead of the keyboard (used by tools/dosshot.py)
+ *     <ms> key <name|hex>    counts as pressed from that time
+ *     <ms> shot <name>        screen to <name>.BMP
+ *     <ms> quit
  * -------------------------------------------------------------------------- */
 static int test_on;
 static struct {
@@ -224,7 +224,7 @@ static void save_bmp(const char *name)
     uint8_t hdr[54];
     uint32_t v;
 
-    if (!gfx) {                                 /* 글자 화면: 진짜 화면에 들어간 글자를 적어 둔다 */
+    if (!gfx) {                                 /* text screen: record the text that went to the real screen */
         static uint8_t tb[4000];
         sprintf(fn, "%s.TXT", name);
         f = fopen(fn, "w");
@@ -356,7 +356,7 @@ static void test_init(void)
     tstart = uclock();
 }
 
-/* ---- BIOS 자료 영역 --------------------------------------------------------- */
+/* ---- BIOS data area --------------------------------------------------------- */
 void bios_sync(uint16_t at)
 {
     if (at == 0x046C) {
@@ -387,7 +387,7 @@ void bios_spin(uint16_t n)
     tick_ofs += n;
 }
 
-/* ---- 인터럽트 ---------------------------------------------------------------- */
+/* ---- interrupts ---------------------------------------------------------------- */
 void int10(void)
 {
     __dpmi_regs r;
@@ -439,7 +439,7 @@ void int16(void)
             AX = (uint16_t)test_get();
         return;
     }
-    if (AH == 0 || AH == 0x10) {            /* 막고 읽기: 기다리는 동안 화면을 보인다 */
+    if (AH == 0 || AH == 0x10) {            /* blocking read: show the screen while waiting */
         present();
         while (_farpeekw(_dos_ds, 0x41A) == _farpeekw(_dos_ds, 0x41C)) {
             __dpmi_yield();
@@ -502,7 +502,7 @@ void int21(void)
     r.x.cx = CX;
     r.x.dx = DX;
     switch (ah) {
-    case 0x09: {                            /* '$' 로 끝나는 글 */
+    case 0x09: {                            /* '$'-terminated string */
         unsigned n = 0;
         while (n < 2000 && M[src + n] != '$')
             n++;
@@ -512,7 +512,7 @@ void int21(void)
         __dpmi_int(0x21, &r);
         return;
     }
-    case 0x0A: {                            /* 줄 입력 (조이스틱 물음) */
+    case 0x0A: {                            /* line input (joystick question) */
         unsigned len = M[src] + 2;
         if (test_on) {
             const char *a = getenv("TTJOY");
@@ -529,7 +529,7 @@ void int21(void)
         return;
     }
     case 0x3C:
-    case 0x3D: {                            /* 만들기 / 열기 */
+    case 0x3D: {                            /* create / open */
         unsigned n = 0;
         while (n < 127 && M[src + n])
             n++;
@@ -550,7 +550,7 @@ void int21(void)
 #endif
         return;
     }
-    case 0x3F: {                            /* 읽기: 전송 버퍼를 조각조각 */
+    case 0x3F: {                            /* read: through the transfer buffer piece by piece */
         unsigned want = CX, got = 0, chunk;
         CF = 0;
         while (got < want) {
@@ -588,7 +588,7 @@ void int21(void)
 #endif
         return;
     }
-    case 0x40: {                            /* 쓰기 */
+    case 0x40: {                            /* write */
         unsigned want = CX, put = 0, chunk;
         CF = 0;
         while (put < want) {
@@ -615,11 +615,11 @@ void int21(void)
         AX = (uint16_t)put;
         return;
     }
-    case 0x48: {                            /* 메모리 할당: 우리 M[] 안에서 준다 */
+    case 0x48: {                            /* memory allocation: given from inside our M[] */
         static uint16_t freeseg;
         if (!freeseg)
             freeseg = (uint16_t)(PSPSEG + 0xA8C + 1);
-        if ((uint32_t)freeseg + BX + 1 > 0xB000) {   /* B800 (화면) 앞까지만 */
+        if ((uint32_t)freeseg + BX + 1 > 0xB000) {   /* only up to B800 (screen) */
             AX = 8;
             BX = (uint16_t)(0xB000 - freeseg);
             CF = 1;
@@ -637,7 +637,7 @@ void int21(void)
     case 0x4C:
         text_mode();
         exit(AL);
-    default:                                /* 3E 닫기, 2C 시각, 42 옮기기 ... */
+    default:                                /* 3E close, 2C time, 42 seek ... */
         __dpmi_int(0x21, &r);
         AX = r.x.ax;
         BX = r.x.bx;
@@ -648,13 +648,13 @@ void int21(void)
     }
 }
 
-/* ---- 포트 ------------------------------------------------------------------ */
+/* ---- ports ------------------------------------------------------------------ */
 uint8_t port_in(uint16_t port)
 {
     return inportb(port);
 }
 
-/* 시험 모드: 스피커를 흔든 시각을 적어 둔다 (효과음이 원판 높이로 나는지 보려고) */
+/* test mode: record the times the speaker is toggled (to check sound effects play at the original pitch) */
 #define SPKMAX 4000
 static long spk_t[SPKMAX];
 static uint8_t spk_v[SPKMAX];
@@ -681,7 +681,7 @@ void port_out(uint16_t port, uint8_t v)
         spk_t[spk_n] = (long)((uclock() - tstart) * 1000000 / UCLOCKS_PER_SEC);
         spk_v[spk_n++] = v;
     }
-    /* 우리는 VGA 모드 13h 로 보이므로 CGA/EGA 화면 레지스터는 건드리지 않는다 */
+    /* we display in VGA mode 13h, so CGA/EGA display registers are left alone */
     if (port == 0x3D8 || port == 0x3D9 || (port >= 0x3B0 && port <= 0x3BF) ||
         (port >= 0x3C0 && port <= 0x3CF))
         return;
@@ -695,8 +695,8 @@ void port_out(uint16_t port, uint8_t v)
     outportb(port, v);
 }
 
-/* 8088 4.77MHz 에서 "loop $" 한 번 = 17 클럭.  소리는 이 기다림으로 높이가 정해지므로
-   클럭만 세지 말고 진짜로 기다린다 (기다린 만큼 pace() 가 덜 기다린다) */
+/* on an 8088 at 4.77MHz one "loop $" iteration = 17 clocks.  Sound pitch is set by this wait, so
+   we really wait instead of just counting clocks (pace() waits that much less) */
 void delay_loop(uint16_t n)
 {
     uclock_t end = uclock() + (uclock_t)((double)n * 17.0 * UCLOCKS_PER_SEC / PC_HZ);

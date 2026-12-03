@@ -1,4 +1,4 @@
-# 대조 시험 기록(test/host.bin)에서 어떤 일이 있었는지 요약
+# summarize what happened in a comparison test record (test/host.bin)
 import sys, os, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import difftest, emu, state

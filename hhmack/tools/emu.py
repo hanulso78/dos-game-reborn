@@ -1,11 +1,11 @@
-# HHMACK.COM (Hard Hat Mack) 을 unicorn(8086 실모드)으로 돌리는 기준 에뮬레이터
-#   python tools/emu.py [명령수] [-r 씨앗] [-k 키파일] [-t 기록파일] [-s 그림접두]
+# Reference emulator running HHMACK.COM (Hard Hat Mack) with unicorn (8086 real mode)
+#   python tools/emu.py [instructions] [-r seed] [-k keyfile] [-t logfile] [-s imageprefix]
 #
-#   - 자판 인터럽트는 게임이 [0781] 을 읽는 곳(폴 지점)에서만 넣는다 (C 판과 똑같이).
-#     ISR 의 효과: M[0781] = 표[072d + 스캔코드] (최상위 비트가 켜진 값일 때),
-#     값 1 = F1 (도스로), 2 = F10 (설정 화면: 스택에 flags/cs/ip 세 낱말을 쌓고 09de 로)
-#   - 키 파일: 줄마다 "폴번호 스캔코드(16진)"
-#   - 기록 파일: 폴마다 "번호 주소 레지스터 CRC(메모리) CRC(화면)"
+#   - keyboard interrupts are injected only where the game reads [0781] (poll points) (exactly like the C version).
+#     ISR effect: M[0781] = table[072d + scancode] (when the value has the top bit set),
+#     value 1 = F1 (to DOS), 2 = F10 (setup screen: push the three words flags/cs/ip and go to 09de)
+#   - key file: per line "pollno scancode(hex)"
+#   - log file: per poll "number address registers CRC(memory) CRC(screen)"
 import struct, sys, os, zlib, random
 from unicorn import *
 from unicorn.x86_const import *
@@ -88,7 +88,7 @@ class Machine:
     def rb(self, a, n):
         return bytes(self.mu.mem_read(a, n))
 
-    # ---- 폴 지점: 기록 + 키 넣기 ----
+    # ---- poll point: log + inject keys ----
     def on_poll(self, mu, addr, size, ud):
         a = addr - BASE
         self.npoll += 1

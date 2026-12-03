@@ -1,4 +1,4 @@
-# 빠른 역어셈블: python dis.py seg off [count]
+# Quick disassembly: python dis.py seg off [count]
 import sys, struct
 from capstone import *
 E = open('SKB.EXE','rb').read()

@@ -1,10 +1,10 @@
-# 빌드 결과
+# Build outputs
 *.o
 *.vo
 *.exe
 !release/*.EXE
 
-# 시험하며 생긴 것 (_ 로 시작하는 것은 모두 찌꺼기, 키 스크립트만 남긴다)
+# Things created while testing (anything starting with _ is scrap; only key scripts are kept)
 _*
 !tools/_k?.txt
 !tools/_stage*.txt
@@ -17,7 +17,7 @@ HHTEST.TXT
 /*.BMP
 tools/*.png
 
-# 화면 갈무리 (견줄 기준만 남긴다)
+# Screen captures (only the comparison references are kept)
 shots/*
 !shots/ref
 !shots/ref/*

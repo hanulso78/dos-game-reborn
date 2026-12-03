@@ -1,20 +1,20 @@
 /* ============================================================================
- *  editor.c  -  스테이지 편집기  (원래 KOR-STG.C, "STAGE EDIT VERSION 1.5")
+ *  editor.c  -  stage editor  (original KOR-STG.C, "STAGE EDIT VERSION 1.5")
  * ----------------------------------------------------------------------------
- *  편집기 화면에서는 판을 게임 화면과 다른 자리(x+12, y+1)에 그린다.
- *  커서 위치로 piece_x / piece_y 를 빌려 쓴다(판 좌표, 열 3..12 / 행 3..22).
+ *  On the editor screen the board is drawn at a different place (x+12, y+1) than on the game screen.
+ *  piece_x / piece_y are borrowed for the cursor position (board coords, cols 3..12 / rows 3..22).
  *
- *  키 (get_key 값: 글자키는 ASCII, 확장키는 0x100 + 스캔 코드)
- *      화살표            커서 이동 (줄 끝에서 다음 줄로 넘어간다)
- *      a..z / A..Z       칸에 블록 글자를 넣는다 (소문자로), Space 는 지운다
- *      PgUp / PgDn       다음 / 이전 스테이지
- *      8 2 4 6           판 전체를 위/아래/왼쪽/오른쪽으로 한 칸 돌려 민다
- *      Enter             판을 복사,  BackSpace 붙여넣기,  Del 판 비우기
+ *  Keys (get_key value: ASCII for character keys, 0x100 + scan code for extended keys)
+ *      arrows            move cursor (wraps to the next line at line end)
+ *      a..z / A..Z       put a block glyph in the cell (lowercase), Space clears
+ *      PgUp / PgDn       next / previous stage
+ *      8 2 4 6           rotate the whole board one cell up/down/left/right
+ *      Enter             copy board,  BackSpace paste,  Del clear board
  *      Ctrl+S / Alt+S    SPEED +/-      Alt+P / Ctrl+P   POWER +/-
  *      Alt+O,Tab / Ctrl+O OPTION +/-    Alt+B / Ctrl+B   BONUS +/-
  *      Alt+T / Ctrl+T    TIMER +/-
- *      Ctrl+Enter(LF)    KOREA.STG 에 저장
- *      ESC               메뉴로
+ *      Ctrl+Enter(LF)    save to KOREA.STG
+ *      ESC               back to menu
  * ========================================================================== */
 #include <ctype.h>
 
@@ -43,10 +43,10 @@
 #define KEY_PGDN      0x151
 #define KEY_DEL       0x153
 
-#define EDIT_BOARD_X  12        /* 편집기 화면: 판 열 + 12 = 화면 x */
+#define EDIT_BOARD_X  12        /* editor screen: board column + 12 = screen x */
 
 /* ---------------------------------------------------------------------------
- *  원래: user_stage_title  (KOR-STG.C:57, 047B)
+ *  original: user_stage_title  (KOR-STG.C:57, 047B)
  * ------------------------------------------------------------------------- */
 static void editor_draw_screen(void)
 {
@@ -58,8 +58,8 @@ static void editor_draw_screen(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: put_cursor  (KOR-STG.C:89, 059B)
- *  커서 칸 16x16 을 화면 메모리에서 바로 뒤집었다(XOR).
+ *  original: put_cursor  (KOR-STG.C:89, 059B)
+ *  Inverted (XOR) the 16x16 cursor cell directly in video memory.
  * ------------------------------------------------------------------------- */
 static void editor_toggle_cursor(void)
 {
@@ -67,9 +67,9 @@ static void editor_toggle_cursor(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: screen_left / screen_right / screen_up / screen_down
+ *  original: screen_left / screen_right / screen_up / screen_down
  *        (KOR-STG.C:100/112/124/137, 05E9/0662/06DB/0734)
- *  판을 한 칸 밀고, 밀려 나간 줄은 반대편으로 돌아온다.
+ *  Shifts the board by one cell; the line pushed out comes back on the opposite side.
  * ------------------------------------------------------------------------- */
 static void editor_roll_left(void)
 {
@@ -120,7 +120,7 @@ static void editor_roll_down(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: screen_store / screen_restore / screen_delete
+ *  original: screen_store / screen_restore / screen_delete
  *        (KOR-STG.C:150/159/168, 078D/07D7/0821)
  * ------------------------------------------------------------------------- */
 static void editor_copy(void)
@@ -151,7 +151,7 @@ static void editor_clear(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: locprt / locprtl  (KOR-STG.C:177/183, 0856/0875)
+ *  original: locprt / locprtl  (KOR-STG.C:177/183, 0856/0875)
  * ------------------------------------------------------------------------- */
 static void put_digit(int x, int y, int n)
 {
@@ -168,9 +168,9 @@ static void put_2digits(int x, int y, int n)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: cursor_right / cursor_left / cursor_down / cursor_up
+ *  original: cursor_right / cursor_left / cursor_down / cursor_up
  *        (KOR-STG.C:203/212/221/230, 0917/093C/0961/0986)
- *  wrap 이 참이면 끝에서 넘어갈 때 이웃 줄(칸)로도 옮긴다.
+ *  If wrap is true, passing the end also moves to the neighboring line (cell).
  * ------------------------------------------------------------------------- */
 static void editor_cursor_up(int wrap);
 static void editor_cursor_left(int wrap);
@@ -213,7 +213,7 @@ static void editor_cursor_up(int wrap)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: cursor_move  (KOR-STG.C:192, 08CC)   1 위, 2 아래, 3 왼쪽, 4 오른쪽
+ *  original: cursor_move  (KOR-STG.C:192, 08CC)   1 up, 2 down, 3 left, 4 right
  * ------------------------------------------------------------------------- */
 static void editor_move_cursor(int dir)
 {
@@ -226,8 +226,8 @@ static void editor_move_cursor(int dir)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_up / stage_down  (KOR-STG.C:239/247, 09AB/09C5)
- *  고친 판을 지도에 되돌려 놓고 옆 스테이지를 불러온다(파일에는 안 쓴다).
+ *  original: stage_up / stage_down  (KOR-STG.C:239/247, 09AB/09C5)
+ *  Puts the edited board back into the map and loads the neighboring stage (not written to file).
  * ------------------------------------------------------------------------- */
 static void editor_next_stage(void)
 {
@@ -244,9 +244,9 @@ static void editor_prev_stage(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: cursor_set  (KOR-STG.C:255, 09E3)
- *  영문자는 소문자로 바꿔 칸에 넣는다 ('a'=0x61 은 굳은 블록 1번 글자,
- *  'o'=0x6F 는 사람).  Space 는 칸을 비운다.
+ *  original: cursor_set  (KOR-STG.C:255, 09E3)
+ *  Letters are lowercased and put in the cell ('a'=0x61 is settled block glyph 1,
+ *  'o'=0x6F is a person).  Space clears the cell.
  * ------------------------------------------------------------------------- */
 static void editor_put_cell(int key)
 {
@@ -257,7 +257,7 @@ static void editor_put_cell(int key)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_put_option / stage_put_power  (KOR-STG.C:262/272, 0A30/0A53)
+ *  original: stage_put_option / stage_put_power  (KOR-STG.C:262/272, 0A30/0A53)
  * ------------------------------------------------------------------------- */
 static void editor_show_gimmick(int n)
 {
@@ -274,7 +274,7 @@ static void editor_show_item(int n)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: put_env  (KOR-STG.C:282, 0A76)  오른쪽 설정값 표시
+ *  original: put_env  (KOR-STG.C:282, 0A76)  shows the settings on the right
  * ------------------------------------------------------------------------- */
 static void editor_show_settings(void)
 {
@@ -287,12 +287,12 @@ static void editor_show_settings(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: add_speed ... sub_optime  (KOR-STG.C:293..350, 0B05..0CBD)
- *  값 하나씩 올리고 내린다.  끝에 닿으면 반대쪽 끝으로 돈다.
- *      SPEED  = 떨어지는 간격 0..9 (화면에는 9-값)
- *      POWER  = 나오는 아이템 0..5  (0 이면 무작위)
- *      OPTION = 기믹 0..5
- *      BONUS  = 보너스(x5) 0..99,  TIMER = 기믹 간격(초) 0..99
+ *  original: add_speed ... sub_optime  (KOR-STG.C:293..350, 0B05..0CBD)
+ *  Raise or lower one value each.  Reaching one end wraps to the other end.
+ *      SPEED  = drop interval 0..9 (shown as 9-value)
+ *      POWER  = item that appears 0..5  (0 means random)
+ *      OPTION = gimmick 0..5
+ *      BONUS  = bonus (x5) 0..99,  TIMER = gimmick interval (s) 0..99
  * ------------------------------------------------------------------------- */
 static void editor_inc_speed(void)   { stage_fall_delay[stage_no] = (stage_fall_delay[stage_no] + 1) % 10; }
 static void editor_dec_speed(void)   { int *v = &stage_fall_delay[stage_no];   *v = *v ? *v - 1 : 9;  }
@@ -306,13 +306,13 @@ static void editor_inc_timer(void)   { stage_gimmick_time[stage_no] = (stage_gim
 static void editor_dec_timer(void)   { int *v = &stage_gimmick_time[stage_no]; *v = *v ? *v - 1 : 99; }
 
 /* ---------------------------------------------------------------------------
- *  원래: user_stage  (KOR-STG.C:354, 0CBD)
+ *  original: user_stage  (KOR-STG.C:354, 0CBD)
  * ------------------------------------------------------------------------- */
 void stage_editor(void)
 {
     int key;
 
-    music_play(SONG_NONE);                  /* (새로 넣음) */
+    music_play(SONG_NONE);                  /* (newly added) */
     load_stages();
     cur_x = cur_y = 0;
     piece_x = 8;

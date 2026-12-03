@@ -1,12 +1,12 @@
-/* vga.c - 개선판 256색 화면
+/* vga.c - remaster 256-color screen
  *
- * 게임은 원본 그대로 CGA 메모리(cga[])에도 그린다 (총알이 화면을 읽어 흙을 알아낸다).
- * 여기서는 따로 256색 화면을 만든다:
- *   배경 층 bg[] - 원본이 배경에 찍는 것(흙 무늬, 파낸 굴, 에메랄드, 목숨, 글자, 타이틀)을
- *                  같은 순서로 256색 그림으로 찍는다.  bgk[] 는 점마다 종류
- *                  (0 빈 곳, 1 흙, 2 굴, 3 그림, 4 굴 가장자리 흙).
- *   스프라이트  - 보여 줄 때마다 원본의 스프라이트 표(켜짐, 자리, 그림)를 읽어
- *                  그리는 차례표 순서로 배경 위에 얹는다.
+ * The game still draws into CGA memory (cga[]) exactly like the original (bullets read the screen to detect dirt).
+ * Here a separate 256-color screen is built:
+ *   background layer bg[] - what the original stamps onto the background (dirt pattern, dug tunnels, emeralds, lives, text, title)
+ *                  is stamped as 256-color images in the same order.  bgk[] holds the kind per dot
+ *                  (0 empty, 1 dirt, 2 tunnel, 3 image, 4 dirt at tunnel edge).
+ *   sprites     - each time the screen is shown, the original sprite table (enabled, position, image) is read
+ *                  and drawn over the background in drawing order table order.
  */
 #include <string.h>
 #include "dig.h"
@@ -20,7 +20,7 @@ int vga_paldirty = 1;
 
 enum { K_EMPTY, K_DIRT, K_TUNNEL, K_ART, K_RIM };
 
-/* ---- 원본 그림 주소 -> 개선판 그림 ------------------------------------------- */
+/* ---- original image address -> remaster image ------------------------------------------- */
 static const struct vgasprite *findspr(u16 img)
 {
     const struct vgamap *m;
@@ -37,7 +37,7 @@ static void setdirt(int k)
     if (k == curdirt && !vga_paldirty)
         return;
     curdirt = k;
-    /* 가장자리 그림자: 55% 밝기에 가장 가까운 색 */
+    /* edge shadow: color closest to 55% brightness */
     for (i = 0; i < 64; i++) {
         int r = p[i * 3] * 55 / 100, g = p[i * 3 + 1] * 55 / 100, b = p[i * 3 + 2] * 55 / 100;
         int best = 1 << 30, bi = i;
@@ -62,8 +62,8 @@ void vga_init(void)
     setdirt(0);
 }
 
-/* ---- 배경 ------------------------------------------------------------------ */
-static const u8 *base;                  /* 글자를 지울 때 되살릴 바탕 (타이틀 그림, 없으면 검정) */
+/* ---- background ------------------------------------------------------------------ */
+static const u8 *base;                  /* backdrop restored when erasing text (title picture, black if none) */
 
 void vga_cls(int c)
 {
@@ -93,7 +93,7 @@ static void put(int x, int y, u8 c, u8 k)
     }
 }
 
-/* 굴 가장자리: 굴에 닿은 흙 점을 어둡게 */
+/* tunnel edge: darken dirt dots touching a tunnel */
 static void rim(int x0, int y0, int x1, int y1)
 {
     int x, y;
@@ -115,7 +115,7 @@ static void rim(int x0, int y0, int x1, int y1)
         }
 }
 
-/* 원본 가림 그림에서 "바뀌는 점" (가림 비트 00) */
+/* "changing dots" in the original mask image (mask bits 00) */
 static int maskbits(u16 mask, int wb, int x, int y)
 {
     return (DB(mask + y * wb + (x >> 2)) >> (6 - 2 * (x & 3))) & 3;
@@ -133,7 +133,7 @@ void vga_stamp(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h)
     int i, j, W = w * 4;
     const struct vgasprite *s;
     x &= ~3;
-    /* 흙 무늬 (drawbackg) */
+    /* dirt pattern (drawbackg) */
     if (img >= 0x28da && img <= 0x2a00 && (img - 0x28da) % 0x2a == 0) {
         int k = (img - 0x28da) / 0x2a;
         const u8 *t = vga_dirt[k].tile;
@@ -148,7 +148,7 @@ void vga_stamp(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h)
     }
     switch (img) {
     case 0x2706: case 0x2750: case 0x279a: case 0x27e4: case 0x282e: case 0x2890:
-        /* 파내기: 가림 00 인 점이 굴이 된다 */
+        /* digging: dots with mask 00 become tunnel */
         for (j = 0; j < h; j++)
             for (i = 0; i < W; i++)
                 if (maskbits(mask, w, i, j) == 0)
@@ -156,7 +156,7 @@ void vga_stamp(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h)
         rim(x - 1, y - 1, x + W, y + h);
         return;
     case 0x175e:
-        /* 에메랄드 먹음: 에메랄드 모양(원본과 개선판 둘 다)이 굴로 */
+        /* emerald eaten: the emerald shape (both original and remaster) becomes tunnel */
         s = findspr(0x16e4);
         for (j = 0; j < h; j++)
             for (i = 0; i < W; i++)
@@ -165,7 +165,7 @@ void vga_stamp(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h)
         rim(x - 1, y - 1, x + W, y + h);
         return;
     case 0x1874:
-        /* 빈 목숨 칸 */
+        /* empty life slot */
         for (j = 0; j < h; j++)
             for (i = 0; i < W; i++)
                 put(x + i, y + j, 0, K_EMPTY);
@@ -181,21 +181,21 @@ void vga_stamp(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h)
     }
     s = findspr(img);
     if (s) {
-        /* 에메랄드 따위: 그림 점만 */
+        /* emeralds etc.: image dots only */
         for (j = 0; j < s->h; j++)
             for (i = 0; i < s->w; i++)
                 if (s->px[j * s->w + i])
                     put(x + i, y + j, s->px[j * s->w + i], K_ART);
         return;
     }
-    /* 모르는 그림: 원본 색 그대로 */
+    /* unknown image: original colors as-is */
     for (j = 0; j < h; j++)
         for (i = 0; i < W; i++)
             if (maskbits(mask, w, i, j) != 3 || imgbits(img, w, i, j))
                 put(x + i, y + j, cga16idx[imgbits(img, w, i, j)], K_ART);
 }
 
-/* 글자 하나 (원본은 칸 전체를 그림 & 색 으로 덮는다) */
+/* one character (the original covers the whole cell with image & color) */
 static void glyph(int x, int y, int gi, int col)
 {
     int i, j;
@@ -236,7 +236,7 @@ void vga_leveltext(int level)
     }
 }
 
-/* ---- 합성 ------------------------------------------------------------------ */
+/* ---- compositing ------------------------------------------------------------------ */
 void vga_compose(u8 *out)
 {
     int c, n;
@@ -267,19 +267,19 @@ void vga_compose(u8 *out)
     }
 }
 
-/* 팔레트: 기본 + 이 판의 흙.  CGA 색 선택의 바탕색/밝음을 보너스 번쩍임으로 쓴다 */
+/* palette: base + this level's dirt.  The background/bright bits of the CGA color select are used for the bonus flash */
 void vga_palette(u8 *pal, u8 colsel)
 {
     int i;
     memcpy(pal, vga_basepal, 768);
     memcpy(pal + DIRT_BASE * 3, vga_dirt[curdirt < 0 ? 0 : curdirt].pal, 192);
-    if (DW(0x4012) && (colsel & 0x10)) {           /* 보너스: 밝고 따뜻하게 */
+    if (DW(0x4012) && (colsel & 0x10)) {           /* bonus: bright and warm */
         for (i = 16 * 3; i < 768; i++) {
             int v = pal[i] + (63 - pal[i]) / 4;
             pal[i] = v > 63 ? 63 : v;
         }
     }
-    if (colsel & 0x0f) {                            /* 로더의 바탕 번쩍임 (파랑) */
+    if (colsel & 0x0f) {                            /* the loader's background flash (blue) */
         static const u8 cga16[16][3] = {
             { 0, 0, 0 }, { 0, 0, 42 }, { 0, 42, 0 }, { 0, 42, 42 }, { 42, 0, 0 }, { 42, 0, 42 }, { 42, 21, 0 }, { 42, 42, 42 },
             { 21, 21, 21 }, { 21, 21, 63 }, { 21, 63, 21 }, { 21, 63, 63 }, { 63, 21, 21 }, { 63, 21, 63 }, { 63, 63, 21 }, { 63, 63, 63 }
@@ -292,16 +292,16 @@ void vga_palette(u8 *pal, u8 colsel)
     }
 }
 
-/* ---- 로더 편집기 판 (개선판에만) --------------------------------------------
- * 원본 편집기는 CGA 에 흙 무늬/굴/자루/에메랄드를 그린다.  굴 모양은 그 CGA 점
- * (검정 = 굴) 에서 얻고, 흙은 게임의 256색 흙 무늬로, 자루와 에메랄드는 게임 그림으로.
- * 커서 십자가 켜진 동안은 그 전에 본 모양을 쓰고 커서는 따로 그린다. */
+/* ---- loader editor level (remaster only) --------------------------------------------
+ * The original editor draws dirt pattern/tunnels/bags/emeralds on CGA.  The tunnel shape is taken from those CGA dots
+ * (black = tunnel); dirt uses the game's 256-color dirt pattern, bags and emeralds the game images.
+ * While the cursor cross is on, the previously seen shape is used and the cursor is drawn separately. */
 #include "ld.h"
 #define EV_X0 0
 #define EV_Y0 12
 #define EV_X1 307
 #define EV_Y1 199
-static u8 evcls[200][320];              /* 0 흙, 1 굴 */
+static u8 evcls[200][320];              /* 0 dirt, 1 tunnel */
 
 void vga_ldview(u8 *out)
 {
@@ -351,7 +351,7 @@ void vga_ldview(u8 *out)
                     if (s->px[j * s->w + i])
                         out[(y0 + j) * 320 + x0 + i] = s->px[j * s->w + i];
         }
-    if (ld_ev.curs) {                   /* 커서: 흰 십자 */
+    if (ld_ev.curs) {                   /* cursor: white cross */
         int x0 = ld_ev.cx * 20 + 4, y0 = ld_ev.cy * 18 + 16, i;
         for (i = 2; i <= 16; i++)
             out[(y0 + 9) * 320 + x0 + i] = 15;

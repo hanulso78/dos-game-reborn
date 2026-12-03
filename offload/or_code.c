@@ -1,4 +1,4 @@
-/* or_code.c - Off-Road (OFFROAD.EXE) 를 tools/asm2c.py 로 옮긴 것.  손대지 말 것. */
+/* or_code.c - Off-Road (OFFROAD.EXE) translated by tools/asm2c.py.  Do not edit. */
 #include "cpu.h"
 
 void or_run_code(void)
@@ -6216,7 +6216,7 @@ dispatch:
     case 0x0d6c8: goto L0d6c8;
     case 0x0d701: goto L0d701;
     }
-    if (jkey == KEY(PSPSEG, 0)) return;          /* retf 로 PSP:0000 (int 20h) */
+    if (jkey == KEY(PSPSEG, 0)) return;          /* retf to PSP:0000 (int 20h) */
     jkey = or_unknown(jkey);
     goto dispatch;
 }

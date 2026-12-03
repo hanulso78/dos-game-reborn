@@ -1,4 +1,4 @@
-/* bgi.c - 로더가 쓰는 BGI 함수들을 cga[] 위에 (bgi.h 참고) */
+/* bgi.c - the BGI functions used by the loader, on top of cga[] (see bgi.h) */
 #include <string.h>
 #include "dig.h"
 #include "bgi.h"
@@ -26,7 +26,7 @@ static inline int pget(int x, int y)
 void initgraph_cga(void)
 {
     sys_int10_setmode(4);
-    sys_out(0x3d9, 0x10);                   /* CGAC0: 연초록/연빨강/노랑, 바탕 검정 */
+    sys_out(0x3d9, 0x10);                   /* CGAC0: light green/light red/yellow, black background */
     memset(cga, 0, 0x4000);
     curcol = 3;
     fillcol = 1;
@@ -136,11 +136,11 @@ void putimage(int l, int t, const void *buf, int op)
 
 void setfillstyle(int pattern, int color)
 {
-    (void)pattern;                          /* 로더는 SOLID_FILL(1) 만 */
+    (void)pattern;                          /* the loader uses only SOLID_FILL(1) */
     fillcol = color & 3;
 }
 
-/* 경계색이 아닌 이어진 점들을 채운다 (가로줄 단위, 4 방향) */
+/* Fill connected dots that are not the border color (by horizontal spans, 4 directions) */
 void floodfill(int x, int y, int border)
 {
     static short stk[4096][2];

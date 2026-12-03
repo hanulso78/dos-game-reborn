@@ -1,38 +1,38 @@
 /* ============================================================================
- *  swgrph.c  -  그리기 (원본은 어셈블리, 코드 07B3..0D15 와 053C..06AA)
+ *  swgrph.c  -  drawing (assembly in the original, code 07B3..0D15 and 053C..06AA)
  * ----------------------------------------------------------------------------
- *  원본은 CGA 320x200 4색 화면 메모리(B800)에 바로 그린다.  한 바이트에 점 4개
- *  (왼쪽 점이 높은 비트), 짝수 줄은 0000 부터, 홀수 줄은 2000 부터.
- *  스프라이트는 모두 XOR 로 그려서, 같은 자리에 한 번 더 그리면 지워진다.
+ *  The original draws straight into CGA 320x200 4-color screen memory (B800).  4 pixels per byte
+ *  (left pixel in the high bits), even lines from 0000, odd lines from 2000.
+ *  All sprites are drawn with XOR, so drawing again at the same spot erases them.
  *
- *  아래쪽 계기판/지도는 데이터 세그먼트 안의 "화면 밖 버퍼"(2604, 8K)에 먼저
- *  그린 뒤 화면 아래 절반으로 옮긴다.  그 뒤로 이 버퍼 구석은 충돌 검사용
- *  그림판으로 쓴다 (swcollsn.c).  버퍼는 줄 간격이 1000h 이고, 주소 계산은
- *  화면과 같게 하되 기준을 2604-1000 으로 잡아 아래 절반만 버퍼에 들어가게 했다.
+ *  The bottom gauges/map are first drawn into the "off-screen buffer" (2604, 8K) inside the data
+ *  segment, then moved to the bottom half of the screen.  After that a corner of this buffer is used
+ *  as a scratch canvas for collision checks (swcollsn.c).  The buffer's line pitch is 1000h; addresses
+ *  are computed as for the screen, but with base 2604-1000 so that only the bottom half falls in the buffer.
  *
- *  이 판은 두 메모리를 배열로 두고 주소 계산(16비트로 넘치는 것까지)을
- *  어셈블리 그대로 따라간다.  충돌 결과가 점 단위로 원본과 같아야 하기 때문이다.
+ *  This version keeps both memories as arrays and follows the assembly's address arithmetic
+ *  (including 16-bit overflow) exactly, because collision results must match the original pixel for pixel.
  *
- *  글자는 원본이 BIOS(int 10h)로 찍었다.  BIOS 가 그래픽 화면에 글자를 찍는
- *  방식(8x8 글꼴, 색 비트 7 이면 XOR)을 흉내 낸다.
+ *  The original printed text through the BIOS (int 10h).  This imitates how the BIOS prints text
+ *  on a graphics screen (8x8 font, XOR if color bit 7 is set).
  * ========================================================================== */
 #include <string.h>
 #include "sw.h"
 
-unsigned char cgascreen[0x10000];       /* B800 세그먼트 (앞 16K 가 화면) */
-unsigned char dsimage[0x10000];         /* 데이터 세그먼트 흉내 - 버퍼 자리만 쓴다 */
+unsigned char cgascreen[0x10000];       /* B800 segment (first 16K is the screen) */
+unsigned char dsimage[0x10000];         /* data segment imitation - only the buffer area is used */
 
-#define BUFSEG      0x2604              /* 버퍼가 있던 데이터 세그먼트 오프셋 */
+#define BUFSEG      0x2604              /* data segment offset where the buffer was */
 
 static unsigned char *dispseg = cgascreen;  /* 4622 */
 static unsigned short dispoff;              /* 4624 */
 static unsigned short interlace = 0x2000;   /* 4626 */
-static unsigned char savegrnd[SCR_WDTH];    /* 085F 지난번 그린 땅 */
+static unsigned char savegrnd[SCR_WDTH];    /* 085F ground drawn last time */
 
 #define SEG(off)    dispseg[(unsigned short)(off)]
 
 /* ---------------------------------------------------------------------------
- *  원래: 3AA3 3A81  그릴 곳 정하기
+ *  original: 3AA3 3A81  choose where to draw
  * ------------------------------------------------------------------------- */
 void setvscreen(void)
 {
@@ -48,13 +48,13 @@ void setvbuffer(void)
     interlace = 0x1000;
 }
 
-/* 원래: 3B2C */
+/* original: 3B2C */
 void clrbuffer(void)
 {
     memset(dsimage + BUFSEG, 0, 0x2000);
 }
 
-/* 원래: 3ABF  화면 위 절반을 지우고 아래 절반에 버퍼를 옮긴다 */
+/* original: 3ABF  clear the top half of the screen and move the buffer to the bottom half */
 void copybuffer(void)
 {
     memset(cgascreen, 0, 0x1000);
@@ -63,7 +63,7 @@ void copybuffer(void)
     memcpy(cgascreen + 0x3000, dsimage + BUFSEG + 0x1000, 0x1000);
 }
 
-/* 점 (x, y) 의 바이트 주소 - y 는 아래가 0, 화면 줄은 199-y */
+/* byte address of pixel (x, y) - y is 0 at the bottom, screen line is 199-y */
 static unsigned short pixaddr(int x, int y, int *shift)
 {
     unsigned short row = (unsigned short)(199 - y);
@@ -77,7 +77,7 @@ static unsigned short pixaddr(int x, int y, int *shift)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0992/0AAF  점 찍기 (clr 비트 7 이면 XOR)
+ *  original: 0992/0AAF  plot a pixel (XOR if clr bit 7 is set)
  * ------------------------------------------------------------------------- */
 void swpntcol(int x, int y, int clr)
 {
@@ -95,7 +95,7 @@ void swpntcol(int x, int y, int clr)
     }
 }
 
-/* 원래: 0A2D/0B0D  점 찍고 원래 색을 돌려준다 */
+/* original: 0A2D/0B0D  plot a pixel and return the previous color */
 int swpixel(int x, int y, int clr)
 {
     int cl;
@@ -113,15 +113,15 @@ int swpixel(int x, int y, int clr)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0B70  그림 그릴 준비: 오른쪽/아래 끝에서 자르기
+ *  original: 0B70  prepare to draw an image: clip at the right/bottom edge
  * ------------------------------------------------------------------------- */
 struct symset {
     unsigned short off;         /* di */
     int shift;                  /* cl  (x & 3) * 2 */
-    int width;                  /* al  줄마다 바이트 */
-    int skip;                   /* ah  잘린 바이트 (음수면 안 잘렸다) */
+    int width;                  /* al  bytes per line */
+    int skip;                   /* ah  clipped bytes (negative if not clipped) */
     int height;                 /* bp */
-    unsigned short delta;       /* bx  다음 줄로 */
+    unsigned short delta;       /* bx  to the next line */
     unsigned short delta2;      /* 085B */
 };
 
@@ -157,7 +157,7 @@ static int ispixel(OBJECTS *ob)
     return ob->ob_symhgt == 1 && ob->ob_symwdt == 1;
 }
 
-/* 그림 주소가 색 값이나 0 으로 남아 있으면 원본처럼 데이터 세그먼트 앞부분을 읽는다 */
+/* if the image address is left as a color value or 0, read the start of the data segment like the original */
 static const unsigned char *symdata(const unsigned char *sym)
 {
     if ((uintptr_t)sym < 0x100)
@@ -176,7 +176,7 @@ static void nextline(struct symset *s)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0A4A  그림을 XOR 로 (편 2 는 색 1 <-> 2 를 바꾸고 3 은 지운다)
+ *  original: 0A4A  draw an image with XOR (side 2 swaps colors 1 <-> 2 and clears 3)
  * ------------------------------------------------------------------------- */
 void drawsym(OBJECTS *ob, int x, int y, const unsigned char *sym, int clr)
 {
@@ -190,10 +190,10 @@ void drawsym(OBJECTS *ob, int x, int y, const unsigned char *sym, int clr)
         return;
     }
     symsetup(ob, x, y, &s);
-    if (!(s.width | ((s.skip & 0xFF) << 8)))    /* 원본: or ax,ax (폭 0 이면 점으로) */
+    if (!(s.width | ((s.skip & 0xFF) << 8)))    /* original: or ax,ax (width 0 means a dot) */
         return;
     sym = symdata(sym);
-    for (line = s.height; line; --line) {       /* bp 가 0 이면 65536 번 - 쓰이지 않는다 */
+    for (line = s.height; line; --line) {       /* if bp is 0, 65536 times - never happens */
         di = s.off;
         ch = 0;
         for (i = 0; i < (s.width ? s.width : 256); ++i) {
@@ -217,7 +217,7 @@ void drawsym(OBJECTS *ob, int x, int y, const unsigned char *sym, int clr)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 09AF  충돌 검사: 그림을 XOR 로 그리면서 이미 있던 점과 겹치는지
+ *  original: 09AF  collision check: draw the image with XOR and see if it overlaps existing pixels
  * ------------------------------------------------------------------------- */
 int collsym(int x, int y, OBJECTS *ob)
 {
@@ -255,13 +255,13 @@ int collsym(int x, int y, OBJECTS *ob)
     return hit;
 }
 
-/* 원래: 096F  충돌 그림판에 객체를 */
+/* original: 096F  an object onto the collision canvas */
 void colldraw(int x, int y, OBJECTS *ob)
 {
     drawsym(ob, x, y, ob->ob_newsym, ob->ob_clr);
 }
 
-/* 원래: 093C  충돌 그림판(버퍼 아래 구석 48x16)을 지운다 */
+/* original: 093C  clear the collision canvas (bottom corner of the buffer, 48x16) */
 void collclear(void)
 {
     unsigned short si = (unsigned short)(dispoff + 0x1EF0), di;
@@ -270,7 +270,7 @@ void collclear(void)
     for (bank = 0; bank < 2; ++bank) {
         di = si;
         for (n = 0; n < 8; ++n) {
-            memset(&SEG(di), 0, 12);    /* 버퍼 안이므로 넘치지 않는다 */
+            memset(&SEG(di), 0, 12);    /* inside the buffer, so no overflow */
             di -= 0x50;
         }
         si += interlace;
@@ -278,7 +278,7 @@ void collclear(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 07B3  객체 그리기 - 바뀐 것만 지웠다 다시 그린다
+ *  original: 07B3  draw objects - erase and redraw only what changed
  * ------------------------------------------------------------------------- */
 void swdisp(void)
 {
@@ -313,7 +313,7 @@ void swdisp(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 08C2  땅 높이선 320 칸 (흰색 XOR, 높이가 바뀌면 세로로 잇는다)
+ *  original: 08C2  ground height line, 320 columns (white XOR, joined vertically when the height changes)
  * ------------------------------------------------------------------------- */
 static void drawgrnd(const unsigned char *h)
 {
@@ -322,7 +322,7 @@ static void drawgrnd(const unsigned char *h)
     unsigned char al, ah, ch = 0xC0, cl = h[0];
 
     di = (unsigned short)((unsigned char)((unsigned char)(0xC7 - cl) >> 1) * 0x50);
-    if (!(cl & 1)) {                    /* 홀수 줄에서 시작 */
+    if (!(cl & 1)) {                    /* start on an odd line */
         di += dx;
         bx = (unsigned short)-bx;
         dx = (unsigned short)-dx;
@@ -332,7 +332,7 @@ static void drawgrnd(const unsigned char *h)
     ah = h[0];
     for (;;) {
         al = *h++;
-        if (al > ah) {                  /* 올라간다 */
+        if (al > ah) {                  /* going up */
             do {
                 di += bx;
                 bx = (unsigned short)-bx;
@@ -341,7 +341,7 @@ static void drawgrnd(const unsigned char *h)
                 SEG(di) ^= ch;
                 ++ah;
             } while (al != ah);
-        } else if (al < ah) {           /* 내려간다 */
+        } else if (al < ah) {           /* going down */
             do {
                 di += dx;
                 bx = (unsigned short)-bx;
@@ -362,7 +362,7 @@ static void drawgrnd(const unsigned char *h)
     }
 }
 
-/* 원래: 0887  땅: 화면이 움직였거나 땅이 바뀌었으면 지난 선을 지우고 새로 */
+/* original: 0887  ground: if the screen moved or the ground changed, erase the old line and draw anew */
 void dispgrnd(void)
 {
     if (dispinit != 1) {
@@ -375,12 +375,12 @@ void dispgrnd(void)
 }
 
 /* ============================================================================
- *  BIOS 글자 (원래: 053C 0556 0571 0687, 3414 의 int 10h AH=0Ah)
+ *  BIOS text (original: 053C 0556 0571 0687, int 10h AH=0Ah in 3414)
  * ========================================================================== */
 static int currow, curcol;
 static unsigned char curclr;            /* 0805 */
 
-/* 커서 자리에 글자 하나 (그림 화면) */
+/* one character at the cursor (graphics screen) */
 static void biosglyph(int c, int clr)
 {
     const unsigned char *g = sys_font8x8() + (c & 0xFF) * 8;
@@ -403,7 +403,7 @@ static void biosglyph(int c, int clr)
     }
 }
 
-/* 한 줄 올리기 (그림 화면, 빈 곳은 0) */
+/* scroll up one line (graphics screen, blank area is 0) */
 static void biosscroll(void)
 {
     int bank;
@@ -414,7 +414,7 @@ static void biosscroll(void)
     }
 }
 
-/* 원래: 053C  텔레타이프 (AH=0Eh) */
+/* original: 053C  teletype (AH=0Eh) */
 void swputc(int c)
 {
     c &= 0xFF;
@@ -447,14 +447,14 @@ void swputc(int c)
     }
 }
 
-/* 원래: 0687 */
+/* original: 0687 */
 void swputs(const char *s)
 {
     while (*s)
         swputc((unsigned char)*s++);
 }
 
-/* 원래: 3414 안의 int 10h AH=0Ah  커서 자리부터 같은 글자 n 번 (커서는 그대로) */
+/* original: int 10h AH=0Ah inside 3414  same character n times from the cursor (cursor unchanged) */
 void swputnc(int c, int clr, int n)
 {
     int col = curcol;
@@ -468,20 +468,20 @@ void swputnc(int c, int clr, int n)
     curcol = col;
 }
 
-/* 원래: 0556 */
+/* original: 0556 */
 void swposcur(int col, int row)
 {
     curcol = col;
     currow = row;
 }
 
-/* 원래: 0571 */
+/* original: 0571 */
 void swcolour(int c)
 {
     curclr = (unsigned char)c;
 }
 
-/* 모드를 바꾸면 BIOS 가 화면과 커서를 지운다 */
+/* changing the mode makes the BIOS clear the screen and cursor */
 void biosreset(void)
 {
     memset(cgascreen, 0, sizeof cgascreen);

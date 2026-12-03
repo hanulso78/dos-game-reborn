@@ -1,23 +1,23 @@
-/* gfx.c - CGA 화면과 스프라이트  (원본은 어셈블리, CS:03F4..0DB9)
+/* gfx.c - CGA screen and sprites  (original in assembly, CS:03F4..0DB9)
  *
- * 스프라이트 16 개(0..15)와 배경 지우기/글자용 보조 스프라이트 16 번.
- * 스프라이트를 옮기면 겹치는 스프라이트를 모두 찾아(겹침이 번지는 것까지)
- * 배경을 되돌린 뒤 차례표(g_sprorder) 순서로 다시 그린다.
- * 좌표 x 는 점(0..319, 4 의 배수로 맞춘다), y 는 줄(0..199).
+ * 16 sprites (0..15) plus helper sprite 16 for background erasing/text.
+ * When a sprite moves, all overlapping sprites are found (including spreading overlaps),
+ * the background is restored and they are redrawn in drawing order table (g_sprorder) order.
+ * Coordinate x is in dots (0..319, aligned to multiples of 4), y in rows (0..199).
  */
 #include "dig.h"
 #ifdef DIGVGA
 #include "vga.h"
 #endif
 
-/* 0418: B800:0000 에 55 를 써서 CGA 메모리가 있는지 본다 */
+/* 0418: write 55 to B800:0000 to see whether CGA memory exists */
 static int cga_present(void)
 {
     cga[0] = 0x55;
     return cga[0] == 0x55;
 }
 
-/* 050B: 귀선 기다리기를 켰으면 수직 귀선이 올 때까지 기다린다 */
+/* 050B: if retrace waiting is enabled, wait until vertical retrace */
 static void wait_retrace(void)
 {
     if (g_waitretr == 0)
@@ -26,21 +26,21 @@ static void wait_retrace(void)
         ;
 }
 
-/* 048A: 화면 끄기 (3D8 = 02) */
+/* 048A: screen off (3D8 = 02) */
 void gfx_videooff(void)
 {
     wait_retrace();
     sys_out(0x3d8, 2);
 }
 
-/* 04A0: 화면 켜기 (3D8 = 0A, 320x200 4 색) */
+/* 04A0: screen on (3D8 = 0A, 320x200 4 colors) */
 void gfx_videoon(void)
 {
     wait_retrace();
     sys_out(0x3d8, 0x0a);
 }
 
-/* 04B9: 화면 전체를 색 c 로 */
+/* 04B9: whole screen to color c */
 void gfx_cls(int c)
 {
     u8 b = c & 3;
@@ -57,7 +57,7 @@ void gfx_cls(int c)
 #endif
 }
 
-/* 0429: 320x200 4 색 모드로 */
+/* 0429: to 320x200 4-color mode */
 static void gfx_mode(void)
 {
     gfx_videooff();
@@ -66,23 +66,23 @@ static void gfx_mode(void)
     sys_out(0x3d9, 0x20);
     g_colsel = 0x20;
     gfx_cls(0);
-    /* 원본은 여기서 호출을 돌아오는 자리에 dec word [bp+di] 가 박혀 있다.
-       bp+di 는 늘 DS:002A (쓰지 않는 argv 칸) 이다. */
+    /* In the original, a dec word [bp+di] is embedded here at the call's return point.
+       bp+di is always DS:002A (an unused argv slot). */
     DW(0x2a)--;
 }
 
-/* 03FC: 화면 준비. CGA 가 없으면 0 */
+/* 03FC: screen setup.  0 if there is no CGA */
 int gfx_init(void)
 {
     if (cga_present()) {
         gfx_mode();
-        /* 0456: 흑백 카드가 있을 때만 DS:0263 의 알림을 찍는다 - 컬러이므로 생략 */
+        /* 0456: prints the notice at DS:0263 only with a monochrome card - omitted since this is color */
         return -1;
     }
     return 0;
 }
 
-/* 04F2: 팔레트 (0 = 초록/빨강/갈색, 1 = 하늘/분홍/흰) */
+/* 04F2: palette (0 = green/red/brown, 1 = cyan/magenta/white) */
 void gfx_setpal(int p)
 {
     g_colsel = (g_colsel & 0xdf) | ((p & 1) << 5);
@@ -90,7 +90,7 @@ void gfx_setpal(int p)
     sys_out(0x3d9, g_colsel);
 }
 
-/* 052B: 바탕색 */
+/* 052B: background color */
 void gfx_setbg(int c)
 {
     g_colsel = (g_colsel & 0xf0) | (c & 0x0f);
@@ -104,7 +104,7 @@ void gfx_setretrace(int on)
     g_waitretr = on;
 }
 
-/* 0556: 밝은 색 */
+/* 0556: bright colors */
 void gfx_setintens(int on)
 {
     if (on & 0xff)
@@ -116,11 +116,11 @@ void gfx_setintens(int on)
 }
 
 /* ------------------------------------------------------------------ */
-/* 화면 주소 (05CF, 0C3D, 0C9E) */
+/* screen address (05CF, 0C3D, 0C9E) */
 
-static u16 scr;         /* 원본의 di: B800 안의 오프셋 */
+static u16 scr;         /* the original's di: offset within B800 */
 
-/* 0C3D: n 번 스프라이트 왼쪽 위의 화면 주소, 짝수 줄 표시 */
+/* 0C3D: screen address of sprite n's top left, even-row marker */
 static void spr_addr(int n)
 {
     u16 x = S_X(n);
@@ -132,7 +132,7 @@ static void spr_addr(int n)
     g_oddline = (y & 1) ? 0 : 0xff;
 }
 
-/* 0C9E: 다음 줄로 (w 바이트 나아간 뒤) */
+/* 0C9E: to the next row (after advancing w bytes) */
 static void next_line(int n)
 {
     scr -= S_W(n);
@@ -143,14 +143,14 @@ static void next_line(int n)
         scr += 0x2000;
 }
 
-/* 0BFF: 저장해 둔 배경을 화면에 되돌린다 */
+/* 0BFF: restore the saved background to the screen */
 static void spr_restore(int n)
 {
     u16 src = S_SAVE(n);
     int h = S_H(n), w, k;
     scr_dirty = 1;
     spr_addr(n);
-    for (; h; h--) {                     /* loop: cx=0 이면 65536 번이지만 높이는 늘 양수 */
+    for (; h; h--) {                     /* loop: 65536 times if cx=0, but the height is always positive */
         w = S_W(n);
         for (k = 0; k < w; k++)
             cga[scr++] = DB(src++);
@@ -158,7 +158,7 @@ static void spr_restore(int n)
     }
 }
 
-/* 0CD2: 화면의 배경을 저장한다 */
+/* 0CD2: save the screen background */
 static void spr_save(int n)
 {
     u16 dst = S_SAVE(n);
@@ -172,7 +172,7 @@ static void spr_save(int n)
     }
 }
 
-/* 0CF3: 가림 그림으로 그린다  (화면 = 화면 & mask | img) */
+/* 0CF3: draw with mask  (screen = screen & mask | img) */
 static void spr_put(int n)
 {
     u16 si = 0;
@@ -192,7 +192,7 @@ static void spr_put(int n)
     }
 }
 
-/* 0C1E: 글자 (화면 = 그림 & 색) */
+/* 0C1E: text (screen = image & color) */
 static void spr_putglyph(int n)
 {
     u16 src = S_IMG(n);
@@ -208,9 +208,9 @@ static void spr_putglyph(int n)
 }
 
 /* ------------------------------------------------------------------ */
-/* 겹침 */
+/* overlap */
 
-/* 0B05: k 와 n 의 그림 네모가 겹치는가 */
+/* 0B05: do the image rectangles of k and n overlap */
 static int overlap(int k, int n)
 {
     if (S_X(k) >= S_X(n)) {
@@ -230,7 +230,7 @@ static int overlap(int k, int n)
     return 1;
 }
 
-/* 0B6E: 부딪힘 여백을 뺀 네모가 겹치는가 */
+/* 0B6E: do the rectangles minus collision margins overlap */
 static int collide(int k, int n)
 {
     i16 a, c;
@@ -275,8 +275,8 @@ static void clear_flags(void)
         S_REDRAW(k) = 0;
 }
 
-/* 0A90: n 과 겹치는 켜진 스프라이트에 다시 그리기 표시 (번지는 것까지).
-   CGA 한 줄이 80 바이트라 (x+320, y-2) 와 (x-320, y+2) 도 같은 자리다. */
+/* 0A90: mark enabled sprites overlapping n for redraw (including spreading).
+   A CGA row is 80 bytes, so (x+320, y-2) and (x-320, y+2) are the same spot. */
 static void mark_overlaps(int n)
 {
     int k;
@@ -307,7 +307,7 @@ static void mark_overlaps(int n)
     }
 }
 
-/* 0D48: n 과 부딪힌 스프라이트의 비트 모음 */
+/* 0D48: bit set of sprites that collided with n */
 static i16 collisions(int n)
 {
     int k;
@@ -331,7 +331,7 @@ static i16 collisions(int n)
     return r;
 }
 
-/* 0D13: 표시된 것을 차례표 순서로 그린다 */
+/* 0D13: draw the marked ones in drawing order table order */
 static void draw_marked(void)
 {
     int c;
@@ -344,7 +344,7 @@ static void draw_marked(void)
     }
 }
 
-/* 0D30: 표시된 것의 배경을 되돌린다 */
+/* 0D30: restore the background of the marked ones */
 static void restore_marked(void)
 {
     int k;
@@ -353,7 +353,7 @@ static void restore_marked(void)
             spr_restore(k);
 }
 
-/* 0CBA: 표시된 것의 배경을 저장한다 */
+/* 0CBA: save the background of the marked ones */
 static void save_marked(void)
 {
     int k;
@@ -363,9 +363,9 @@ static void save_marked(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* 바깥에서 부르는 것 */
+/* called from outside */
 
-/* 0754: 스프라이트 만들기 */
+/* 0754: create sprite */
 void spr_create(int n, u16 img, u16 mask, u16 save, i16 w, i16 h, i16 bx, i16 by)
 {
     n &= 15;
@@ -379,7 +379,7 @@ void spr_create(int n, u16 img, u16 mask, u16 save, i16 w, i16 h, i16 bx, i16 by
     S_EN(n) = 0;
 }
 
-/* 0804: 다음에 그릴 그림 */
+/* 0804: next image to draw */
 void spr_init(int n, u16 img, u16 mask, i16 w, i16 h, i16 bx, i16 by)
 {
     n &= 15;
@@ -391,7 +391,7 @@ void spr_init(int n, u16 img, u16 mask, i16 w, i16 h, i16 bx, i16 by)
     S_NBY(n) = by;
 }
 
-/* 0935: 새로 그리기 */
+/* 0935: draw new */
 static i16 spr_drawnew(int n)
 {
     S_IMG(n) = S_NIMG(n);
@@ -419,7 +419,7 @@ i16 spr_draw(int n, i16 x, i16 y)
     return spr_drawnew(n);
 }
 
-/* 07D3, 0984: 지우기 */
+/* 07D3, 0984: erase */
 void spr_erase(int n)
 {
     n &= 15;
@@ -430,7 +430,7 @@ void spr_erase(int n)
     draw_marked();
 }
 
-/* 07E4, 0997: 옮겨 그리기 */
+/* 07E4, 0997: move and redraw */
 i16 spr_move(int n, i16 x, i16 y)
 {
     i16 ox, oy, ow, oh;
@@ -462,7 +462,7 @@ i16 spr_move(int n, i16 x, i16 y)
     return collisions(n);
 }
 
-/* 083C: 그리는 차례표 (0 이면 기본 0627) */
+/* 083C: drawing order table (0 = default 0627) */
 void spr_setorder(u16 tab)
 {
     if (tab == 0)
@@ -470,7 +470,7 @@ void spr_setorder(u16 tab)
     g_sprorder = tab;
 }
 
-/* 084F, 0A32: 네모 자리의 스프라이트 배경을 되돌린다 (배경을 고치기 전에) */
+/* 084F, 0A32: restore the background of sprites in a rectangle (before changing the background) */
 void spr_clearmisc(i16 x, i16 y, i16 w, i16 h)
 {
     S_X(16) = x;
@@ -482,14 +482,14 @@ void spr_clearmisc(i16 x, i16 y, i16 w, i16 h)
     restore_marked();
 }
 
-/* 0876: 되돌렸던 스프라이트의 배경을 다시 저장하고 다시 그린다 */
+/* 0876: re-save the background of restored sprites and redraw them */
 void spr_drawmisc(void)
 {
     save_marked();
     draw_marked();
 }
 
-/* 08AD: 배경에 그림 찍기 (가림 그림) */
+/* 08AD: stamp an image onto the background (masked image) */
 void spr_misc(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h)
 {
     S_X(16) = x & 0xfffc;
@@ -504,7 +504,7 @@ void spr_misc(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h)
 #endif
 }
 
-/* 08E5: 글자 하나 (그림 앞 두 바이트가 폭, 높이) */
+/* 08E5: one character (the two bytes before the image are width, height) */
 void spr_glyph(i16 x, i16 y, u16 img, int col)
 {
     u8 c = col & 3, b = 0;

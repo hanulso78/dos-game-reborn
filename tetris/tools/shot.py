@@ -1,4 +1,4 @@
-# 에뮬레이터로 돌리며 화면을 png 로 (키: difftest 와 같은 형식)
+# Run in the emulator and save screens as png (keys: same format as difftest)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu

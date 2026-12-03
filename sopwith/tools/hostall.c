@@ -1,4 +1,4 @@
-/* 대조 시험용: 게임 소스를 한 번역 단위로 모아 static 을 풀어 준다 (hosttest.c 가 읽는다) */
+/* for comparison tests: gathers the game sources into one translation unit and drops static (read by hosttest.c) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

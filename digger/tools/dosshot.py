@@ -1,6 +1,6 @@
-# DOSBox 에서 도스판을 시험 모드(DIGTEST)로 돌려 저장된 화면을 한 장으로 모은다
-#   python tools/dosshot.py 스크립트.txt 결과.png [exe] [인자...]
-# 스크립트 줄: <틀> key <스캔코드16진> / <틀> shot <이름> / <틀> quit
+# Run the DOS build in test mode (DIGTEST) under DOSBox and combine the saved screens into one image
+#   python tools/dosshot.py script.txt result.png [exe] [args...]
+# script lines: <frame> key <scancode-hex> / <frame> shot <name> / <frame> quit
 import os, sys, subprocess, glob, tempfile, shutil
 from PIL import Image
 
@@ -34,7 +34,7 @@ for n in names:
     fn = os.path.join(ROOT, n.upper() + '.BMP')
     if os.path.exists(fn):
         imgs.append(Image.open(fn).convert('RGB'))
-        if os.environ.get('KEEP'):             # KEEP=디렉터리 : BMP 를 남긴다
+        if os.environ.get('KEEP'):             # KEEP=directory : keep the BMPs
             os.makedirs(os.environ['KEEP'], exist_ok=True)
             shutil.move(fn, os.path.join(os.environ['KEEP'], n.upper() + '.BMP'))
         else:

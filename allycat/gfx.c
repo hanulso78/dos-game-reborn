@@ -1,17 +1,17 @@
 /* ============================================================================
- *  gfx.c  -  그리기 기본 함수, 난수, 사각형 충돌
+ *  gfx.c  -  Basic drawing functions, random numbers, rectangle collision
  * ----------------------------------------------------------------------------
- *  원본 코드 세그먼트 2B24..2E50.
+ *  Original code segment 2B24..2E50.
  *
- *  원본은 CGA 화면 메모리(B800:0000)에 바로 그렸다.  320x200 4색, 한 바이트에
- *  점 4개(2비트씩).  짝수 줄은 0000부터, 홀수 줄은 2000부터 한 줄에 80바이트.
- *  그림(스프라이트)은 2바이트("워드") 단위라 한 워드가 점 8개다.
- *  크기는 늘 "cx" 한 값으로 넘겼다 - 아랫바이트(cl)가 한 줄의 워드(또는 바이트)
- *  수, 윗바이트(ch)가 줄 수.
+ *  The original drew directly into CGA video memory (B800:0000).  320x200 4 colors, 4 pixels
+ *  per byte (2 bits each).  Even lines start at 0000, odd lines at 2000, 80 bytes per line.
+ *  Sprites are in 2-byte ("word") units, so one word is 8 pixels.
+ *  Sizes were always passed as a single "cx" value - the low byte (cl) is the number of words (or bytes)
+ *  per line, the high byte (ch) the number of lines.
  *
- *  이 판에서는 화면 메모리를 vram[] 로, 데이터 세그먼트를 ds[] 로 두고 원본과
- *  똑같이 그린다.  화면이나 데이터 세그먼트의 그림을 바꾸는 일은 모두 이 파일의
- *  함수만 한다 (256색판이 그림마다 색을 따라가게 하려고).
+ *  This version keeps video memory as vram[] and the data segment as ds[] and draws exactly
+ *  like the original.  All changes to sprites on screen or in the data segment are made only by the
+ *  functions in this file (so the 256-color build can follow colors per sprite).
  * ========================================================================== */
 #include <string.h>
 #include "allycat.h"
@@ -22,26 +22,26 @@
 uint8_t vram[VRAM_SIZE];
 int vram_dirty;
 #ifdef CATVGA
-/* 개선판: 바뀐 곳만 다시 칠하려고 줄마다 바뀐 구간(왼쪽, 오른쪽)을 적어 둔다
-   (col256.c 가 읽어서 그만큼만 칠하고, vid256.c 가 그만큼만 화면에 옮긴다) */
+/* Enhanced build: to repaint only changed areas, record the changed span (left, right) per line
+   (col256.c reads it and paints only that much, vid256.c copies only that much to the screen) */
 short dirty_lx[200], dirty_rx[200];
 #endif
 unsigned long cpu_clocks;
 
 /* ============================================================================
- *  바이트 단위 기본 동작.  화면 위치는 16K 로 돌린다 (CGA 는 16K 가 되풀이된다).
+ *  Basic byte operations.  Screen offsets wrap at 16K (CGA repeats every 16K).
  *
- *  개선판(CATVGA)은 데이터 세그먼트와 화면 메모리의 점마다 색 번호를 하나씩 더
- *  가진다 (ds_col, vram_col - 바이트마다 4개).  0..3 은 "원래 CGA 색 그대로"
- *  이고, 16 이상은 ALLEY256.SPR 에서 그림마다 새로 칠한 색이다.  그림을
- *  옮기면 색도 같이 옮기고, 새로 계산한 점(AND/OR 등)은 결과가 그림에서 왔으면
- *  그림의 색을, 아니면 원래 CGA 색을 쓴다.
+ *  The enhanced build (CATVGA) keeps one extra color index per pixel of the data segment and video memory
+ *  (ds_col, vram_col - 4 per byte).  0..3 means "original CGA color as is",
+ *  and 16 and above are colors newly painted per sprite from ALLEY256.SPR.  When a sprite is
+ *  moved its colors move too; a newly computed pixel (AND/OR etc.) takes the sprite's color if the
+ *  result came from the sprite, otherwise the original CGA color.
  * ========================================================================== */
 #define V(o) ((o) & (VRAM_SIZE - 1))
 
 #ifdef CATVGA
-/* 화면 메모리 위치 -> 점 좌표 표 (나눗셈을 안 하려고).  느린 486 에서 그리기마다
-   나눗셈을 하면 게임이 8088 속도를 못 따라간다. */
+/* Screen offset -> pixel coordinate table (to avoid division).  On a slow 486, dividing on every draw
+   keeps the game from keeping up with 8088 speed. */
 short off_row[0x2000], off_col[0x2000];
 
 void off_table_init(void)
@@ -56,7 +56,7 @@ void off_table_init(void)
     }
 }
 
-/* 한 줄의 x0..x1 이 바뀌었다 */
+/* x0..x1 of one line changed */
 void vram_dirty_span(int y, int x0, int x1)
 {
     if (y < 0 || y >= 200)
@@ -75,7 +75,7 @@ void vram_dirty_span(int y, int x0, int x1)
     vram_dirty = 1;
 }
 
-/* 화면 한 바이트(점 4개) */
+/* One screen byte (4 pixels) */
 static void mark(uint16_t off)
 {
     unsigned o = off & (VRAM_SIZE - 1);
@@ -84,7 +84,7 @@ static void mark(uint16_t off)
     vram_dirty_span(y, x, x + 3);
 }
 
-/* 이어진 여러 바이트 (줄을 넘어가면 줄마다 나눠서) */
+/* Several consecutive bytes (split per line when crossing lines) */
 static void mark_range(uint16_t off, int n)
 {
     while (n > 0) {
@@ -131,8 +131,8 @@ uint8_t vram_col[VRAM_SIZE * 4];
 #define VC(o)   (vram_col + (unsigned)V(o) * 4)
 #define PIX(b, k)   (((b) >> (6 - 2 * (k))) & 3)
 
-/* 화면(vram_col)에는 마지막 팔레트 번호를 바로 적는다 (합칠 때 복사만 하려고).
-   원래 CGA 색 0..3 은 그 자리(줄, 위상)의 방 색 테마 번호로 바꾼다. */
+/* The screen (vram_col) gets the final palette index directly (so composing only copies).
+   Original CGA colors 0..3 are replaced with the room color theme index for that spot (line, phase). */
 static uint8_t th(uint16_t off, int k, uint8_t v)
 {
     unsigned o = V(off);
@@ -143,7 +143,7 @@ static uint8_t th(uint16_t off, int k, uint8_t v)
     return theme_tab[y][k * 4 + (v & 3)];
 }
 
-/* 그림/데이터에서 온 색을 화면 색으로 (16 이상은 새로 칠한 색 그대로) */
+/* Color from a sprite/data to a screen color (16 and above stay as the newly painted color) */
 static uint8_t th_of(uint16_t off, int k, uint8_t c)
 {
     return c < 4 ? th(off, k, c) : c;
@@ -152,7 +152,7 @@ static uint8_t th_of(uint16_t off, int k, uint8_t c)
 #ifdef CAT_DEBUG_PIX
 #include <stdio.h>
 #include <stdlib.h>
-/* 검수용: 한 점에 색을 쓰는 곳을 모두 적는다 (환경변수 DBGPIX="x y") */
+/* For inspection: log every place that writes a color to one pixel (environment variable DBGPIX="x y") */
 static int dbg_x = -1, dbg_y = -1;
 extern double actor_clock;
 static void dbg_note(const char *fn, uint16_t off, int k, int val)
@@ -176,8 +176,8 @@ static void dbg_note(const char *fn, uint16_t off, int k, int val)
 #define DBG(fn, off, k, val)    ((void)0)
 #endif
 
-/* 화면의 색을 데이터 세그먼트에 담아 둘 때: 테마 색은 원래 CGA 값(0..3)으로 되돌려
-   담는다.  그래야 다른 자리에 되돌려 그려도 그 자리의 테마 색으로 칠해진다. */
+/* When storing screen colors in the data segment: theme colors are turned back into the original CGA values (0..3)
+   before storing.  That way, drawing them back at another spot paints them with that spot's theme color. */
 static void save_colors(uint16_t save, uint16_t dst)
 {
     uint8_t *d = DSC(save), *v = VC(dst), b = vram[V(dst)];
@@ -187,7 +187,7 @@ static void save_colors(uint16_t save, uint16_t dst)
         d[k] = v[k] < COL_SPRITE ? (uint8_t)((b >> (6 - 2 * k)) & 3) : v[k];
 }
 
-/* 화면 한 바이트의 네 점을 원래 CGA 값 v 로 */
+/* The four pixels of one screen byte to original CGA value v */
 static void set_screen(uint16_t off, uint8_t v)
 {
     uint8_t *c = VC(off);
@@ -207,8 +207,8 @@ static void set_logical(uint8_t *c, uint8_t v)
     c[3] = v & 3;
 }
 
-/* 그림의 색이 새로 칠한 색이면 그 색, 원래 색이면 결과 점의 원래 색.
-   색 번호 4 는 "투명": 그 점은 칠하지 않는다 (COL_CLEAR) */
+/* If the sprite's color is a newly painted color, that color; if original, the original color of the result pixel.
+   Color index 4 is "transparent": that pixel is not painted (COL_CLEAR) */
 #define COL_CLEAR   4
 static uint8_t pick(uint8_t src_color, uint8_t result)
 {
@@ -216,7 +216,7 @@ static uint8_t pick(uint8_t src_color, uint8_t result)
 }
 #endif
 
-/* 데이터 세그먼트 src 에서 n 바이트를 화면 dst 로 */
+/* n bytes from data segment src to screen dst */
 void vram_put(uint16_t dst, uint16_t src, int n)
 {
     uint16_t dst0 = dst;
@@ -226,13 +226,13 @@ void vram_put(uint16_t dst, uint16_t src, int n)
     while (n--) {
 #ifdef CATVGA
         if (actor_capture >= 0) {
-            /* 배우(고양이/개)를 그리는 중: 칠한 색 점은 배우 층으로 (actor.c) */
+            /* drawing an actor (cat/dog): painted color pixels go to the actor layer (actor.c) */
             int k;
             for (k = 0; k < 4; k++) {
                 uint8_t c = DSC(src)[k];
                 if (c > COL_CLEAR)
                     actor_set(dst, k, c);
-                /* 원래 색인 점(그림의 바탕)은 칠하지 않는다 - 배경이 비친다 */
+                /* pixels in original colors (the sprite background) are not painted - the background shows through */
             }
         } else {
             int k;
@@ -249,7 +249,7 @@ void vram_put(uint16_t dst, uint16_t src, int n)
     mark_range(dst0, n0);
 }
 
-/* 화면 src 에서 n 바이트를 데이터 세그먼트 dst 로 */
+/* n bytes from screen src to data segment dst */
 void vram_get(uint16_t dst, uint16_t src, int n)
 {
     CPU(n * 9);
@@ -261,7 +261,7 @@ void vram_get(uint16_t dst, uint16_t src, int n)
     }
 }
 
-/* 데이터 세그먼트 안에서 복사 (앞에서부터 한 바이트씩 - rep movsb 와 같다) */
+/* Copy within the data segment (one byte at a time from the front - same as rep movsb) */
 void ds_copy(uint16_t dst, uint16_t src, int n)
 {
     CPU(n * 9);
@@ -273,7 +273,7 @@ void ds_copy(uint16_t dst, uint16_t src, int n)
     }
 }
 
-/* 데이터 세그먼트에 같은 워드를 n 번 (rep stosw) */
+/* The same word n times into the data segment (rep stosw) */
 void ds_fill_word(uint16_t dst, uint16_t value, int n)
 {
     CPU(9 + n * 10);
@@ -287,7 +287,7 @@ void ds_fill_word(uint16_t dst, uint16_t value, int n)
     }
 }
 
-/* 데이터 세그먼트의 워드들을 mask 와 AND 해서 dst 로 (lodsw / and / stosw) */
+/* Data segment words ANDed with mask into dst (lodsw / and / stosw) */
 void ds_and_words(uint16_t dst, uint16_t src, uint16_t mask, int n)
 {
     int b;
@@ -310,7 +310,7 @@ void ds_and_words(uint16_t dst, uint16_t src, uint16_t mask, int n)
     }
 }
 
-/* 화면 한 바이트 */
+/* One screen byte */
 void vram_set(uint16_t dst, uint8_t value)
 {
     CPU(10);
@@ -322,7 +322,7 @@ void vram_set(uint16_t dst, uint8_t value)
     mark(dst);
 }
 
-/* 화면에 같은 워드를 n 번 (rep stosw) */
+/* The same word n times onto the screen (rep stosw) */
 void vram_fill_word(uint16_t dst, uint16_t value, int n)
 {
     uint16_t dst0 = dst;
@@ -342,7 +342,7 @@ void vram_fill_word(uint16_t dst, uint16_t value, int n)
     mark_range(dst0, n0 * 2);
 }
 
-/* 화면 안에서 n 바이트 옮기기.  step = +1 (cld) 또는 -1 (std), rep movsb 와 같다 */
+/* Move n bytes within the screen.  step = +1 (cld) or -1 (std), same as rep movsb */
 void vram_move(uint16_t dst, uint16_t src, int n, int step)
 {
     uint16_t dst0 = dst;
@@ -351,11 +351,11 @@ void vram_move(uint16_t dst, uint16_t src, int n, int step)
     CPU(n * 17);
     while (n--) {
 #ifdef CATVGA
-        actor_move(dst, src);           /* 빨랫줄이 흐를 때 줄 위의 고양이도 같이 */
+        actor_move(dst, src);           /* when a clothesline scrolls, the cat on the line moves with it */
         {
             uint8_t *d = VC(dst), *sc = VC(src), b = vram[V(src)];
             int k;
-            /* 옮긴 자리의 테마 색으로 다시 (그림에서 온 색은 그대로) */
+            /* repaint with the theme color of the new spot (colors from sprites stay) */
             for (k = 0; k < 4; k++)
                 d[k] = sc[k] < COL_SPRITE ? th(dst, k, (uint8_t)((b >> (6 - 2 * k)) & 3)) : sc[k];
         }
@@ -366,7 +366,7 @@ void vram_move(uint16_t dst, uint16_t src, int n, int step)
     mark_range(step < 0 ? (uint16_t)(dst0 - n0 + 1) : dst0, n0);
 }
 
-/* 점 하나 (x 0..319, y 0..199, 값 0..3) - 개선판의 타이틀 글자 */
+/* One pixel (x 0..319, y 0..199, value 0..3) - title text in the enhanced build */
 void vram_plot(int x, int y, uint8_t v)
 {
     uint16_t off = (uint16_t)((y >> 1) * 80 + ((y & 1) ? 0x2000 : 0) + (x >> 2));
@@ -380,14 +380,14 @@ void vram_plot(int x, int y, uint8_t v)
     mark(off);
 }
 
-/* 화면 두 바이트 (stosw) */
+/* Two screen bytes (stosw) */
 void vram_set_word(uint16_t dst, uint16_t value)
 {
     vram_set(dst, (uint8_t)value);
     vram_set(dst + 1, (uint8_t)(value >> 8));
 }
 
-/* 그리기 전에 덮을 화면 바이트를 데이터 세그먼트에 저장 */
+/* Before drawing, save the screen bytes to be covered into the data segment */
 static void save_byte(uint16_t save, uint16_t dst)
 {
 #ifdef CATVGA
@@ -396,7 +396,7 @@ static void save_byte(uint16_t save, uint16_t dst)
     ds[save] = vram[V(dst)];
 }
 
-/* 화면 = 화면 OR 데이터 (lodsw / or / stosw 를 바이트로) */
+/* screen = screen OR data (lodsw / or / stosw done bytewise) */
 void put_or(uint16_t dst, uint16_t src)
 {
     uint8_t r = vram[V(dst)] | ds[src];
@@ -422,9 +422,9 @@ void put_or(uint16_t dst, uint16_t src)
     mark(dst);
 }
 
-/* 화면 = 화면 AND 데이터
-   (개선판: 색을 정해 준 점은 원래 값이 그대로여도 칠한다 - 고양이의 테두리와 눈,
-    검은 곳 위의 고양이 몸) */
+/* screen = screen AND data
+   (enhanced build: pixels with an assigned color are painted even if the original value is unchanged - the cat's
+    outline and eyes, the cat's body over black areas) */
 void put_and(uint16_t dst, uint16_t src)
 {
     uint8_t v = vram[V(dst)], r = v & ds[src];
@@ -454,7 +454,7 @@ void put_and(uint16_t dst, uint16_t src)
     mark(dst);
 }
 
-/* 점마다: 그림이 0 이면 배경, 아니면 그림 */
+/* Per pixel: background where the sprite is 0, otherwise the sprite */
 void put_masked(uint16_t dst, uint16_t src)
 {
     uint8_t s = ds[src], mask = s, r;
@@ -484,7 +484,7 @@ void put_masked(uint16_t dst, uint16_t src)
     mark(dst);
 }
 
-/* 다음 줄로: 짝수 줄 영역 <-> 홀수 줄 영역을 오가고, 짝수로 돌아오면 80바이트 아래 */
+/* Next line: alternate between the even-line and odd-line areas; returning to even goes 80 bytes down */
 static uint16_t row_down(uint16_t off)
 {
     off ^= 0x2000;
@@ -494,8 +494,8 @@ static uint16_t row_down(uint16_t off)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2CB0  (cx=x, dl=y -> ax)
- *  화면 좌표 -> 화면 메모리 위치.  x 는 점 단위지만 바이트 단위로 내린다.
+ *  Original: 2CB0  (cx=x, dl=y -> ax)
+ *  Screen coordinates -> video memory offset.  x is in pixels but rounded down to bytes.
  * ------------------------------------------------------------------------- */
 uint16_t screen_offset(uint16_t x, uint8_t y)
 {
@@ -506,10 +506,10 @@ uint16_t screen_offset(uint16_t x, uint8_t y)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2CCC  "투명 그리기" - 색 0 인 점은 배경을 그대로 두고, 덮은 배경은
- *  save(데이터 세그먼트)에 워드 단위로 저장한다.
+ *  Original: 2CCC  "transparent draw" - pixels of color 0 keep the background, and the covered background
+ *  is saved in save (data segment) in word units.
  * ------------------------------------------------------------------------- */
-/* 개선판: 저장 버퍼를 둔 그리기는 움직이는 것이다 - 저절로 배우로 (actor.c) */
+/* Enhanced build: drawing with a save buffer is something moving - automatically an actor (actor.c) */
 #ifdef CATVGA
 #define AUTO_ACTOR_BEGIN(save)     int auto_act = actor_capture < 0 && (save) && (save) != SCRATCH;     uint16_t auto_dst = dst, auto_src = src;     if (auto_act) actor_auto_begin(save)
 #define AUTO_ACTOR_END()     if (auto_act) actor_auto_end(auto_dst, auto_src)
@@ -539,8 +539,8 @@ void draw_sprite(uint16_t dst, uint16_t src, uint16_t save, uint16_t size)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2D35  "AND 그리기" - 화면 = 화면 AND 그림.  배경은 save 에 저장.
- *  (배경색 2 위에서만 쓴다.  그림의 3 은 배경을, 0 은 검은색을 남긴다)
+ *  Original: 2D35  "AND draw" - screen = screen AND sprite.  The background is saved in save.
+ *  (used only on background color 2.  A sprite 3 leaves the background, 0 leaves black)
  * ------------------------------------------------------------------------- */
 void draw_sprite_and(uint16_t dst, uint16_t src, uint16_t save, uint16_t size)
 {
@@ -561,8 +561,8 @@ void draw_sprite_and(uint16_t dst, uint16_t src, uint16_t save, uint16_t size)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3365 (빗자루), 4FE7 (사랑의 방 고양이)  "OR 그리기" - 화면 = 화면 OR 그림.
- *  save 가 0 이 아니면 덮기 전 배경을 저장한다.
+ *  Original: 3365 (broom), 4FE7 (love room cats)  "OR draw" - screen = screen OR sprite.
+ *  If save is nonzero, the background is saved before covering it.
  * ------------------------------------------------------------------------- */
 void draw_sprite_or(uint16_t dst, uint16_t src, uint16_t save, uint16_t size)
 {
@@ -586,9 +586,9 @@ void draw_sprite_or(uint16_t dst, uint16_t src, uint16_t save, uint16_t size)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2D70  데이터 세그먼트 안에서 그림 줄 뽑기.
- *  src 에서 한 줄에 w 워드씩 h 줄을 dst 에 이어 붙이는데, 원본 줄은
- *  stride 워드씩 건너뛴다 (넓은 그림에서 일부만 잘라 쓸 때).
+ *  Original: 2D70  extract sprite lines within the data segment.
+ *  Appends h lines of w words each from src to dst, while the source lines
+ *  advance by stride words (when cutting part of a wide sprite).
  * ------------------------------------------------------------------------- */
 void extract_rows(uint16_t dst, uint16_t src, uint8_t stride, uint16_t size)
 {
@@ -604,7 +604,7 @@ void extract_rows(uint16_t dst, uint16_t src, uint8_t stride, uint16_t size)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2D9D  데이터 세그먼트의 그림을 화면에 그대로 복사
+ *  Original: 2D9D  copy a data segment sprite to the screen as is
  * ------------------------------------------------------------------------- */
 void blit(uint16_t dst, uint16_t src, uint16_t size)
 {
@@ -620,7 +620,7 @@ void blit(uint16_t dst, uint16_t src, uint16_t size)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2DCA  화면의 사각형을 데이터 세그먼트로 저장
+ *  Original: 2DCA  save a screen rectangle into the data segment
  * ------------------------------------------------------------------------- */
 void save_rect(uint16_t dst, uint16_t src, uint16_t size)
 {
@@ -636,9 +636,9 @@ void save_rect(uint16_t dst, uint16_t src, uint16_t size)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2B24  그림 목록 그리기.
- *  list: [크기] 다음에 {그림 위치, 화면 위치} 쌍이 FFFF 까지.  크기는 바이트 단위
- *  (아래 = 한 줄 바이트 수, 위 = 줄 수).  화면 위치에는 base 를 더한다.
+ *  Original: 2B24  draw a sprite list.
+ *  list: [size] followed by {sprite offset, screen offset} pairs up to FFFF.  Size is in bytes
+ *  (low = bytes per line, high = number of lines).  base is added to the screen offsets.
  * ------------------------------------------------------------------------- */
 void draw_list(uint16_t list, uint16_t base)
 {
@@ -660,7 +660,7 @@ void draw_list(uint16_t list, uint16_t base)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 29E1  한 바이트 값으로 95줄짜리 세로줄 긋기
+ *  Original: 29E1  draw a 95-line vertical line with a single byte value
  * ------------------------------------------------------------------------- */
 void draw_column(uint16_t dst, uint8_t value)
 {
@@ -674,8 +674,8 @@ void draw_column(uint16_t dst, uint8_t value)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2DFD  난수.  16비트 시프트 레지스터 (seed 는 DS:2AE5)
- *  반환: 새 seed (원본은 dx 로 돌려주고 호출하는 쪽이 dl 이나 dx 를 썼다)
+ *  Original: 2DFD  random number.  16-bit shift register (seed is at DS:2AE5)
+ *  Returns: the new seed (the original returned it in dx and callers used dl or dx)
  * ------------------------------------------------------------------------- */
 uint16_t random16(void)
 {
@@ -686,7 +686,7 @@ uint16_t random16(void)
     return rand_seed;
 }
 
-/* 원래: 2E10  타이머 0 카운터로 seed 정하기 (0 이면 FA59) */
+/* Original: 2E10  set the seed from the timer 0 counter (FA59 if 0) */
 void random_seed(void)
 {
     uint16_t v = sys_pit_counter_raw();
@@ -694,10 +694,10 @@ void random_seed(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2E29  사각형 두 개가 겹치나 (겹치면 1 = CF)
+ *  Original: 2E29  do two rectangles overlap (1 = CF if they do)
  *      ax=x1 si=w1 dl=y1 cl=h1,  bx=x2 di=w2 dh=y2 ch=h2
- *  x 는 16비트, y 는 8비트로 계산한다 (y+h 가 255 를 넘으면 돌아간다).
- *  x1+w1 < x2 이거나 x1-w2 > x2 (0 아래는 0) 이면 안 겹침, y 도 같은 식.
+ *  x is computed in 16 bits, y in 8 bits (wraps if y+h exceeds 255).
+ *  No overlap if x1+w1 < x2 or x1-w2 > x2 (below 0 is 0); likewise for y.
  * ------------------------------------------------------------------------- */
 int rects_overlap(uint16_t x1, uint16_t w1, uint8_t y1, uint8_t h1,
                   uint16_t x2, uint16_t w2, uint8_t y2, uint8_t h2)

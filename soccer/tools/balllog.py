@@ -1,5 +1,5 @@
-# 공 구조만 틱마다 기록 (가볍게): SOCGAME=in|out python tools/balllog.py 대본.txt 끝틱 BASE16진 결과.txt
-#   줄: 틱 x y 바닥y 상태(+0x19) 그리고 곡 올리기(101a:02f0/0f61:02f0) 가 있으면 "song N"
+# Log only the ball structure per tick (lightweight): SOCGAME=in|out python tools/balllog.py script.txt endtick BASEhex result.txt
+#   lines: tick x y floory state(+0x19), plus "song N" when a song is started (101a:02f0/0f61:02f0)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image, cover

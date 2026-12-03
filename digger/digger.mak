@@ -1,5 +1,5 @@
 # ============================================================================
-#  Digger (Windmill Software 1983, Digger's Loader 2.9b)  -  djgpp 빌드
+#  Digger (Windmill Software 1983, Digger's Loader 2.9b)  -  djgpp build
 #      make -f digger.mak           DIGGER.EXE, DIGVGA.EXE
 #      make -f digger.mak clean
 # ============================================================================

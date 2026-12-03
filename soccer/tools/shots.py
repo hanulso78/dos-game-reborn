@@ -1,4 +1,4 @@
-# hosttest.exe 로 대본을 돌려 틱마다 화면을 찍어 한 장으로: python tools/shots.py 대본 끝틱 간격 결과.png [시작틱] [in|out]
+# Runs a script with hosttest.exe and combines screenshots taken every N ticks into one image: python tools/shots.py script endtick interval result.png [starttick] [in|out]
 import sys, os, subprocess, glob
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -1,16 +1,16 @@
 /* ============================================================================
- *  cpu.h  -  옮긴 코드(soc_in.c / soc_out.c)가 쓰는 8086 상태와 메모리
+ *  cpu.h  -  8086 state and memory used by the translated code (soc_in.c / soc_out.c)
  * ----------------------------------------------------------------------------
- *  원본은 손 어셈블리 (MicroProse Soccer, Designer Software 1989 IBM 판) 와 그림
- *  드라이버 EGAIO.EXE 이다.  옮긴 C 는 프로그램 전체가 함수 하나이고, 레지스터는 전역
- *  변수, 메모리는 실모드 주소 그대로인 평면 배열 M[] (1MB + 64KB) 이다.
- *  세그먼트:오프셋 계산, 16비트 넘침, 스택 내용까지 원본과 같아서 에뮬레이터
- *  (tools/emu.py)와 메모리를 통째로 대조할 수 있다.
+ *  The original is hand assembly (MicroProse Soccer, Designer Software 1989 IBM version) and the graphics
+ *  driver EGAIO.EXE.  The translated C is the whole program in one function; registers are global
+ *  variables and memory is a flat array M[] (1MB + 64KB) indexed by real-mode address.
+ *  Segment:offset arithmetic, 16-bit overflow, even stack contents match the original, so memory can be
+ *  compared wholesale against the emulator (tools/emu.py).
  *
- *  A0000-AFFFF : EGA 평면 메모리 -> vga_rb / vga_wb
+ *  A0000-AFFFF : EGA planar memory -> vga_rb / vga_wb
  *
- *  인터럽트: 타이머(int 8, 120Hz) 와 자판(int 9) 은 폴 지점(대기 루프가 다시 돌 때)
- *  에서만 넣는다 (POLL_POINT).  에뮬레이터도 같은 자리, 같은 규칙.
+ *  Interrupts: timer (int 8, 120Hz) and keyboard (int 9) only at poll points (when a wait loop goes around again)
+ *  (when the wait loop goes around again) (POLL_POINT).  The emulator uses the same places and rules.
  * ========================================================================== */
 #ifndef CPU_H
 #define CPU_H
@@ -23,7 +23,7 @@
 #define DRVSEG 0x2200
 #define SEG(x) ((uint16_t)(LOADSEG + (x)))
 #define MEMSIZE 0x110000
-/* dispatch 열쇠: LOADSEG 기준 선형 주소 */
+/* dispatch key: linear address relative to LOADSEG */
 #define KEY(s, o) ((((uint32_t)(uint16_t)((s) - LOADSEG)) << 4) + (uint16_t)(o))
 
 extern uint8_t M[MEMSIZE];
@@ -54,12 +54,12 @@ extern int CF, ZF, SF, OF, DF, IF_;
 
 #define LIN(s, o) (((uint32_t)(uint16_t)(s) << 4) + (uint16_t)(o))
 
-/* 플래그 낱말 (pushf): C Z S O I D 만 (에뮬레이터도 pushf 뒤 같은 가면을 씌운다) */
+/* flags word (pushf): C Z S O I D only (the emulator applies the same mask after pushf) */
 #define GETFLAGS() ((uint16_t)(0x0002 | CF | (ZF << 6) | (SF << 7) | (IF_ << 9) | (DF << 10) | (OF << 11)))
 #define SETFLAGS(f) do { uint16_t f_ = (f); CF = f_ & 1; ZF = (f_ >> 6) & 1; SF = (f_ >> 7) & 1; \
         IF_ = (f_ >> 9) & 1; DF = (f_ >> 10) & 1; OF = (f_ >> 11) & 1; } while (0)
 
-/* 런타임 (socrt.c) */
+/* runtime (socrt.c) */
 uint8_t vga_rb(uint32_t off);
 void vga_wb(uint32_t off, uint8_t v);
 void io_out(uint16_t port, uint8_t v);
@@ -69,16 +69,16 @@ void do_int(int n);
 void soc_fault(uint32_t at, int why);
 uint32_t soc_unknown(uint32_t key);
 int soc_poll(void);
-uint16_t irq_enter(int n, uint16_t ret_off);   /* 스택에 FLAGS/CS/IP, CS_ = 처리기, 처리기 오프셋 */
+uint16_t irq_enter(int n, uint16_t ret_off);   /* FLAGS/CS/IP onto stack, CS_ = handler, returns handler offset */
 void irq_leave(void);
 
-/* 폴 지점: 대기 루프가 다시 돌 때.  IRQ 가 있으면 처리기로 (돌아올 곳 = 루프 머리) */
+/* poll point: when the wait loop goes around again.  If an IRQ is pending, go to the handler (return to = loop head) */
 #define POLL_POINT(off) do { if (IF_) { int n_ = soc_poll(); \
         if (n_) { uint16_t ip_ = irq_enter(n_, (off)); jkey = KEY(CS_, ip_); goto dispatch; } } } while (0)
 
 #define IS_VGA(a) ((uint32_t)((a) - 0xA0000u) < 0x10000u)
 
-/* EGA 읽기/쓰기 (vga.c: 흔한 경우를 먼저 보는 작은 함수) */
+/* EGA read/write (vga.c: small functions that check the common case first) */
 #define VRB(off) vga_rb(off)
 #define VWB(off, v) vga_wb(off, v)
 
@@ -139,7 +139,7 @@ static inline __attribute__((always_inline)) uint16_t POP(void)
 #define STEP(w) (DF ? (uint16_t)-(w) : (uint16_t)(w))
 
 #ifdef SOCVGA
-extern int vga_movs;            /* 256색판: 지금 쓰는 값이 메모리에서 온 것 (movs) 인가 */
+extern int vga_movs;            /* 256-color build: does the value being written come from memory (movs) */
 #define MOVS_ON() (vga_movs = 1)
 #define MOVS_OFF() (vga_movs = 0)
 #else

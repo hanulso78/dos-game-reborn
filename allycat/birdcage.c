@@ -1,21 +1,21 @@
 /* ============================================================================
- *  birdcage.c  -  방 5: 탁자 위의 새장
+ *  birdcage.c  -  Room 5: the birdcage on the table
  * ----------------------------------------------------------------------------
- *  원본 코드 4340..47A5.
+ *  Original code 4340..47A5.
  *
- *  고양이가 새장을 밀어 탁자(x 78..A8) 밖으로 떨어뜨리면 새장이 깨지고
- *  새가 날아다닌다.  새를 잡으면 방을 깬다.
- *  새는 가끔 정해진 자리로 날아가고, 고양이가 가까우면 달아난다.
+ *  When the cat pushes the birdcage off the table (x 78..A8), the cage breaks and
+ *  the bird flies around.  Catching the bird clears the room.
+ *  The bird sometimes flies to fixed spots, and flees when the cat is close.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 44E7  고양이가 탁자 높이(88)에 서 있나 */
+/* Original: 44E7  is the cat standing at table height (88) */
 static int cat_on_table(void)
 {
     return cat_vdir == 0 && (cat_y & 0xF8) == 0x88;
 }
 
-/* 원래: 44FB  새 -> 고양이 반대 방향, 거리(가로 + 세로*2) */
+/* Original: 44FB  bird -> direction away from the cat, distance (horizontal + vertical*2) */
 static void bird_away_from_cat(void)
 {
     uint16_t d;
@@ -39,14 +39,14 @@ static void bird_away_from_cat(void)
     bird_dist += (uint16_t)(dy << 1);
 }
 
-/* 원래: 452D  새가 고양이에 닿으면 잡은 것 */
+/* Original: 452D  the bird touching the cat means it is caught */
 static void bird_touches_cat(void)
 {
     if (rects_overlap(bird_x, 8, bird_y, 5, cat_x, 0x18, cat_y, 0x0E) && cat_caught == 0)
         room_cleared = 1;
 }
 
-/* 원래: 4557  새가 빗자루에 닿았나 (닿으면 위로) */
+/* Original: 4557  did the bird touch the broom (if so, go up) */
 static int bird_touches_broom(void)
 {
     if (!rects_overlap(bird_x, 8, bird_y, 5, broom_x, 0x10, broom_y, 0x1E))
@@ -56,7 +56,7 @@ static int bird_touches_broom(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4340  새 날리기 (새장이 깨진 뒤)
+ *  Original: 4340  fly the bird (after the cage breaks)
  * ------------------------------------------------------------------------- */
 void move_bird(void)
 {
@@ -95,7 +95,7 @@ void move_bird(void)
     goto wander;
 
 to_perch:
-    /* 정해진 자리로 */
+    /* to a fixed spot */
     g = bird_goal;
     d = 0;
     x = bird_x & 0x0FFC;
@@ -176,7 +176,7 @@ fly:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 457A  새장 놓기
+ *  Original: 457A  place the birdcage
  * ------------------------------------------------------------------------- */
 void reset_birdcage(void)
 {
@@ -191,26 +191,26 @@ void reset_birdcage(void)
     bird_goal = 0xFF;
 }
 
-/* 원래: 473E */
+/* Original: 473E */
 static int cage_touches_cat(void)
 {
     return rects_overlap(cage_x, 0x18, cage_y, 0x10, cat_x, 0x18, cat_y, 0x0E);
 }
 
-/* 원래: 4759  새장 그리기 */
+/* Original: 4759  draw the birdcage */
 void draw_cage(void)
 {
     cage_scr = cage_new_scr;
     draw_sprite_and(cage_new_scr, CAGE_SPR, CAGE_SAVE, 0x1003);
 }
 
-/* 원래: 4773  새장 지우기 */
+/* Original: 4773  erase the birdcage */
 static void erase_cage(void)
 {
     blit(cage_scr, CAGE_SAVE, 0x1003);
 }
 
-/* 원래: 4786  빗자루가 새장 밑 탁자 근처에 있나 */
+/* Original: 4786  is the broom near the table under the birdcage */
 static int broom_near_cage(void)
 {
     uint16_t x;
@@ -227,7 +227,7 @@ static int broom_near_cage(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 45AB  새장 (고양이가 밀기, 떨어지기)
+ *  Original: 45AB  birdcage (cat pushing, falling)
  * ------------------------------------------------------------------------- */
 void move_birdcage(void)
 {
@@ -241,7 +241,7 @@ void move_birdcage(void)
     if (cage_y >= 0xA4)
         return;
     if (broom_near_cage()) {
-        /* 빗자루가 탁자를 치면 탁자 위 고양이가 떨어진다 */
+        /* when the broom hits the table, the cat on the table falls */
         if (!cat_on_table())
             return;
         cat_vdir = 1;
@@ -249,7 +249,7 @@ void move_birdcage(void)
         return;
     }
     if (cage_touches_cat()) {
-        /* 고양이를 새장에서 밀어낸다 */
+        /* push the cat out of the birdcage */
         if (cage_pushed == 0) {
             a = cat_hdir;
             if (a == 0) {

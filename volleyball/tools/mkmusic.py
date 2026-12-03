@@ -1,30 +1,30 @@
 # -*- coding: utf-8 -*-
-"""VOLLVGA.EXE 배경음악 - 애드립(OPL2) VGM 곡을 만들어 SOUND.DAT 하나로 묶는다.
+"""VOLLVGA.EXE background music - builds AdLib (OPL2) VGM songs and packs them into a single SOUND.DAT.
 
-   쓰는 법 :  python tools/mkmusic.py [--vgm]     (--vgm: 묶기 전 VGM 도 따로 남긴다)
+   Usage :  python tools/mkmusic.py [--vgm]     (--vgm: also keep the separate VGM files before packing)
 
-   SOUND.DAT 구조 (sopwith/allycat 판과 같은 틀, 표시만 "AVSND10")
+   SOUND.DAT layout (same format as the sopwith/allycat versions, only the tag is "AVSND10")
        0..7    "AVSND10" + 0
-       8..9    곡 수
-       10..    곡마다 20바이트  이름 12 / 시작 위치 4 / 길이 4
-       그 뒤   VGM 자료 (YM3812, 44100Hz 기준 기다림)
+       8..9    song count
+       10..    20 bytes per song: name 12 / start offset 4 / length 4
+       then    VGM data (YM3812, waits based on 44100Hz)
 
-   곡 (avmusic.c 의 순서와 같다)
-       AVTITLE  메뉴        신나는 여름 팝 G 장조 124 bpm (스틸 드럼 선율, 쿵쿵 큰북) 되풀이
-       AVPLAY   경기 중     8비트 칩튠 E 단조 164 bpm (네모파 리드 + 메아리, 아르페지오) 되풀이
-       AVWIN    경기 끝     짧은 팡파르
+   Songs (same order as in avmusic.c)
+       AVTITLE  menu         upbeat summer pop in G major, 124 bpm (steel drum melody, thumping bass drum), loops
+       AVPLAY   in match     8-bit chiptune in E minor, 164 bpm (square lead + echo, arpeggios), loops
+       AVWIN    match end    short fanfare
 
-   음색표, VGM 쓰기, 묶기는 sopwith/tools/mkmusic.py 와 같다.
+   Instrument table, VGM writing and packing are the same as sopwith/tools/mkmusic.py.
 """
 import os, struct, sys, math
 
 SR = 44100
-TICK = SR * 65536 / 1193182.0           # BIOS 시계 한 틱 (약 55ms) 의 샘플 수
+TICK = SR * 65536 / 1193182.0           # samples per BIOS clock tick (about 55ms)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
-# ---------------------------------------------------------------- 음색 ------
-# (모듈레이터 20 40 60 80 E0), (캐리어 20 40 60 80 E0), C0
+# ---------------------------------------------------------------- instruments ------
+# (modulator 20 40 60 80 E0), (carrier 20 40 60 80 E0), C0
 P_BASS    = ((0x20, 0x1D, 0xB4, 0x0F, 0x00), (0x21, 0x00, 0xC3, 0x0F, 0x00), 0x3E)
 P_UPRIGHT = ((0x01, 0x15, 0xF6, 0x58, 0x00), (0x01, 0x00, 0xF4, 0x58, 0x00), 0x0A)
 P_PIZZ    = ((0x01, 0x1C, 0xF8, 0x7A, 0x00), (0x01, 0x02, 0xF6, 0x7A, 0x00), 0x08)
@@ -40,7 +40,7 @@ P_GLOCK   = ((0x06, 0x1F, 0xF6, 0x44, 0x00), (0x01, 0x06, 0xF4, 0x44, 0x00), 0x0
 P_PLUCK   = ((0x01, 0x1B, 0xF6, 0x56, 0x00), (0x01, 0x08, 0xF4, 0x57, 0x00), 0x0A)
 P_PAD     = ((0x21, 0x22, 0x54, 0x24, 0x00), (0x21, 0x10, 0x53, 0x25, 0x00), 0x0C)
 P_STRINGS = ((0x31, 0x1C, 0x51, 0x13, 0x00), (0x21, 0x10, 0x52, 0x14, 0x00), 0x0E)
-# 리듬부
+# rhythm section
 P_BD      = ((0x00, 0x0B, 0xD8, 0x0F, 0x00), (0x00, 0x04, 0xF5, 0x0F, 0x00), 0x38)
 P_HH_SD   = ((0x01, 0x10, 0xF8, 0x0F, 0x00), (0x01, 0x0A, 0xF7, 0x0F, 0x00), 0x39)
 P_TOM_CY  = ((0x04, 0x08, 0xF7, 0x0F, 0x00), (0x0E, 0x10, 0xC9, 0x0F, 0x00), 0x3D)
@@ -73,7 +73,7 @@ def midi(name):
 
 
 def seq(text):
-    """'E5/4 B4/2 r/2 ...' -> [(시작, 길이, midi 또는 None)]"""
+    """'E5/4 B4/2 r/2 ...' -> [(start, length, midi or None)]"""
     out, t = [], 0
     for tok in text.split():
         name, ln = tok.split('/')
@@ -83,7 +83,7 @@ def seq(text):
     return out, t
 
 
-# ---------------------------------------------------------------- 악보 틀 ---
+# ---------------------------------------------------------------- score framework ---
 class Song:
     def __init__(self, bpm=None, div=4, tick_samples=None):
         self.tick_samples = tick_samples if tick_samples else SR * 60.0 / bpm / div
@@ -179,7 +179,7 @@ def render(song, name):
                 v.w(0xB0 + e[3], 0x20 | blk << 2 | fn >> 8)
                 last_b0[e[3]] = blk << 2 | fn >> 8
             elif kind == 'off':
-                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # 음높이는 두고 키만 뗀다
+                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # keep the pitch, only release the key
             elif kind == 'drum':
                 mask |= e[3]
             elif kind == 'tompitch':
@@ -207,7 +207,7 @@ def render(song, name):
         struct.pack_into('<I', hdr, 0x1C, DATA + loop_offset - 0x1C)
         struct.pack_into('<I', hdr, 0x20, v.samples - int(round(song.loop_tick * song.tick_samples)))
     struct.pack_into('<I', hdr, 0x34, DATA - 0x34)
-    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 클럭
+    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 clock
     print('%-12s %6d bytes  %5.1fs%s' % (name, DATA + len(v.d),
           v.samples / SR, '  (loop)' if loop_offset is not None else ''))
     return name, bytes(hdr) + bytes(v.d)
@@ -228,7 +228,7 @@ def bundle(path, songs):
 
 
 
-# ---------------------------------------------------------------- 도움 함수 --
+# ---------------------------------------------------------------- helpers --
 TONES = {'G': 'G B D', 'D7': 'D F# A C', 'C': 'C E G', 'A7': 'A C# E G', 'D': 'D F# A',
          'E7': 'E G# B D', 'Am': 'A C E', 'Em': 'E G B', 'G7': 'G B D F', 'F': 'F A C',
          'Dm': 'D F A', 'Gm': 'G Bb D', 'Cm': 'C Eb G', 'Eb': 'Eb G Bb', 'Bb': 'Bb D F'}
@@ -239,7 +239,7 @@ def pcs(name):
 
 
 def voicing(name, lo=55, n=3):
-    """lo 위로 가장 가까운 화음 음 n 개 (닫힌 화음)"""
+    """n closest chord tones above lo (closed voicing)"""
     p = pcs(name)
     out, m = [], lo
     while len(out) < n:
@@ -256,21 +256,21 @@ def bass_root(name, lo=36):
 
 
 def bars_chords(bars):
-    """마디마다 'C' 또는 'D7 G' (반 마디씩) -> [(마디 안 시작 16분, 길이, 이름)]"""
+    """per bar 'C' or 'D7 G' (half a bar each) -> [(start within bar in 16ths, length, name)]"""
     out = []
     for b, text in enumerate(bars):
         names = text.split()
-        ln = 16 // len(names)            # 한 마디에 하나, 둘, 넷
+        ln = 16 // len(names)            # one, two or four per bar
         for k, n in enumerate(names):
             out.append((b * 16 + k * ln, ln, n))
     return out
 
 
 
-# ---------------------------------------------------------------- 여름 음색 --
-P_STEEL   = ((0x03, 0x1E, 0xF5, 0x45, 0x00), (0x01, 0x00, 0xF4, 0x46, 0x00), 0x08)   # 스틸 드럼
+# ---------------------------------------------------------------- summer instruments --
+P_STEEL   = ((0x03, 0x1E, 0xF5, 0x45, 0x00), (0x01, 0x00, 0xF4, 0x46, 0x00), 0x08)   # steel drum
 P_MARIMBA = ((0x04, 0x20, 0xFA, 0x78, 0x00), (0x01, 0x00, 0xF7, 0x77, 0x00), 0x06)
-P_ORGAN   = ((0x21, 0x28, 0xF4, 0x07, 0x00), (0x21, 0x00, 0xF4, 0x07, 0x00), 0x07)   # 엇박 화음 (짧게)
+P_ORGAN   = ((0x21, 0x28, 0xF4, 0x07, 0x00), (0x21, 0x00, 0xF4, 0x07, 0x00), 0x07)   # offbeat chords (short)
 
 TONES.update({'C': 'C E G', 'F': 'F A C', 'G': 'G B D', 'G7': 'G B D F', 'Am': 'A C E', 'Em': 'E G B',
               'Dm': 'D F A', 'Fmaj7': 'F A C E', 'Em7': 'E G B D', 'Dm7': 'D F A C', 'Cmaj7': 'C E G B',
@@ -278,7 +278,7 @@ TONES.update({'C': 'C E G', 'F': 'F A C', 'G': 'G B D', 'G7': 'G B D F', 'Am': '
 
 
 def groove(s, t, chord, sh=0, bd=True, stabs=True, arp_ch=None):
-    """한 마디 반주: 튀는 옥타브 베이스(ch4), 엇박 화음 찍기(ch2,3), 쿵쿵 큰북, 엇박 하이햇"""
+    """one bar of accompaniment: bouncing octave bass (ch4), offbeat chord stabs (ch2,3), thumping bass drum, offbeat hi-hat"""
     r = bass_root(chord, 36) + sh
     for k in range(0, 16, 2):
         s.note(t + k, 2, 4, r + (12 if k % 4 == 2 else 0), gap=0.4)
@@ -287,7 +287,7 @@ def groove(s, t, chord, sh=0, bd=True, stabs=True, arp_ch=None):
         for k in (2, 6, 10, 14):
             s.note(t + k, 2, 2, v[1], gap=0.9)
             s.note(t + k, 2, 3, v[2], gap=0.9)
-    if arp_ch is not None:                           # 반짝이는 8분 아르페지오
+    if arp_ch is not None:                           # sparkling eighth-note arpeggio
         arp = [m + sh for m in voicing(chord, 72, 3)]
         for k in range(0, 16, 2):
             s.note(t + k, 2, arp_ch, arp[(k // 2) % 3], gap=0.5)
@@ -301,8 +301,8 @@ def groove(s, t, chord, sh=0, bd=True, stabs=True, arp_ch=None):
 
 
 def song_title():
-    """메뉴: 신나는 여름 팝 G 장조, 124 bpm.  G D Em C 진행, 스틸 드럼 선율,
-       두 번째 바퀴는 마림바가 한 옥타브 아래로 겹치고 글로켄 아르페지오."""
+    """Menu: upbeat summer pop in G major, 124 bpm.  G D Em C progression, steel drum melody,
+       on the second pass a marimba doubles an octave below, plus a glockenspiel arpeggio."""
     s = Song(bpm=124, div=4)
     s.patch(0, 0, P_STEEL)
     s.patch(0, 1, P_MARIMBA)
@@ -334,17 +334,17 @@ def song_title():
     return s
 
 
-# 칩튠 음색: OPL2 에는 네모파가 없어 FM 으로 네모파 흉내.  찢어지지 않게 되먹임·변조를 낮추고 살짝 줄어들게
-P_SQ      = ((0x22, 0x1E, 0xF2, 0x2F, 0x00), (0x21, 0x04, 0xF2, 0x1F, 0x00), 0x08)   # 리드 (부드러운 네모파)
-P_SQ_ECHO = ((0x22, 0x22, 0xF2, 0x2F, 0x00), (0x21, 0x16, 0xF2, 0x1F, 0x00), 0x08)   # 메아리 (작게)
-P_PULSE   = ((0x21, 0x28, 0xF4, 0x2F, 0x00), (0x21, 0x10, 0xF4, 0x3F, 0x00), 0x06)   # 아르페지오 (작고 짧게)
-P_TRI     = ((0x20, 0x3F, 0xF0, 0x0F, 0x00), (0x20, 0x00, 0xF0, 0x0F, 0x00), 0x00)   # 베이스 (사인 = 삼각파 흉내)
+# Chiptune instruments: OPL2 has no square wave, so FM imitates one.  Feedback/modulation kept low so it does not sound harsh, with a slight decay
+P_SQ      = ((0x22, 0x1E, 0xF2, 0x2F, 0x00), (0x21, 0x04, 0xF2, 0x1F, 0x00), 0x08)   # lead (soft square)
+P_SQ_ECHO = ((0x22, 0x22, 0xF2, 0x2F, 0x00), (0x21, 0x16, 0xF2, 0x1F, 0x00), 0x08)   # echo (quiet)
+P_PULSE   = ((0x21, 0x28, 0xF4, 0x2F, 0x00), (0x21, 0x10, 0xF4, 0x3F, 0x00), 0x06)   # arpeggio (quiet and short)
+P_TRI     = ((0x20, 0x3F, 0xF0, 0x0F, 0x00), (0x20, 0x00, 0xF0, 0x0F, 0x00), 0x00)   # bass (sine imitating a triangle wave)
 
 
 def song_play():
-    """경기: 8비트 칩튠 E 단조 164 bpm (새로 지은 곡).  첫 마디부터 다 나온다.
-       네모파 리드 + 한 박자 늦은 메아리, 16분 화음 아르페지오, 옥타브로 뛰는 삼각파 베이스,
-       노이즈 북.  A 8 마디 (Em C G D) + B 8 마디 (C D Em Em C D B B) 되풀이."""
+    """Match: 8-bit chiptune in E minor, 164 bpm (newly composed).  Everything plays from the first bar.
+       Square lead + echo one beat behind, sixteenth-note chord arpeggios, triangle bass jumping in octaves,
+       noise drums.  A 8 bars (Em C G D) + B 8 bars (C D Em Em C D B B), looped."""
     TONES.update({'B': 'B D# F#'})
     s = Song(bpm=164, div=4)
     BAR = 16
@@ -362,19 +362,19 @@ def song_play():
          "D#6/2 F#6/2 B6/2 A6/2 F#6/2 D#6/2 B5/4", "B5/2 C#6/2 D#6/2 F#6/2 B6/8"]
 
     def bar(t, chord, line, roll=False):
-        # 리드 + 한 박자(8분) 늦은 메아리
-        s.melody(t, line, 0, shift=-12, gap=0.25)          # 한 옥타브 내려 부드럽게
+        # lead + echo one beat (eighth note) behind
+        s.melody(t, line, 0, shift=-12, gap=0.25)          # an octave lower for softness
         s.melody(t + 2, line, 1, shift=-12, gap=0.25)
-        # 16분 화음 아르페지오 (위로 오르내림)
+        # sixteenth-note chord arpeggio (up and down)
         v = voicing(chord, 57, 3)
         arp = [v[0], v[1], v[2], v[1]]
         for k in range(16):
             s.note(t + k, 1, 2, arp[k % 4], gap=0.2)
-        # 삼각파 베이스: 8분, 뿌리와 옥타브를 뛴다
+        # triangle bass: eighth notes, jumping between root and octave
         r = bass_root(chord, 36)
         for k in range(0, 16, 2):
             s.note(t + k, 2, 4, r + (12 if k % 4 == 2 else 0), gap=0.3)
-        # 노이즈 북: 킥 1, 3, 3& / 스네어 2, 4 / 하이햇 8분
+        # noise drums: kick 1, 3, 3& / snare 2, 4 / eighth-note hi-hat
         for k in range(0, 16, 2):
             s.drum(t + k, HH)
         for k in (0, 8, 10):
@@ -398,7 +398,7 @@ def song_play():
 
 
 def song_win():
-    """경기 끝: 짧고 밝은 팡파르 (스틸 드럼 + 금관)"""
+    """Match end: short, bright fanfare (steel drum + brass)"""
     s = Song(bpm=140, div=4)
     s.patch(0, 0, P_STEEL)
     s.patch(0, 1, P_BRASS)

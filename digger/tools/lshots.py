@@ -1,5 +1,5 @@
-# 로더 화면 모으기: 키를 읽을 때마다 (먹기 전에) 화면을 찍는다
-#   python tools/lshots.py 접두 polls:키16진 ...     -> tools/ls_<접두>_<n>.png
+# Collect loader screens: capture the screen every time a key is read (before it is consumed)
+#   python tools/lshots.py prefix polls:key-hex ...     -> tools/ls_<prefix>_<n>.png
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from emu import *

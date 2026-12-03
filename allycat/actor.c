@@ -1,27 +1,27 @@
 /* ============================================================================
- *  actor.c  -  개선판: 움직이는 것들을 부드럽게 (1점 단위 위치, 사이 동작)
+ *  actor.c  -  Enhanced build: smooth movement (1-pixel positions, in-between frames)
  * ----------------------------------------------------------------------------
- *  원판은 그림을 4점(CGA 한 바이트) 단위로만 놓고, 시계에 맞춰 한 번에 몇 점씩
- *  뚝뚝 옮긴다.  동작 그림도 몇 장 되지 않는다.  게임 규칙(화면 메모리 vram 의
- *  값)은 그대로 두고, 보여 주는 쪽만 이렇게 바꾼다.
+ *  The original places sprites only at 4-pixel (one CGA byte) steps and moves them
+ *  in jerky jumps of a few pixels at each clock tick.  It has only a few animation
+ *  frames.  The game rules (the values in video memory vram) stay untouched; only the display side is changed, like this.
  *
- *    1. 움직이는 것("배우")을 그리는 동안 칠한 색 점은 색판(vram_col)이 아니라
- *       배우 층에 받는다.  배우 층은 화면 한 장으로, 점마다 주인 배우와 색을
- *       적는다.  다른 그리기가 그 바이트를 덮으면 배우 층의 그 점도 지운다
- *       (원판에서 덮이는 것과 같다).
- *         - 고양이, 불독, 쥐, 새, 물고기, 수컷 고양이는 그리는 곳에서 직접 잡는다
- *           (ACTOR_BEGIN / ACTOR_END, 실제 x 좌표도 준다)
- *         - 저장 버퍼를 두고 그렸다 지우는 나머지(던진 물건, 쓰레기통 놈, 빗자루,
- *           거미, 화살, 새장 ...)는 gfx.c 가 저장 버퍼 자리를 열쇠로 저절로 잡는다
- *    2. 그리기가 끝나면 모양(점과 색)을 그린 자리 기준으로 떠 둔다.  앞 모양도
- *       하나 남겨 둔다.
- *    3. 화면을 합칠 때(actor_compose)
- *         - 위치: 보이는 자리가 실제 자리를 임계 감쇠 스프링으로 쫓는다
- *           (걸음 간격이 들쭉날쭉해도 멈칫하거나 튀지 않는다)
- *         - 모양: 고양이는 두 모양의 거리장을 섞어 사이 동작을 만들고,
- *           나머지는 새 걸음을 절반 따라왔을 때 그림을 바꾼다.  사이 그림
- *           (tools/tweens.py)이 있으면 그 사이에 보여 준다.
- *    4. 빨랫줄이 흐를 때(4점씩)도 줄 띠를 1점 단위로 이어서 민다.
+ *    1. While a moving object ("actor") is being drawn, the colored pixels it paints go
+ *       to the actor layer instead of the color plane (vram_col).  The actor layer is one
+ *       screen, recording the owning actor and color of each pixel.  When some other drawing
+ *       overwrites that byte, the pixel in the actor layer is cleared too (as it is overwritten in the original).
+ *         - The cat, bulldog, mice, bird, fish and tomcat are captured directly where they are drawn
+ *           (ACTOR_BEGIN / ACTOR_END, which also give the true x coordinate)
+ *         - The rest, drawn and erased through a save buffer (thrown objects, the trash-can critter, broom,
+ *           spider, arrows, birdcage ...), are captured automatically by gfx.c, keyed by the save buffer address
+ *    2. When drawing ends, the shape (pixels and colors) is captured relative to where it was drawn.  The previous
+ *       shape is kept as well.
+ *    3. When the screen is composed (actor_compose)
+ *         - Position: the displayed position follows the true position with a critically damped spring
+ *           (so it neither stalls nor jumps even when step intervals are uneven)
+ *         - Shape: for the cat, the distance fields of the two shapes are blended to make in-between frames;
+ *           the others switch sprites when they have followed half of the new step.  If in-between sprites
+ *           (tools/tweens.py) exist, they are shown in between.
+ *    4. When the clotheslines scroll (4 pixels at a time), the line strip is also pushed smoothly 1 pixel at a time.
  * ========================================================================== */
 #include <string.h>
 #include <stddef.h>
@@ -33,23 +33,23 @@
 
 #define W 320
 #define H 200
-#define SNAP 56                 /* 모양 하나의 최대 크기 (점).  넘으면 부드럽게 하지 않는다 */
+#define SNAP 56                 /* max size of one shape (pixels).  Larger ones are not smoothed */
 #define MARGIN 3
 #define MAX_ACT 40
-#define GLIDE_V 110.0           /* 가장자리에서 나올 때 보이는 빠르기 (점/초) */
-#define GRACE 40000.0           /* 지웠다 다시 그리는 사이에 앞 모양을 보여 주는 시간 (us) */
+#define GLIDE_V 110.0           /* displayed speed when coming in from the edge (pixels/s) */
+#define GRACE 40000.0           /* how long the previous shape stays visible between erase and redraw (us) */
 
 enum { AK_CAT, AK_DOG, AK_SMALL };
-/* 종류마다: 모양 섞기, 따라가는 시간 (마이크로초) */
+/* Per kind: shape blending, follow time (microseconds) */
 static const int kind_morph[3] = { 1, 0, 0 };
 static const double kind_tau[3] = { 20000, 80000, 45000 };
 
 typedef struct {
-    int n;                      /* 점 수 (0 = 없음) */
+    int n;                      /* pixel count (0 = none) */
     int sdf_ok;
-    uint16_t src;               /* 게임이 그린 원판 그림 (사이 그림 찾기, 0 = 모름) */
-    int x0, y0, w, h;           /* 그린 자리(org) 기준 상자 */
-    double ax, ay;              /* 화면에 놓을 자리 (1점 단위) */
+    uint16_t src;               /* original sprite the game drew (for tween lookup, 0 = unknown) */
+    int x0, y0, w, h;           /* box relative to the drawn position (org) */
+    double ax, ay;              /* position to place on screen (1-pixel units) */
     uint8_t col[SNAP * SNAP];
     uint8_t in[SNAP * SNAP];
     float sd[(SNAP + 2 * MARGIN) * (SNAP + 2 * MARGIN)];
@@ -58,39 +58,39 @@ typedef struct {
 typedef struct {
     uint32_t key;
     int used, kind;
-    int count;                  /* 배우 층에 남은 점 수 */
-    int bx0, by0, bx1, by1;     /* 점이 있을 수 있는 상자 */
-    int raw;                    /* 너무 커서 모양을 못 떴다: 층의 점을 그대로 */
+    int count;                  /* pixels left in the actor layer */
+    int bx0, by0, bx1, by1;     /* box that may contain pixels */
+    int raw;                    /* too big to capture a shape: use the layer pixels as is */
     snap_t prev, cur;
     double t_prev, t_cur, dt_avg;
-    double t_gone, gap;         /* 점이 다 지워진 시각, 다시 그리기 시작할 때 안 보인 시간 */
+    double t_gone, gap;         /* time all pixels were erased, time unseen when redrawing began */
     int disp_ok;
     double dispx, dispy, velx, vely, td, d0;
-    unsigned seq;               /* 마지막으로 그린 순서 (나중 것이 위) */
-    int shifted;                /* 앞 모양이 가장자리에서 잘려 들어오던 것 */
-    int dx0, dy0, dx1, dy1;     /* 지난 프레임에 그린 자리 (다시 칠할 곳) */
-    int glide;                  /* 가장자리에서 나오는 중: 걷는 빠르기로 미끄러지게 */
+    unsigned seq;               /* order of last draw (later is on top) */
+    int shifted;                /* the previous shape was entering clipped at the edge */
+    int dx0, dy0, dx1, dy1;     /* area drawn last frame (to repaint) */
+    int glide;                  /* coming out from the edge: glide at walking speed */
     double glide_t0;
-    double vel;                 /* 최근 걸음의 빠르기 (점/마이크로초) - 고르게 미끄러지게 */
+    double vel;                 /* speed of recent steps (pixels/microsecond) - for even gliding */
 } actor_t;
 
 static actor_t actors[MAX_ACT];
-static uint8_t owner[W * H];    /* 점의 주인 (배우 번호 + 1, 0 = 없음) */
+static uint8_t owner[W * H];    /* owner of each pixel (actor index + 1, 0 = none) */
 static uint8_t ocol[W * H];
 static unsigned seq_counter;
 int actor_capture = -1;
 int actor_title;
-int actor_fast;                 /* 느린 기계: 모양 섞기(거리장)를 건너뛴다 */
-int actor_shift;                /* 다음 모양의 실제 자리 - 그린 자리 (가장자리에서 잘려 들어오는 고양이) */
-int actor_shift_on;             /* 다음 모양은 가장자리에서 들어오는 중 */
+int actor_fast;                 /* slow machine: skip shape blending (distance fields) */
+int actor_shift;                /* true position of the next shape - drawn position (cat entering clipped at the edge) */
+int actor_shift_on;             /* the next shape is entering from the edge */
 double actor_clock;
-void *actor_trace;              /* 검수용: FILE * 이면 합칠 때마다 보이는 자리를 적는다 */
+void *actor_trace;              /* for inspection: if a FILE *, log the displayed position at each compose */
 
-/* ---- 빨랫줄 띠 ---- */
+/* ---- Clothesline strip ---- */
 typedef struct { int y0, dir; double t, dt; } band_t;
 static band_t bands[3];
 
-/* 화면 메모리 위치 -> 점 좌표 (없으면 0) */
+/* Video memory offset -> pixel coordinates (0 if none) */
 static int off_xy(uint16_t off, int *x, int *y)
 {
     unsigned o = off & 0x3FFF;
@@ -121,7 +121,7 @@ static void slot_clear(actor_t *a, uint32_t key, int kind)
     a->bx1 = a->by1 = -1;
 }
 
-/* 배우 층의 점 하나가 줄었다 */
+/* One pixel of the actor layer went away */
 static void count_dec(int ai)
 {
     if (--actors[ai].count == 0)
@@ -137,7 +137,7 @@ static int find_key(uint32_t key)
     return -1;
 }
 
-/* 열쇠의 배우 칸 (없으면 빈 칸이나 오래 안 쓴 칸) */
+/* Actor slot for a key (if none, an empty slot or the least recently used one) */
 static int slot_for(uint32_t key, int kind)
 {
     int i = find_key(key), best = -1;
@@ -196,7 +196,7 @@ void actor_touch(uint16_t off)
         }
 }
 
-/* 화면 한 바이트를 옮길 때 배우 층의 점도 같이 (vram_move, 복사다) */
+/* When a screen byte is moved, move the actor-layer pixels with it (vram_move, it is a copy) */
 void actor_move(uint16_t dst, uint16_t src)
 {
     int dx, dy, sx, sy, k;
@@ -240,13 +240,13 @@ void actor_begin(int id)
     begin_key(0x10000u + (uint32_t)id, id == 0 ? AK_CAT : id == 1 ? AK_DOG : AK_SMALL);
 }
 
-/* gfx.c: 저장 버퍼를 둔 그리기는 저절로 배우로 (열쇠 = 저장 버퍼 자리) */
+/* gfx.c: drawing with a save buffer becomes an actor automatically (key = save buffer address) */
 void actor_auto_begin(uint16_t save)
 {
     begin_key(save, AK_SMALL);
 }
 
-/* ---- 거리장 (고양이의 모양 섞기) ------------------------------------------ */
+/* ---- Distance fields (shape blending for the cat) ------------------------------------------ */
 static void chamfer(float *d, int gw, int gh)
 {
     int x, y;
@@ -342,8 +342,8 @@ static uint8_t near_color(const snap_t *s, int qx, int qy)
 static double actor_alpha(const actor_t *a, double now);
 
 /* ---------------------------------------------------------------------------
- *  그리기가 끝났다: 모양을 떠 둔다.
- *  org_scr: 게임이 그린 자리 (화면 메모리 위치),  exact_x: 실제 x 좌표 (모르면 -1)
+ *  Drawing finished: capture the shape.
+ *  org_scr: position the game drew at (video memory offset),  exact_x: true x coordinate (-1 if unknown)
  * ------------------------------------------------------------------------- */
 static void end_slot(int ai, uint16_t org_scr, int exact_x, uint16_t src)
 {
@@ -357,7 +357,7 @@ static void end_slot(int ai, uint16_t org_scr, int exact_x, uint16_t src)
     sub = exact_x - ox;
     if (exact_x < 0 || sub < 0 || sub > 3)
         sub = 0;
-    /* 이 배우의 점 상자 */
+    /* this actor's pixel box */
     x0 = y0 = 1 << 20;
     x1 = y1 = -1;
     if (a->count)
@@ -374,19 +374,19 @@ static void end_slot(int ai, uint16_t org_scr, int exact_x, uint16_t src)
     if (x1 < 0)
         return;
     if (x1 - x0 >= SNAP || y1 - y0 >= SNAP) {
-        a->raw = 1;                     /* 너무 크다: 층의 점을 그대로 */
+        a->raw = 1;                     /* too big: use the layer pixels as is */
         a->prev.n = a->cur.n = 0;
         a->disp_ok = 0;
         return;
     }
     a->raw = 0;
     s.n = 0;
-    s.src = src == SCRATCH ? 0 : src;   /* 잘라 쓴 그림은 모른다 */
+    s.src = src == SCRATCH ? 0 : src;   /* a cut-out sprite is unknown */
     s.x0 = x0 - ox;
     s.y0 = y0 - oy;
     s.w = x1 - x0 + 1;
     s.h = y1 - y0 + 1;
-    s.ax = ox + sub + shift;            /* 잘린 그림은 몸의 실제 자리로 */
+    s.ax = ox + sub + shift;            /* a clipped sprite goes to the body's true position */
     s.ay = oy;
     s.x0 -= shift;
     for (y = 0; y < s.h; y++)
@@ -396,8 +396,8 @@ static void end_slot(int ai, uint16_t org_scr, int exact_x, uint16_t src)
             s.col[y * s.w + x] = on ? ocol[i] : 0;
             s.n += on;
         }
-    /* 같은 그림을 같은 자리에 다시 그린 것이면 그대로 (화면의 자리로 비교 - 잘려 들어오는
-       고양이를 다른 곳(빨랫줄)에서 다시 떠도 몸의 자리를 잃지 않게) */
+    /* Same sprite redrawn at the same position: keep it (compare by screen position - so a cat
+       entering clipped does not lose its body position when captured again elsewhere (clothesline)) */
     if (a->cur.n == s.n && a->cur.w == s.w && a->cur.h == s.h &&
         a->cur.x0 + a->cur.ax == s.x0 + s.ax && a->cur.y0 + a->cur.ay == s.y0 + s.ay &&
         !memcmp(a->cur.in, s.in, (size_t)(s.w * s.h)) && !memcmp(a->cur.col, s.col, (size_t)(s.w * s.h)))
@@ -408,8 +408,8 @@ static void end_slot(int ai, uint16_t org_scr, int exact_x, uint16_t src)
         if (s.ax != a->cur.ax || s.ay != a->cur.ay) {
             double d;
             a->dt_avg = a->dt_avg > 0 ? a->dt_avg * 0.6 + dt * 0.4 : dt;
-            /* 원판은 같은 거리를 들쭉날쭉한 간격으로 옮긴다 (불독은 50ms, 117ms 번갈아).
-               최근 걸음의 평균 빠르기를 재 두었다가 그 빠르기로 고르게 미끄러진다. */
+            /* The original moves the same distance at uneven intervals (bulldog alternates 50ms, 117ms).
+               Measure the average speed of recent steps and glide evenly at that speed. */
             d = fabs(s.ax - a->cur.ax) + fabs(s.ay - a->cur.ay);
             if (dt > 1000.0 && dt < 400000.0) {
                 double v = d / dt;
@@ -420,9 +420,9 @@ static void end_slot(int ai, uint16_t org_scr, int exact_x, uint16_t src)
         a->dt_avg = 0;
         a->vel = 0;
     }
-    /* 순간이동: 멀리 뛰었다, 한동안 안 보이다 다시 나왔다, 불독이 달리기와 이어지지
-       않는 그림(싸움 먼지)으로 바뀌었다 -> 새 자리, 새 그림을 바로 */
-    lim = a->shifted || a->glide ? 60 : 20;  /* 가장자리에서 나오는 동안은 보이는 자리가 뒤처져 있다 */
+    /* Teleport: jumped far, reappeared after being gone a while, or the bulldog switched to a sprite
+       that does not continue its run (fight dust) -> new position, new sprite immediately */
+    lim = a->shifted || a->glide ? 60 : 20;  /* while coming out from the edge the displayed position lags behind */
     if ((entering || a->shifted) && !a->glide) {
         a->glide = 1;
         a->glide_t0 = actor_clock;
@@ -438,7 +438,7 @@ static void end_slot(int ai, uint16_t org_scr, int exact_x, uint16_t src)
         a->disp_ok = 1;
         a->td = actor_clock;
         a->vel = 0;
-        a->cur.n = 0;                   /* 앞 모양은 버린다 */
+        a->cur.n = 0;                   /* discard the previous shape */
     }
     a->d0 = fabs(s.ax - a->dispx) + fabs(s.ay - a->dispy);
     a->prev = a->cur;
@@ -465,15 +465,15 @@ void actor_auto_end(uint16_t org_scr, uint16_t src)
         end_slot(ai, org_scr, -1, src);
 }
 
-/* 열쇠로 직접 (물고기, 수컷 고양이) */
+/* Directly by key (fish, tomcat) */
 void actor_begin_key(uint32_t key)
 {
     begin_key(key, AK_SMALL);
 }
 
 /* ---------------------------------------------------------------------------
- *  빨랫줄이 한 칸(4점) 흘렀다: 줄 띠(src 부터 16줄)를 화면에서 1점씩 이어 민다
- *  dir = +1 오른쪽, -1 왼쪽
+ *  Clothesline scrolled one cell (4 pixels): push the line strip (16 lines from src) on screen 1 pixel at a time
+ *  dir = +1 right, -1 left
  * ------------------------------------------------------------------------- */
 void actor_line_scroll(int line, uint16_t src, int dir)
 {
@@ -507,14 +507,14 @@ static void compose_bands(uint8_t *frame, double now)
         al = (now - b->t) / (b->dt * 1.1);
         if (al >= 1.0 || al < 0)
             continue;
-        o = (int)floor(4.0 * (1.0 - al) + 0.5);         /* 아직 덜 온 거리 */
+        o = (int)floor(4.0 * (1.0 - al) + 0.5);         /* distance not yet covered */
         if (!o)
             continue;
         for (y = b->y0; y < b->y0 + 16 && y < H; y++) {
             uint8_t *r = frame + y * W;
             memcpy(row, r, W);
             for (x = 0; x < W; x++) {
-                int sx = x + o * b->dir;              /* 흐르기 전 자리에서 */
+                int sx = x + o * b->dir;              /* from the position before scrolling */
                 r[x] = row[sx < 0 ? 0 : sx >= W ? W - 1 : sx];
             }
         }
@@ -522,7 +522,7 @@ static void compose_bands(uint8_t *frame, double now)
 }
 
 /* ---------------------------------------------------------------------------
- *  화면 합치기
+ *  Screen compose
  * ------------------------------------------------------------------------- */
 static double actor_alpha(const actor_t *a, double now)
 {
@@ -538,9 +538,9 @@ static double actor_alpha(const actor_t *a, double now)
     return al < 0 ? 0 : al > 1 ? 1 : al;
 }
 
-/* 움직이는 것이 있나.  게임 고리가 한 바퀴마다 묻기 때문에 값싸게 (느린 486 에서도
-   고리가 8088 속도를 따라가야 한다).  실제 판단은 화면을 합칠 때 해 두고, 여기서는
-   "언제까지 움직인다"만 본다. */
+/* Is anything moving?  The game loop asks every iteration, so keep it cheap (even on a slow 486
+   the loop must keep up with 8088 speed).  The real decision is made when the screen is composed; here
+   we only check "moving until when". */
 double actor_busy_until;
 
 int actor_busy(double now)
@@ -548,7 +548,7 @@ int actor_busy(double now)
     return now < actor_busy_until;
 }
 
-/* 화면을 합치면서: 아직 움직이는 것이 있으면 다음 화면도 내보내게 */
+/* While composing: if something is still moving, have the next frame sent out too */
 static void busy_check(double now)
 {
     int i;
@@ -568,7 +568,7 @@ static void busy_check(double now)
             actor_busy_until = now + 34000.0;
             return;
         }
-        /* 지워진 뒤 잠깐 앞 모양을 보여 주는 중: 끝난 화면도 한 번 더 내보내야 한다 */
+        /* briefly showing the previous shape after it was erased: the finished frame must be sent once more */
         if (!a->count && !a->raw && a->cur.n && now - a->t_gone < GRACE + 20000.0) {
             actor_busy_until = now + 34000.0;
             return;
@@ -608,7 +608,7 @@ static uint8_t nearest_pal(int r, int g, int b)
     return (uint8_t)best;
 }
 
-/* 임계 감쇠 스프링 (속도까지 이어지게 쫓는다) */
+/* Critically damped spring (follows continuously, including velocity) */
 static void smooth_damp(double *x, double *v, double target, double smooth, double dt)
 {
     double om = 2.0 / smooth, e = om * dt;
@@ -623,7 +623,7 @@ static void smooth_damp(double *x, double *v, double target, double smooth, doub
     }
 }
 
-/* 고양이가 빨랫줄에 서 있나 (골목, 발이 세 줄 가운데 하나의 높이) */
+/* Is the cat standing on a clothesline (alley, feet at the height of one of the three lines) */
 static int cat_on_clothesline(void)
 {
     int i;
@@ -648,7 +648,7 @@ static void compose_actor(uint8_t *frame, double now, int ai)
     int x, y, bx, by, qx0, qy0, qx1, qy1, gw, gh, morph;
 
     if (a->raw) {
-        /* 너무 크다: 층의 점을 그대로 */
+        /* too big: use the layer pixels as is */
         for (y = a->by0 < 0 ? 0 : a->by0; y <= a->by1 && y < H; y++)
             for (x = a->bx0 < 0 ? 0 : a->bx0; x <= a->bx1 && x < W; x++)
                 if (owner[y * W + x] == ai + 1)
@@ -665,7 +665,7 @@ static void compose_actor(uint8_t *frame, double now, int ai)
         make_sdf(p);
         make_sdf(c);
     }
-    /* 보이는 자리: 실제 자리를 스프링으로 쫓는다 */
+    /* displayed position: follows the true position with a spring */
     dy_prev = a->dispy;
     dtc = now - a->td;
     if (dtc < 0)
@@ -676,20 +676,20 @@ static void compose_actor(uint8_t *frame, double now, int ai)
     {
         double ox = a->dispx, oy = a->dispy;
         smooth_damp(&a->dispx, &a->velx, c->ax, kind_tau[a->kind], dtc);
-        /* 고양이 말고는 최근 걸음의 빠르기를 넘지 않게 (원판의 들쭉날쭉한 걸음을 고르게) */
+        /* except for the cat, do not exceed the speed of recent steps (smooths the original's uneven steps) */
         if (a->kind != AK_CAT && a->vel > 0 && !a->glide) {
             double mx = a->vel * 1.35 * dtc + 0.35;
             double rem = fabs(c->ax - ox) + fabs(c->ay - oy);
             if (rem > 20.0)
-                mx = a->vel * 3.0 * dtc + 0.35;     /* 많이 뒤처졌으면 빨리 따라간다 */
+                mx = a->vel * 3.0 * dtc + 0.35;     /* if far behind, catch up faster */
             if (a->dispx - ox > mx)
                 a->dispx = ox + mx;
             else if (ox - a->dispx > mx)
                 a->dispx = ox - mx;
         }
         if (a->glide) {
-            /* 원판은 머리 조각 뒤에 몸을 50ms 만에 24점 내민다 - 걷는 빠르기로 */
-            /* 곧 조작할 수 있으니 조금씩 빨라져 따라잡는다 */
+            /* the original pushes the body out 24 pixels behind the head piece in 50ms - at walking speed */
+            /* control comes soon, so speed up gradually to catch up */
             double mx = actor_title ? GLIDE_V * (1.0 + (now - a->glide_t0) / 250000.0)
                                     : GLIDE_V * 1.8 * (1.0 + (now - a->glide_t0) / 120000.0);
             mx *= dtc / 1000000.0;
@@ -712,10 +712,10 @@ static void compose_actor(uint8_t *frame, double now, int ai)
     }
     dx = a->dispx;
     dy = a->dispy;
-    /* 섞지 않는 배우: 앞 그림 -> (사이 그림) -> 새 그림 */
+    /* non-blending actors: previous sprite -> (in-between sprite) -> new sprite */
     if (!kind_morph[a->kind] && p->n) {
         double rem = fabs(c->ax - dx) + fabs(c->ay - dy);
-        double prog = a->d0 > 0.5 ? 1.0 - rem / a->d0 : al;    /* 제자리 걸음은 시간 비율로 */
+        double prog = a->d0 > 0.5 ? 1.0 - rem / a->d0 : al;    /* stepping in place uses the time ratio */
         const tween_t *t = (p->src && c->src) ? tween_find(p->src, c->src) : NULL;
         if (t && prog > 0.2 && prog < 0.8)
             tw = t;
@@ -769,7 +769,7 @@ static void compose_actor(uint8_t *frame, double now, int ai)
             gcol[(y - qy0) * gw + (x - qx0)] = col;
         }
 
-    /* 빨랫줄에 매달린 고양이, 방 안과 첫 화면의 고양이는 배경과 구별되게 한 점 테두리 */
+    /* the cat hanging on a clothesline, in a room or on the title screen gets a one-pixel outline to stand out from the background */
     if (a->key == 0x10000u &&
         (actor_title || cat_on_clothesline() || (room != ROOM_ALLEY && theme_room == room))) {
         static uint8_t line_col;
@@ -791,14 +791,14 @@ static void compose_actor(uint8_t *frame, double now, int ai)
             if (gcol[y * gw + x] && sx >= 0 && sx < W && sy >= 0 && sy < H)
                 frame[sy * W + sx] = gcol[y * gw + x];
         }
-    a->dx0 = bx + qx0 - 1; a->dy0 = by + qy0 - 1;      /* 테두리까지 */
+    a->dx0 = bx + qx0 - 1; a->dy0 = by + qy0 - 1;      /* including the outline */
     a->dx1 = bx + qx1 + 1; a->dy1 = by + qy1 + 1;
 }
 
 /* ---------------------------------------------------------------------------
- *  화면을 합치기 전에: 이번에 배우 때문에 다시 칠해야 할 사각형 (바뀐 곳만 칠한다)
- *  지난 프레임에 그린 자리와, 이번에 그릴 만한 자리(보이는 자리와 실제 자리 사이)를
- *  모두 넣는다.
+ *  Before composing the screen: rectangles to repaint because of actors this time (only changed areas are painted)
+ *  Adds both the area drawn last frame and the area that may be drawn this time (between the displayed and true
+ *  positions).
  * ------------------------------------------------------------------------- */
 void actor_prepare(double now)
 {
@@ -809,7 +809,7 @@ void actor_prepare(double now)
         if (theme_room == ROOM_ALLEY && b->dt > 0 && b->t > 0 &&
             now - b->t < b->dt * 1.1 + 34000.0)
             for (y = b->y0; y < b->y0 + 16; y++)
-                vram_dirty_span(y, 0, W - 1);       /* 흐르는 빨랫줄 띠 */
+                vram_dirty_span(y, 0, W - 1);       /* scrolling clothesline strip */
     }
     for (i = 0; i < MAX_ACT; i++) {
         actor_t *a = &actors[i];
@@ -817,7 +817,7 @@ void actor_prepare(double now)
 
         if (!a->used)
             continue;
-        if (a->dx1 >= a->dx0)                       /* 지난 프레임에 그린 자리 */
+        if (a->dx1 >= a->dx0)                       /* area drawn last frame */
             for (y = a->dy0; y <= a->dy1; y++)
                 vram_dirty_span(y, a->dx0, a->dx1);
         if (!a->count && !(!a->raw && a->cur.n && now - a->t_gone < GRACE))
@@ -859,11 +859,11 @@ void actor_compose(uint8_t *frame, double now)
     compose_bands(frame, now);
     for (i = 0; i < MAX_ACT; i++) {
         actor_t *a = &actors[i];
-        /* 지웠다 다시 그리는 사이(원판의 깜빡임)에는 앞 모양을 계속 보여 준다 */
+        /* between erase and redraw (the original's flicker) keep showing the previous shape */
         if (a->used && (a->count || (!a->raw && a->cur.n && now - a->t_gone < GRACE)))
             order[n++] = i;
     }
-    /* 그린 순서대로 (나중에 그린 것이 위) */
+    /* in drawing order (later drawn is on top) */
     for (i = 1; i < n; i++)
         for (j = i; j > 0 && actors[order[j - 1]].seq > actors[order[j]].seq; j--) {
             int t = order[j];

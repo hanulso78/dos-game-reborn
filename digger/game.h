@@ -1,4 +1,4 @@
-/* game.h - 게임 모듈끼리 부르는 함수 */
+/* game.h - functions called between game modules */
 #ifndef GAME_H
 #define GAME_H
 #include "dig.h"
@@ -169,8 +169,8 @@ void strcat_dsc(u16 d, const char *s);
 void utoa16(char *buf, i16 n);
 i32  lmul(i32 a, i32 b);
 
-/* 플랫폼 */
-void sys_idle(void);           /* 기다리는 고리 안에서 (인터럽트 흉내, 시험판의 키 넣기) */
-void sys_delay_loop(int n);    /* 원본 66E1 안의 빈 고리 (n 번) */
-void sys_pulse(u16 n);         /* 스피커 펄스 폭 (loop n) */
+/* platform */
+void sys_idle(void);           /* inside waiting loops (interrupt emulation, test build key injection) */
+void sys_delay_loop(int n);    /* empty loop inside original 66E1 (n times) */
+void sys_pulse(u16 n);         /* speaker pulse width (loop n) */
 #endif

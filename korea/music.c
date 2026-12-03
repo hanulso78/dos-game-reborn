@@ -1,14 +1,14 @@
 /* ============================================================================
- *  music.c  -  배경음악, 원판 그대로 PC 스피커  (원래 KOR-BGM.C)  ->  KOREA.EXE
+ *  music.c  -  background music, PC speaker as in the original  (original KOR-BGM.C)  ->  KOREA.EXE
  * ========================================================================== */
 #include "korea.h"
 
-/* 원판에는 곡 바꾸기가 없다 - 게임 중 F1 로 켜고 끄는 한 곡뿐 */
+/* The original has no song switching - just one song toggled with F1 during play */
 void music_init(void)       { }
 void music_play(int song)   { (void)song; }
 void music_poll(void)       { }
 
-/* 효과음 - 원판 그대로 PC 스피커.  보너스를 점수로 바꿀 때 200Hz 를 한 틱 */
+/* Sound effect - PC speaker as in the original.  200Hz for one tick when converting bonus to score */
 void music_effect(int effect)
 {
     if (effect == EFFECT_BONUS_COUNT)
@@ -16,10 +16,10 @@ void music_effect(int effect)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: music_play  (KOR-BGM.C:41, 01BC)
- *  시계 한 틱(1/18.2초)마다 wait_tick 이 부른다.
- *  bgm_score 는 (음 번호, 길이) 쌍이고, 길이만큼 틱이 지나면 다음 음으로 간다.
- *  소리를 켤 때마다 주파수를 1Hz 씩 올려서 음이 살짝 떨리게 들린다(원본대로).
+ *  original: music_play  (KOR-BGM.C:41, 01BC)
+ *  Called by wait_tick every clock tick (1/18.2 s).
+ *  bgm_score is (note number, length) pairs; after length ticks it moves to the next note.
+ *  Each time the sound is turned on the frequency goes up by 1Hz, so the note wavers slightly (as in the original).
  * ------------------------------------------------------------------------- */
 void bgm_tick(void)
 {

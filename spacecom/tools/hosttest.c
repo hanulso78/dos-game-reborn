@@ -1,9 +1,9 @@
-/* hosttest.c - 옮긴 C 를 윈도우(호스트)에서 키 대본대로 돌려 폴마다 상태를 적는다 (tools/emu.py 와 대조)
+/* hosttest.c - runs the translated C on Windows (host) following a key script and logs state at every poll (compared with tools/emu.py)
  *
- *   hosttest 대본.txt 최대틱 기록.txt|- [틱:이름.bmp ...]
- *   대본 줄: "틱 +키 [누름틱]"  또는 "틱 스캔16진"   (키: enter up down left right space esc a..z 0..9 f1..f10)
- *   기록 줄 (폴마다, EVERY 번에 한 번): 폴번호 틱 irq AX BX CX DX SI DI BP SP CS DS ES SS 메모리CRC CGA CRC
- *   틱 = 원판 타이머 910Hz.  폴마다 한 틱 (plat_due 가 늘 참).
+ *   hosttest script.txt max_ticks log.txt|- [tick:name.bmp ...]
+ *   Script lines: "tick +key [hold ticks]"  or "tick scan-hex"   (keys: enter up down left right space esc a..z 0..9 f1..f10)
+ *   Log lines (per poll, once every EVERY): poll# tick irq AX BX CX DX SI DI BP SP CS DS ES SS memoryCRC CGA CRC
+ *   tick = original timer 910Hz.  One tick per poll (plat_due is always true).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,7 +48,7 @@ static uint32_t crc32(const uint8_t *p, uint32_t n, uint32_t c)
     return ~c;
 }
 
-/* CGA 모드 4/5 네 색 (tools/emu.py cga_rgb 와 같게) */
+/* The four colors of CGA modes 4/5 (same as cga_rgb in tools/emu.py) */
 static void cga_pal(uint8_t pal[4][3])
 {
     static const uint8_t base[16][3] = {{0, 0, 0}, {0, 0, 170}, {0, 170, 0}, {0, 170, 170}, {170, 0, 0}, {170, 0, 170},
@@ -270,7 +270,7 @@ int main(int argc, char **argv)
 }
 
 #ifdef SCTRACE
-/* 명령마다 추적: 처음 TRACEN 개를 _trace_host.txt 로 (tools/itrace.py 와 대조) */
+/* Per-instruction trace: the first TRACEN to _trace_host.txt (compared with tools/itrace.py) */
 void sc_trace(uint32_t a)
 {
     static FILE *tf;

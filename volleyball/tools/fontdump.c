@@ -1,4 +1,4 @@
-/* DOSBox 의 BIOS ROM 8x8 글꼴(F000:FA6E, 128 글자)을 ROMFONT.BIN 으로 */
+/* DOSBox's BIOS ROM 8x8 font (F000:FA6E, 128 characters) to ROMFONT.BIN */
 #include <stdio.h>
 #include <sys/movedata.h>
 #include <go32.h>

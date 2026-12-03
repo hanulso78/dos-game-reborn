@@ -1,14 +1,14 @@
 /* ============================================================================
- *  orrt.c  -  옮긴 코드의 런타임: 메모리 초기화, BIOS/DOS 흉내, 포트, 폴 지점
+ *  orrt.c  -  runtime for the translated code: memory init, BIOS/DOS emulation, ports, poll points
  * ----------------------------------------------------------------------------
- *  tools/emu.py 와 한 동작씩 같게 한다 (같은 키 대본이면 폴마다 레지스터와 메모리가 같다).
+ *  Behaves step for step like tools/emu.py (with the same key script, registers and memory match at every poll).
  *
- *  시계: Off-Road 는 인터럽트를 걸지 않는다.  주 되돌이가 한 프레임을 그리고 "mov cx,[004C]
- *        / loop $" 로 쉬고 BIOS 자판 버퍼(0040:001A/001C)를 직접 들여다본다.  옮긴 C 는
- *        프레임 끝(폴 지점)마다 틱 하나를 흘리고 그 틱까지 들어온 스캔 코드를 BIOS int 9
- *        흉내로 자판 버퍼에 넣는다.  int 16h AH=0 이 빈 버퍼를 읽으려 하면 키가 올 때까지 폴.
- *  화면: 처음 안내/등록 화면은 글자 모드 3 (int 10h AH=0Ah, int 21h AH=09h) -> B800 글자
- *        메모리에 흉내 낸다.  게임은 CGA 모드 4 에 직접 그린다.
+ *  Clock: Off-Road installs no interrupts.  The main loop draws a frame, rests with "mov cx,[004C]
+ *        / loop $" and peeks at the BIOS keyboard buffer (0040:001A/001C) directly.  The translated C
+ *        advances one tick at each frame end (poll point) and puts the scan codes received up to that tick into
+ *        the keyboard buffer by emulating BIOS int 9.  If int 16h AH=0 tries to read an empty buffer, it polls until a key arrives.
+ *  Screen: the initial info/registration screens are text mode 3 (int 10h AH=0Ah, int 21h AH=09h) -> emulated in
+ *        B800 text memory.  The game draws directly in CGA mode 4.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,7 +44,7 @@ void or_run_code(void);
 static int k_ctrl, k_shift, k_alt;
 static jmp_buf exit_jmp;
 
-/* 스캔 코드 -> 아스키 (tools/emu.py ASCII 와 같은 표) */
+/* Scan code -> ASCII (same table as tools/emu.py ASCII) */
 static uint8_t ascii_of[128];
 
 static void make_ascii(void)
@@ -145,7 +145,7 @@ static void or_exit(int code)
     longjmp(exit_jmp, 1);
 }
 
-/* ---- 잘못 ---- */
+/* ---- errors ---- */
 void or_fault(uint32_t at, int why)
 {
     char b[120];
@@ -163,7 +163,7 @@ uint32_t or_unknown(uint32_t key)
     return 0;
 }
 
-/* ---- BIOS int 9: 스캔 코드 -> 자판 버퍼 0040:001E-003D (tools/emu.py bios_key 와 같게) ---- */
+/* ---- BIOS int 9: scan code -> keyboard buffer 0040:001E-003D (same as tools/emu.py bios_key) ---- */
 static void bios_key(uint8_t sc)
 {
     uint8_t k = sc & 0x7F, a;
@@ -193,12 +193,12 @@ static void bios_key(uint8_t sc)
     tail = r16(0x41C);
     nt = (uint16_t)(tail + 2 >= 0x3E ? 0x1E : tail + 2);
     if (nt == r16(0x41A))
-        return;                 /* 가득 (BIOS 는 삑) */
+        return;                 /* full (BIOS beeps) */
     w16(0x400 + tail, (uint16_t)((k << 8) | a));
     w16(0x41C, nt);
 }
 
-/* ---- 폴 지점: 틱 하나 + 그 틱까지 온 키를 BIOS 버퍼로 ---- */
+/* ---- poll point: one tick + keys received up to that tick into the BIOS buffer ---- */
 int or_poll(void)
 {
     int k;
@@ -227,7 +227,7 @@ void or_spin(uint32_t n)
     plat_spin();
 }
 
-/* ---- 포트 ---- */
+/* ---- ports ---- */
 void io_out(uint16_t port, uint8_t v)
 {
     switch (port) {
@@ -253,7 +253,7 @@ uint8_t io_in(uint16_t port)
     return 0xFF;
 }
 
-/* ---- 글자 모드 (2/3): 80x25, B800 글자+속성 ---- */
+/* ---- text mode (2/3): 80x25, B800 chars+attributes ---- */
 static int is_text(void)
 {
     return or_vmode <= 3 || or_vmode == 7;
@@ -304,7 +304,7 @@ static void text_tty(uint8_t ch)
     M[0x451] = (uint8_t)row;
 }
 
-/* ---- BIOS 글자 (그림 모드 4/5): tools/emu.py gchar 와 같게 ---- */
+/* ---- BIOS characters (graphics mode 4/5): same as tools/emu.py gchar ---- */
 static void gchar(uint8_t ch, uint8_t attr, int count, int tty)
 {
     int col = M[0x450], row = M[0x451], k, y, b;

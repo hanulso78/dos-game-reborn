@@ -1,4 +1,4 @@
-# 훑은 코드를 089D: 오프셋으로 늘어놓기 -> _list.txt
+# List scanned code by 089D: offset -> _list.txt
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan, image

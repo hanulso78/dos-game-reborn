@@ -1,5 +1,5 @@
 #!/bin/sh
-# 호스트(윈도우, MSYS2 mingw gcc) 시험판: hosttest.exe
+# Host (Windows, MSYS2 mingw gcc) test build: hosttest.exe
 #   sh build_host.sh
 set -e
 cd "$(dirname "$0")"
@@ -14,7 +14,7 @@ for f in soc_in soc_out socimg_in socimg_out socrt vga socfast; do
 done
 $CC -o hosttest.exe tools/hosttest.c obj_host/soc_in.o obj_host/soc_out.o obj_host/socimg_in.o obj_host/socimg_out.o obj_host/socrt.o obj_host/vga.o obj_host/socfast.o
 echo built hosttest.exe
-# 256색 개선판 시험판: hostvga.exe
+# 256-color remaster test build: hostvga.exe
 CV="gcc -O1 -w -DSOCVGA -DSOCDBG"
 for f in soc_in soc_out vga socvga socrt socfast; do
     if [ ! -f obj_host/$f.vo ] || [ $f.c -nt obj_host/$f.vo ] || [ cpu.h -nt obj_host/$f.vo ] || [ socvga.h -nt obj_host/$f.vo ]; then

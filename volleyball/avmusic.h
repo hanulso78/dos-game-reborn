@@ -1,4 +1,4 @@
-/* avmusic.h - VGA 판 배경음악 (avmusic.c) */
+/* avmusic.h - background music for the VGA version (avmusic.c) */
 #ifndef AVMUSIC_H
 #define AVMUSIC_H
 

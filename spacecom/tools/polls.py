@@ -1,7 +1,7 @@
-# 폴 지점: 인터럽트(타이머 910Hz / 자판) 만이 풀 수 있는 기다림
-#   1) 뒤로 가는 조건 분기 중 몸통이 메모리 읽기/비교뿐인 것 (쓰기, 호출, 포트 없음)
-#   2) polls.txt 에 손으로 적은 것 ("OOOO 머리OOOO": 그 분기가 머리로 돌아갈 때)
-#   int 16h 는 따로 (asm2c/emu 가 int 16h 자리마다 폴한다: INT16 규칙)
+# Poll points: waits that only an interrupt (timer 910Hz / keyboard) can release
+#   1) backward conditional branches whose body only reads/compares memory (no writes, calls or ports)
+#   2) those written by hand in polls.txt ("OOOO headOOOO": when that branch goes back to the head)
+#   int 16h is separate (asm2c/emu poll at every int 16h spot: the INT16 rule)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan, image

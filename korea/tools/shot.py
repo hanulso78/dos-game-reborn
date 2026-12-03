@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""DOSBox 로 게임을 띄우고 창을 바깥에서 찍는다 (게임 쪽은 손대지 않는다).
+"""Launch the game in DOSBox and capture its window from outside (the game itself is untouched).
 
-   쓰는 법 :  python tools/shot.py             네 장 모두 docs/ 에 만든다
-              python tools/shot.py title_vga   한 장만
+   Usage :  python tools/shot.py             makes all four in docs/
+            python tools/shot.py title_vga   just one
 
-   DOSBox 창을 띄우고, 키를 몇 개 넣어 원하는 화면까지 간 다음,
-   DOSBox 자체 화면 저장(Ctrl+F5)으로 그림을 받는다.  소리는 끄고 돌린다.
-   키를 넣을 때 DOSBox 창이 잠깐 앞으로 올라온다.
+   Opens the DOSBox window, sends a few keys to reach the wanted screen,
+   then takes the picture with DOSBox's own screenshot (Ctrl+F5).  Runs with sound off.
+   The DOSBox window briefly comes to the front while keys are sent.
 """
 import os, sys, time, glob, shutil, subprocess, tempfile
 
@@ -14,7 +14,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 DOSBOX = os.environ.get('DOSBOX', r'D:\Works\dos-dev-system\dosbox\dosbox.exe')
 OUT = os.path.join(ROOT, 'docs')
 
-#  이름            뜰 명령        보낼 키            기다릴 초(띄운 뒤, 키 보낸 뒤)
+#  name            launch cmd     keys to send       seconds to wait (after launch, after keys)
 SHOTS = [
     ('title_vga',  'koreavga',    '',                 7, 0),
     ('play_vga',   'koreavga',    '{ENTER}',          7, 9),
@@ -42,10 +42,10 @@ C:
 exit
 '''
 
-#  SDL 은 창이 앞에 있을 때만 키를 받는다.  그래서 DOSBox 창을 앞으로 끌어와
-#  (여러 번 시도한다) 그 창이 앞에 있는 게 확인될 때만 키를 보낸다.
-#  화면은 DOSBox 자체 캡처(Ctrl+F5)로 받는다 - 게임 해상도 그대로 나오고
-#  다른 창이 위에 겹쳐 있어도 상관없다.
+#  SDL only receives keys while its window is in front.  So the DOSBox window is pulled to the front
+#  (trying several times) and keys are sent only once it is confirmed to be in front.
+#  The image comes from DOSBox's own capture (Ctrl+F5) - it is at the game's resolution
+#  and other windows overlapping it do not matter.
 PS = r'''
 Add-Type -AssemblyName System.Windows.Forms,Microsoft.VisualBasic
 Add-Type @"
@@ -67,7 +67,7 @@ $h=$p.MainWindowHandle
 if($h -eq 0){Write-Output "no window";exit}
 $SEND='SENDKEYS'
 $ok=$false
-for($i=0;$i -lt 20 -and -not $ok;$i++){                         # 앞으로 끌어오기, 될 때까지
+for($i=0;$i -lt 20 -and -not $ok;$i++){                         # bring to front, until it works
   $fgw=[W]::GetForegroundWindow()
   $fgt=[W]::GetWindowThreadProcessId($fgw,[IntPtr]::Zero)
   [void][W]::AttachThreadInput($fgt,[W]::GetCurrentThreadId(),$true)
@@ -80,20 +80,20 @@ for($i=0;$i -lt 20 -and -not $ok;$i++){                         # 앞으로 끌�
   $q=0; [void][W]::GetWinPid([W]::GetForegroundWindow(),[ref]$q)
   $ok = ($q -eq DOSPID)
 }
-if(-not $ok){Write-Output "not focused";exit}                   # 키가 남의 창으로 가면 안 된다
-function Send-Key($k){                                          # 보내기 직전에 다시 확인
+if(-not $ok){Write-Output "not focused";exit}                   # keys must not go to another window
+function Send-Key($k){                                          # check again right before sending
   $q=0; [void][W]::GetWinPid([W]::GetForegroundWindow(),[ref]$q)
   if($q -ne DOSPID){Write-Output "focus lost";exit}
   [System.Windows.Forms.SendKeys]::SendWait($k)
 }
-foreach($k in $SEND.Split(',')){                                # 한 키씩 천천히
+foreach($k in $SEND.Split(',')){                                # one key at a time, slowly
   if($k -ne ''){
     Send-Key $k
     Start-Sleep -Milliseconds 700
   }
 }
 Start-Sleep -Milliseconds AFTERMS
-Send-Key "^{F5}"                                                # DOSBox 화면 저장
+Send-Key "^{F5}"                                                # DOSBox screenshot
 Start-Sleep -Milliseconds 1500
 Write-Output "ok"
 '''
@@ -113,7 +113,7 @@ def shoot(name, cmd, keys, wait, after):
     open(sc, 'w').write(ps)
     r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', sc],
                        capture_output=True, text=True)
-    subprocess.run(['taskkill', '/PID', str(p.pid), '/F'], capture_output=True)   # 내가 띄운 것만 닫는다
+    subprocess.run(['taskkill', '/PID', str(p.pid), '/F'], capture_output=True)   # close only the one we launched
     got = sorted(glob.glob(os.path.join(cap, '*.png')))
     if got:
         shutil.copyfile(got[-1], out)
@@ -127,7 +127,7 @@ def main():
     for s in SHOTS:
         if want and s[0] not in want:
             continue
-        for _ in range(4):              # 남의 창이 포커스를 뺏으면 다시 해 본다
+        for _ in range(4):              # retry if another window steals focus
             if shoot(*s):
                 break
             time.sleep(3)

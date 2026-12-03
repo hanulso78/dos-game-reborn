@@ -1,16 +1,16 @@
-# 폴 지점 (틱 하나가 흐르는 곳)
-#   Off-Road 는 타이머/자판 인터럽트를 걸지 않는다.  주 되돌이가 한 프레임 일을 하고
-#   "mov cx,[004C] / loop $" 로 CPU 속도만큼 쉰 뒤 BIOS 자판 버퍼를 들여다본다.
-#   그래서 프레임 끝의 빈 되돌이 앞이 폴 지점 (= 틱): 거기서 자판 스캔 코드를 BIOS 버퍼에 넣는다.
-#     0633 주 되돌이 (게임), 078B 제목 되돌이
-#   int 16h AH=0 (키 기다림) 자리는 키가 올 때까지 폴한다.
+# Poll points (where one tick passes)
+#   Off-Road installs no timer/keyboard interrupts.  The main loop does one frame of work,
+#   rests for CPU speed with "mov cx,[004C] / loop $", then peeks at the BIOS keyboard buffer.
+#   So the poll point (= tick) is just before the end-of-frame empty loop: keyboard scan codes go into the BIOS buffer there.
+#     0633 main loop (game), 078B title loop
+#   int 16h AH=0 (key wait) spots poll until a key arrives.
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan, image
 
 B = image.CSEG * 16
 POLLAT = [B + 0x06AF, B + 0x0794]
-# 제자리 빈 되돌이 (loop $): 옮긴 C 는 CX = 0 으로 끝낸다 (시간은 sys_dos 가 틱으로 맞춤)
+# In-place empty loops (loop $): the translated C finishes with CX = 0 (time is matched in ticks by sys_dos)
 SPINS = sorted(a for a, i in scan.code.items()
                if i.mnemonic == 'loop' and (i.operands[0].imm & 0xFFFFF) == a)
 POLLS = []

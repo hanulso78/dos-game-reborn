@@ -1,14 +1,14 @@
 /* ============================================================================
- *  socvga.c  -  256색 개선판: 점 음영 층과 문맥, 팔레트 램프, 화면 합성
+ *  socvga.c  -  256-color remaster: pixel shade layer and context, palette ramps, screen compositing
  * ----------------------------------------------------------------------------
- *  원판 드라이버가 EGA 에 그리는 것은 그대로 두고 (게임 상태가 원판과 한 바이트도 안 다르게),
- *  점마다 음영(0..15, 8 = 원래 색)을 더 적는다.  음영은 '지금 그리는 것'(문맥)에 따라:
- *    경기장 타일   경기장 전체 좌표 (타일 지도 위치로 안다) -> 잔디 깎은 줄무늬, 결, 선의 빛
- *    스프라이트    프레임 안 좌표 -> 입체감 (SOCVGA.DAT 의 음영 지도, 없으면 위아래 빛)
- *    글자          글자 안 줄 -> 금속 같은 세로 그러데이션
- *    채우기        사각형 안 줄 -> 위가 밝고 아래가 어두운 판
- *  화면 색 = EGA 색(0..15) * 16 + 음영.  팔레트는 지금 ATC 의 EGA 64 색을 다듬은 바탕색에서
- *  어두운 쪽은 차갑게, 밝은 쪽은 따뜻하게 16 단계로 편다.
+ *  What the original driver draws to the EGA is left as is (so game state never differs from the original by a single byte),
+ *  and a shade (0..15, 8 = original color) is recorded per pixel as well.  The shade depends on 'what is being drawn' (the context):
+ *    pitch tiles   whole-pitch coordinates (known from the tile map position) -> mowed grass stripes, texture, line highlights
+ *    sprites       coordinates within the frame -> depth (shade maps in SOCVGA.DAT, otherwise top/bottom light)
+ *    text          row within the glyph -> metallic vertical gradient
+ *    fills         row within the rectangle -> panel lighter at the top, darker at the bottom
+ *  Screen color = EGA color (0..15) * 16 + shade.  The palette spreads the current ATC's EGA 64 colors, refined as base colors,
+ *  into 16 steps: cooler toward dark, warmer toward light.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,36 +19,36 @@
 
 int socvga_on;
 int vga_movs;
-void (*socvga_sound)(int ax, int si);   /* 소리 갈고리 (도스판: socsnd_trigger) */
-void (*socvga_kick)(void);              /* 공이 발을 떠날 때 (도스판: socsnd_kick) */
-void (*socvga_foul)(void);              /* 심판 판정 문구가 뜰 때 (도스판: socsnd_foul) */
-void (*socvga_restart)(int type);       /* 실외 재개 공 놓기 (도스판: socsnd_restart) */
+void (*socvga_sound)(int ax, int si);   /* sound hook (DOS build: socsnd_trigger) */
+void (*socvga_kick)(void);              /* when the ball leaves the foot (DOS build: socsnd_kick) */
+void (*socvga_foul)(void);              /* when a referee call text appears (DOS build: socsnd_foul) */
+void (*socvga_restart)(int type);       /* outdoor restart ball placement (DOS build: socsnd_restart) */
 uint8_t vsh[0x10000 * 8] __attribute__((aligned(16)));
 
-#define SPR_BASE 0               /* 음영 칸: 스프라이트 유니폼 0..3, 피부 4..6 */
+#define SPR_BASE 0               /* shade slots: sprite uniform 0..3, skin 4..6 */
 #define SKIN_BASE 4
-#define PIT_BASE 7               /* 경기장 7..11 */
-#define UI_BASE 12               /* 화면 UI 12..15 */
-#define SHADOW_DARK 5            /* 경기 중 검정 줄: 그늘진 잔디 (어두운 / 밝은 줄무늬).  검정 줄의 피부 칸 5, 6 은 */
-#define SHADOW_LIGHT 6           /* 쓰이지 않는다 (피부 점은 검정이 아니다; 13 은 지운 화면의 기본 칸이라 안 됨) */
+#define PIT_BASE 7               /* pitch 7..11 */
+#define UI_BASE 12               /* screen UI 12..15 */
+#define SHADOW_DARK 5            /* black row in a match: shaded grass (dark / light stripes).  Skin slots 5, 6 of the black row */
+#define SHADOW_LIGHT 6           /* are otherwise unused (skin pixels are not black; 13 is the default slot of a cleared screen, so not that) */
 enum { K_NONE, K_FILL, K_TILE, K_SPR, K_BIG, K_CHAR, K_NOISE, K_RADAR, K_REST, K_CURSOR };
 
 static struct {
     int kind;
-    int ox, oy;                 /* 쪽 안 점 좌표의 원점 (상대 좌표 = 점 - 원점) */
+    int ox, oy;                 /* origin of pixel coordinates within the page (relative = pixel - origin) */
     int w, h;
     uint32_t id;
     int slot;
 } cx;
 
-static int game;                /* 0 실내, 1 실외 */
-static int scene_match;         /* 경기 화면 (경기장 타일을 그렸다): 화면 UI 색이 바뀐다 */
+static int game;                /* 0 indoor, 1 outdoor */
+static int scene_match;         /* match screen (pitch tiles were drawn): screen UI colors change */
 static uint32_t palgen_mine = 1, pal_atc_gen = 0xFFFFFFFF;
 static uint8_t pal[768];
 
-/* ---- 자료 (SOCVGA.DAT) -------------------------------------------------------------
- *  경기장 음영 지도 (실내/실외, 704 x 1112, 한 점 한 바이트: 0..15, 255 = 규칙대로)
- *  스프라이트 음영 지도 (프레임 번호마다 w, h, 점)
+/* ---- data (SOCVGA.DAT) -------------------------------------------------------------
+ *  pitch shade maps (indoor/outdoor, 704 x 1112, one byte per pixel: 0..15, 255 = by rule)
+ *  sprite shade maps (w, h, pixels per frame number)
  * ---------------------------------------------------------------------------------- */
 #define PW 704
 #define PH 1112
@@ -77,7 +77,7 @@ int socvga_load(const char *fn)
             if (fread(pitch_map[g], 1, n, f) != n)
                 break;
         } else if ((!memcmp(tag, "SPR", 3) || !memcmp(tag, "BIG", 3)) && (g == 0 || g == 1)) {
-            /* 프레임 개수 2, 그 뒤 (번호 2, w 1, h 1, 점 w*h) */
+            /* frame count 2, then (number 2, w 1, h 1, pixels w*h) */
             uint16_t cnt, k;
             int big = tag[0] == 'B';
             if (fread(&cnt, 2, 1, f) != 1)
@@ -121,8 +121,8 @@ void socvga_mode(int mode)
     palgen_mine++;
 }
 
-/* ---- 문맥 ------------------------------------------------------------------------ */
-#define DRV_DS 0x254F0u         /* 드라이버 자료 (DRVSEG + 34F) */
+/* ---- context ------------------------------------------------------------------------ */
+#define DRV_DS 0x254F0u         /* driver data (DRVSEG + 34F) */
 static uint32_t page_base(void)
 {
     uint16_t s = (uint16_t)(M[DRV_DS + 4] | M[DRV_DS + 5] << 8);
@@ -136,19 +136,19 @@ static uint32_t hash2(int x, int y)
     return h ^ (h >> 16);
 }
 
-/* 채우는 부분(바탕, 막대, 글자 칸 바탕, 그림자)은 단색: 메뉴는 9 단계 램프(7..15)의 가운데 위, 경기는 UI 칸 */
+/* filled parts (backgrounds, bars, text cell backgrounds, shadows) are solid: menus use above the middle of the 9-step ramp (7..15), matches use UI slots */
 #define SOLID() ((uint8_t)(scene_match ? UI_BASE + 2 : 12))
 
-/* 그러데이션 계단을 없애는 4x4 Bayer 디더: t (0..3 실수, 16 배) -> 칸 */
+/* 4x4 Bayer dither to remove gradient banding: t (0..3 real, x16) -> slot */
 static const uint8_t BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 static int dith(int t16, int x, int y)
 {
     int v = (t16 + BAYER[y & 3][x & 3]) >> 4;
     return v < 0 ? 0 : v > 3 ? 3 : v;
 }
-/* 화면 전체 세로 그러데이션 (위 밝음): 16 배 값 */
+/* full-screen vertical gradient (lighter at the top): x16 value */
 #define BG_T16(py) (44 - ((py) * 44) / 199)
-/* 메뉴 장면: 칸 7..15 (9 단계) 를 한 줄기 램프로 쓴다 -> 단계 사이가 좁아 디더 점이 안 보인다 */
+/* menu scenes: slots 7..15 (9 steps) used as one ramp -> steps are close, so dither dots are invisible */
 static int dith9(int t16, int x, int y)
 {
     int v = (t16 + BAYER[y & 3][x & 3]) >> 4;
@@ -156,7 +156,7 @@ static int dith9(int t16, int x, int y)
 }
 #define MBG_T16(py) (88 - ((py) * 40) / 199)       /* 5.5 -> 3.0 */
 
-/* 드라이버 안 자리 (1209:xxxx) -> 선형 */
+/* location inside the driver (1209:xxxx) -> linear */
 #define D(o) (0x12090u + (o))
 
 static const uint16_t tile_sites[] = {
@@ -172,22 +172,22 @@ void socvga_hook(uint32_t lin)
 {
     uint32_t o;
     unsigned k;
-    if (lin == 0x0605Du) {                      /* 03ab:25ad (실외): 재개 공 놓기, [253c] = 종류 */
+    if (lin == 0x0605Du) {                      /* 03ab:25ad (outdoor): restart ball placement, [253c] = kind */
         if (socvga_restart)
             socvga_restart(M[LIN(DS_, 0x253c)]);
         return;
     }
-    if (lin == 0x06A61u) {                      /* 03ab:2fb1 (실내): 판정 문구 (아웃 / 라인 위반 / 골키퍼 시간) */
+    if (lin == 0x06A61u) {                      /* 03ab:2fb1 (indoor): call text (out / line violation / goalkeeper time) */
         if (socvga_foul)
             socvga_foul();
         return;
     }
-    if (lin == 0x05EA3u || lin == 0x05DFAu) {  /* 03ab:23f3 (실내) / 03ab:234a (실외): 공이 발을 떠남 */
+    if (lin == 0x05EA3u || lin == 0x05DFAu) {  /* 03ab:23f3 (indoor) / 03ab:234a (outdoor): ball leaves the foot */
         if (socvga_kick)
             socvga_kick();
         return;
     }
-    if (lin == 0x10490u || lin == 0x0F900u) {  /* 101a:02f0 (실내) / 0f61:02f0 (실외): 곡 올리기 */
+    if (lin == 0x10490u || lin == 0x0F900u) {  /* 101a:02f0 (indoor) / 0f61:02f0 (outdoor): start a song */
         if (socvga_sound)
             socvga_sound(AX, SI);
         return;
@@ -196,28 +196,28 @@ void socvga_hook(uint32_t lin)
         return;
     last_hook = lin;
     switch (lin) {
-    case D(0x01c8):             /* 글자 (API 4/29): SI = 글꼴 자리, DH = 줄, DL = 바이트 칸 */
-    case D(0x0263):             /* 점수판 글자 (API 26) */
+    case D(0x01c8):             /* text (API 4/29): SI = font location, DH = row, DL = byte column */
+    case D(0x0263):             /* scoreboard text (API 26) */
         cx.kind = K_CHAR;
         cx.id = SI;
         cx.ox = DL * 8;
         cx.oy = DH;
-        /* 꽉 찬 블록 글자 (막대를 그릴 때 쓴다): 글자 그러데이션 대신 화면 세로 그러데이션 */
+        /* full block character (used for drawing bars): screen vertical gradient instead of the text gradient */
         {
             const uint8_t *g = M + DRV_DS + SI;
             cx.w = (g[0] & g[1] & g[2] & g[3] & g[4] & g[5] & g[6] & g[7]) == 0xFF;
         }
         return;
-    case D(0x00f9):             /* 화면 지우기 (API 2) */
+    case D(0x00f9):             /* clear screen (API 2) */
         scene_match = 0;
         cx.kind = K_FILL;
         cx.ox = cx.oy = 0;
         cx.w = 320;
         cx.h = 200;
         return;
-    case D(0x012d):             /* 사각형 채우기 (API 15): DL 칸, DH 줄, CL 너비(바이트), CH 높이 */
+    case D(0x012d):             /* fill rectangle (API 15): DL column, DH row, CL width (bytes), CH height */
     {
-        /* 바로 위 채우기에 이어 붙으면 (같은 칸, 같은 너비) 한 막대로 본다: 그러데이션을 위에서 잇는다 */
+        /* if it continues the fill right above (same column, same width), treat it as one bar: continue the gradient from above */
         static int lx = -1, lw, ltop, lbot;
         int x = DL * 8, w = CL * 8, top = DH;
         if (x == lx && w == lw && top == lbot)
@@ -233,10 +233,10 @@ void socvga_hook(uint32_t lin)
         cx.h = lbot - top;
         return;
     }
-    case D(0x2803):             /* 스프라이트 (API 9): BP 프레임, SI x, DI y */
-    case D(0x312b): {           /* 큰 스프라이트 (API 18) */
-        /* API 10/17 은 바이트에 걸친 나머지를 그리려고 SI+8 로 한 번 더 부른다 (복귀 27fa / 3122):
-         * 그때도 원점은 처음 x */
+    case D(0x2803):             /* sprite (API 9): BP frame, SI x, DI y */
+    case D(0x312b): {           /* large sprite (API 18) */
+        /* API 10/17 call again with SI+8 to draw the remainder spanning a byte (return 27fa / 3122):
+         * the origin is still the first x then */
         uint16_t ret = (uint16_t)(M[LIN(SS_, SP)] | M[LIN(SS_, (uint16_t)(SP + 1))] << 8);
         int second = ret == 0x27fa || ret == 0x3122;
         cx.kind = lin == D(0x2803) ? K_SPR : K_BIG;
@@ -245,13 +245,13 @@ void socvga_hook(uint32_t lin)
         cx.oy = (int16_t)DI;
         return;
     }
-    case D(0x3035):             /* 반짝이 점 (API 16) */
+    case D(0x3035):             /* sparkle pixel (API 16) */
         cx.kind = K_NOISE;
         return;
-    case D(0x0473):             /* 작은 지도 (API 23) */
+    case D(0x0473):             /* small map (API 23) */
         cx.kind = K_RADAR;
         return;
-    case D(0x3218):             /* 8x8 덩어리 저장 + 표시 (API 27): SI 칸, DI 줄, BX 칸 번호 */
+    case D(0x3218):             /* save + show 8x8 block (API 27): SI column, DI row, BX block number */
         o = page_base() + DI * 40u + SI;
         for (k = 0; k < 8; k++)
             memcpy(rest_slot[BX & 15] + k * 8, vsh + ((o + k * 40) & 0xFFFF) * 8, 8);
@@ -259,7 +259,7 @@ void socvga_hook(uint32_t lin)
         cx.ox = SI * 8;
         cx.oy = DI;
         return;
-    case D(0x332c):             /* 8x8 덩어리 되돌리기 (API 28) */
+    case D(0x332c):             /* restore 8x8 block (API 28) */
         cx.kind = K_REST;
         cx.slot = BX & 15;
         cx.ox = SI * 8;
@@ -281,7 +281,7 @@ void socvga_hook(uint32_t lin)
                 hi = mid - 1;
         }
         if (k != 0xFFFF) {
-            /* 경기장 타일: BX = 지도 자리(바이트, 줄마다 88 칸), DI = 쪽 안 바이트 자리 */
+            /* pitch tile: BX = map position (bytes, 88 per row), DI = byte position within the page */
             unsigned idx = BX >> 1, col = idx % 88, row = idx / 88;
             cx.kind = K_TILE;
             scene_match = 1;
@@ -290,7 +290,7 @@ void socvga_hook(uint32_t lin)
             return;
         }
     }
-    /* 그 밖의 API 들어가기: 문맥 없음 */
+    /* entering any other API: no context */
     cx.kind = K_NONE;
 }
 
@@ -301,8 +301,8 @@ unsigned long socvga_nshade[16], socvga_nshade8[16];
 
 static int logical(int v);
 
-/* 공 그림자 점: 덮기 전 점이 잔디 (논리색 2/10/14, 경기장 칸 7..11) 이면 그 밝기에 맞춘 그늘진 잔디 칸
- * (검정 줄의 5/6: 피부 칸이라 검정 점에는 쓰이지 않는다, make_palette) */
+/* ball shadow pixel: if the pixel before covering is grass (logical color 2/10/14, pitch slots 7..11), a shaded grass slot matching its brightness
+ * (5/6 of the black row: skin slots, unused by black pixels, make_palette) */
 static uint8_t shadow_slot(uint8_t old, int b)
 {
     int sh_ = 7 - b, c, lc;
@@ -312,13 +312,13 @@ static uint8_t shadow_slot(uint8_t old, int b)
         (vga_oldw >> (24 + sh_) & 1) << 3;
     lc = logical(V.atc[c] & 63);
     if (lc == 0 && (old == SHADOW_DARK || old == SHADOW_LIGHT))
-        return old;             /* 이미 그늘 (여러 번 칠함) */
+        return old;             /* already shaded (painted several times) */
     if ((lc == 2 || lc == 10 || lc == 14) && old >= PIT_BASE && old <= PIT_BASE + 4)
         return old <= PIT_BASE + 1 ? SHADOW_DARK : SHADOW_LIGHT;
-    return 1;                   /* 선 위 등: 원래처럼 검은 그림자 */
+    return 1;                   /* on lines etc.: black shadow as originally */
 }
 
-/* 쪽 안 자리 (0..1FFF) -> 점 x (8 의 배수), 줄 y: 486 에서 나눗셈을 피하려고 표로 */
+/* position within the page (0..1FFF) -> pixel x (multiple of 8), row y: a table to avoid division on a 486 */
 static int16_t xy_x[0x2000], xy_y[0x2000];
 
 static void xy_init(void)
@@ -350,7 +350,7 @@ void socvga_shade8(uint32_t off, uint8_t aff, uint8_t chg)
         if (aff & (0x80 >> b))
             vkind[off * 8 + b] = (uint8_t)(socvga_kind() | (vga_movs ? 0x80 : 0));
 #endif
-    if (!scene_match && (cx.kind == K_CHAR || cx.kind == K_CURSOR)) {   /* 글자 칸: 같은 색으로 덮으면 음영도 그대로 (채우기는 늘 새로) */
+    if (!scene_match && (cx.kind == K_CHAR || cx.kind == K_CURSOR)) {   /* text cell: covered with the same color, the shade stays (fills always repaint) */
         aff &= chg;
         if (!aff)
             return;
@@ -368,7 +368,7 @@ void socvga_shade8(uint32_t off, uint8_t aff, uint8_t chg)
                         sh[b] = src[b];
             return;
         }
-        s = PIT_BASE + 2;       /* 지도 밖 (다른 것이 쓰는 중) */
+        s = PIT_BASE + 2;       /* outside the map (something else is using it) */
         goto fill;
     case K_SPR:
     case K_BIG: {
@@ -376,14 +376,14 @@ void socvga_shade8(uint32_t off, uint8_t aff, uint8_t chg)
         unsigned id = cx.id < NFRAME ? cx.id : 0;
         const uint8_t *m = big ? bigs[game][id].sh : frames[game][id].sh;
         int w = big ? bigs[game][id].w : frames[game][id].w, h = big ? bigs[game][id].h : frames[game][id].h;
-        int def = ry < 4 ? 2 : 1;    /* 지도 없는 프레임: 위가 밝게 */
+        int def = ry < 4 ? 2 : 1;    /* frame without a map: lighter at the top */
         if (m && ry >= 0 && ry < h) {
             const uint8_t *row = m + ry * w;
             for (b = 0; b < 8; b++)
                 if (aff & (0x80 >> b)) {
                     int rx = rx0 + b;
                     int v = (rx >= 0 && rx < w) ? row[rx] : 255;
-                    if (v == 8)         /* 공 그림자: 아래가 잔디면 그 잔디를 어둡게 (비쳐 보이게) */
+                    if (v == 8)         /* ball shadow: if grass is below, darken that grass (see-through) */
                         sh[b] = shadow_slot(sh[b], b);
                     else
                         sh[b] = (uint8_t)(v < 7 ? v : def);
@@ -395,16 +395,16 @@ void socvga_shade8(uint32_t off, uint8_t aff, uint8_t chg)
         return;
     }
     case K_FILL:
-        s = SOLID();            /* 단색: 한 번에 (486 속도) */
+        s = SOLID();            /* solid: in one go (486 speed) */
         goto fill;
     case K_CHAR:
     case K_CURSOR:
         if (!vga_movs || (cx.kind == K_CHAR && cx.w))
-            { s = SOLID(); goto fill; }     /* 바탕/막대: 단색을 한 번에 */
-        /* 글자 획: 어두운 색 글자는 램프의 어두운 쪽, 밝은 색은 밝은 쪽 (막대와 대비가 나게) */
+            { s = SOLID(); goto fill; }     /* background/bar: solid in one go */
+        /* glyph strokes: dark-colored text uses the dark end of the ramp, light text the light end (to contrast with bars) */
         {
             uint32_t w = V.vp[off];
-            int lvl = 3 - (ry * 3) / 7;     /* 위가 밝은 금속 그러데이션 0..3 */
+            int lvl = 3 - (ry * 3) / 7;     /* metallic gradient lighter at the top 0..3 */
             if (lvl < 0)
                 lvl = 0;
             if (lvl > 3)
@@ -417,15 +417,15 @@ void socvga_shade8(uint32_t off, uint8_t aff, uint8_t chg)
                     int lc = logical(V.atc[c] & 63);
                     int dark = lc < 8 && lc != 7 && lc != 3;
                     if (scene_match)
-                        sh[b] = (uint8_t)(UI_BASE + (dark ? 0 : 3));   /* 경기 중(점수판): 단색 -> 두 쪽이 늘 같은 색 */
-                    else        /* 메뉴: 9 단계 (7..15) 중 어두운 글자는 7..8, 밝은 글자는 12..15 */
+                        sh[b] = (uint8_t)(UI_BASE + (dark ? 0 : 3));   /* in a match (scoreboard): solid -> both pages always the same color */
+                    else        /* menu: of the 9 steps (7..15), dark text uses 7..8, light text 12..15 */
                         sh[b] = (uint8_t)(dark ? 7 + lvl / 2 : 12 + lvl);
                 }
             return;
         }
     case K_NONE:
     case K_RADAR:
-        s = socvga_shade(off, 0);   /* 이 문맥들은 가로 자리와 상관없다 */
+        s = socvga_shade(off, 0);   /* these contexts do not depend on horizontal position */
     fill:
         if (aff == 0xFF) {
             uint32_t v = (uint32_t)s * 0x01010101u;
@@ -484,11 +484,11 @@ uint8_t socvga_shade(uint32_t off, int b)
     }
     case K_CHAR:
     case K_CURSOR:
-        if (!vga_movs || (cx.kind == K_CHAR && cx.w))  /* 글자 칸 바탕, 블록 글자 막대: 단색 */
+        if (!vga_movs || (cx.kind == K_CHAR && cx.w))  /* text cell background, block character bar: solid */
             return SOLID();
-        s = 3 - (ry * 3) / 7;   /* 글자 획: 위가 밝은 금속 그러데이션 */
+        s = 3 - (ry * 3) / 7;   /* glyph strokes: metallic gradient lighter at the top */
         return (uint8_t)(UI_BASE + (s < 0 ? 0 : s > 3 ? 3 : s));
-    case K_FILL:                /* 바탕, 막대, 그림자: 단색 (그러데이션/디더 없이) */
+    case K_FILL:                /* backgrounds, bars, shadows: solid (no gradient/dither) */
         return SOLID();
     case K_REST:
         if (rx >= 0 && ry >= 0 && rx < 8 && ry < 8)
@@ -500,66 +500,66 @@ uint8_t socvga_shade(uint32_t off, int b)
     return UI_BASE + 1;
 }
 
-/* ---- 팔레트 ----------------------------------------------------------------------
- *  256 색 = EGA 색 16 개 x 16 칸.  한 EGA 색의 16 칸은 쓰임새로 나눈다:
- *    0..3   스프라이트 (선수, 공, 메뉴 그림)   : 유니폼/머리 색, 그늘 -> 빛
- *    4..6   스프라이트의 피부 (팀 색과 상관없이 늘 피부색; 유니폼과 피부가 같은 EGA 색이어도)
- *    7..11  경기장 타일                       : 잔디, 흰 선, 벽/트랙
- *    12..15 화면 UI (글자, 막대, 바탕, 점수판) : 장면(메뉴/경기)마다 다르게
- *  같은 EGA 색도 선수 위에서는 피부, 경기장에서는 붉은 선 ... 처럼 전혀 다른 색 계열이 된다.
+/* ---- palette ----------------------------------------------------------------------
+ *  256 colors = 16 EGA colors x 16 slots.  The 16 slots of an EGA color are split by use:
+ *    0..3   sprites (players, ball, menu pictures)   : uniform/hair color, shadow -> light
+ *    4..6   sprite skin (always skin color regardless of team color, even when uniform and skin share an EGA color)
+ *    7..11  pitch tiles                       : grass, white lines, walls/track
+ *    12..15 screen UI (text, bars, backgrounds, scoreboard) : different per scene (menu/match)
+ *  The same EGA color becomes entirely different color families, e.g. skin on a player but a red line on the pitch.
  * ---------------------------------------------------------------------------------- */
 typedef struct { uint8_t d[3], l[3]; } rampdef;
 
-/* 스프라이트: EGA 논리색 0..15 */
-static const rampdef R_SPR[16] = {    /* 원판 EGA 색과 같은 빛깔로, 채도를 살려 (옅은 회색빛이 끼지 않게) */
-    {{8, 7, 8}, {50, 38, 32}},          /* 0 검정: 반바지, 신발, 테두리.  밝은 끝은 짙은 갈색 (머리카락, 옷 주름) */
-    {{0, 6, 96}, {40, 72, 228}},        /* 1 파랑 유니폼 */
-    {{0, 70, 16}, {40, 190, 70}},       /* 2 초록 유니폼 */
-    {{0, 80, 90}, {30, 190, 200}},      /* 3 청록 */
-    {{100, 0, 4}, {220, 34, 30}},       /* 4 빨강 */
-    {{80, 0, 90}, {196, 60, 206}},      /* 5 보라 */
-    {{110, 44, 0}, {226, 120, 24}},     /* 6 주황/갈색 유니폼 */
-    {{110, 112, 118}, {214, 214, 220}}, /* 7 회색 (양말) */
-    {{40, 40, 46}, {108, 108, 116}},    /* 8 짙은 회색 */
-    {{30, 60, 170}, {100, 150, 255}},   /* 9 하늘색 유니폼 */
-    {{30, 130, 20}, {120, 236, 80}},    /* 10 연두 유니폼 */
-    {{20, 140, 160}, {110, 236, 250}},  /* 11 옅은 청록 */
-    {{150, 40, 10}, {250, 120, 50}},    /* 12 주황 유니폼 (피부는 R_SKIN) */
-    {{150, 40, 110}, {250, 110, 210}},  /* 13 분홍 */
-    {{170, 120, 0}, {255, 230, 60}},    /* 14 노랑 유니폼 */
-    {{150, 158, 176}, {255, 255, 255}}, /* 15 흰색 (유니폼, 공) */
+/* sprites: EGA logical colors 0..15 */
+static const rampdef R_SPR[16] = {    /* same hues as the original EGA colors, saturated (no pale grayish cast) */
+    {{8, 7, 8}, {50, 38, 32}},          /* 0 black: shorts, shoes, outlines.  Light end is dark brown (hair, clothing folds) */
+    {{0, 6, 96}, {40, 72, 228}},        /* 1 blue uniform */
+    {{0, 70, 16}, {40, 190, 70}},       /* 2 green uniform */
+    {{0, 80, 90}, {30, 190, 200}},      /* 3 cyan */
+    {{100, 0, 4}, {220, 34, 30}},       /* 4 red */
+    {{80, 0, 90}, {196, 60, 206}},      /* 5 purple */
+    {{110, 44, 0}, {226, 120, 24}},     /* 6 orange/brown uniform */
+    {{110, 112, 118}, {214, 214, 220}}, /* 7 gray (socks) */
+    {{40, 40, 46}, {108, 108, 116}},    /* 8 dark gray */
+    {{30, 60, 170}, {100, 150, 255}},   /* 9 sky blue uniform */
+    {{30, 130, 20}, {120, 236, 80}},    /* 10 light green uniform */
+    {{20, 140, 160}, {110, 236, 250}},  /* 11 light cyan */
+    {{150, 40, 10}, {250, 120, 50}},    /* 12 orange uniform (skin is R_SKIN) */
+    {{150, 40, 110}, {250, 110, 210}},  /* 13 pink */
+    {{170, 120, 0}, {255, 230, 60}},    /* 14 yellow uniform */
+    {{150, 158, 176}, {255, 255, 255}}, /* 15 white (uniform, ball) */
 };
-/* 경기장 */
-static const rampdef R_SKIN = {{70, 42, 28}, {246, 190, 150}};  /* 피부 (팀 색과 상관없이); 가장 어두운 칸은 머리카락 */
+/* pitch */
+static const rampdef R_SKIN = {{70, 42, 28}, {246, 190, 150}};  /* skin (regardless of team color); the darkest slot is hair */
 static const rampdef R_GRASS = {{30, 82, 24}, {108, 176, 62}};
 static const rampdef R_PIT[16] = {
-    {{6, 8, 6}, {44, 50, 44}},          /* 0 그늘, 바깥 어둠 */
+    {{6, 8, 6}, {44, 50, 44}},          /* 0 shadow, outer darkness */
     {{20, 30, 90}, {80, 110, 200}},
-    {{0}, {0}},                         /* 2 잔디 (R_GRASS) */
+    {{0}, {0}},                         /* 2 grass (R_GRASS) */
     {{0, 70, 80}, {70, 180, 190}},
-    {{92, 20, 14}, {184, 54, 36}},      /* 4 벽돌/트랙 */
+    {{92, 20, 14}, {184, 54, 36}},      /* 4 brick/track */
     {{70, 20, 80}, {170, 80, 180}},
     {{90, 60, 30}, {170, 120, 70}},
     {{120, 124, 118}, {214, 218, 210}},
     {{50, 54, 50}, {130, 134, 128}},
     {{50, 90, 170}, {140, 190, 250}},
-    {{0}, {0}},                         /* 10 잔디 */
+    {{0}, {0}},                         /* 10 grass */
     {{60, 150, 160}, {170, 240, 245}},
-    {{150, 30, 24}, {238, 84, 62}},     /* 12 붉은 선 */
+    {{150, 30, 24}, {238, 84, 62}},     /* 12 red lines */
     {{150, 60, 120}, {240, 140, 210}},
-    {{0}, {0}},                         /* 14 잔디 (실외) */
-    {{176, 186, 176}, {255, 255, 246}}, /* 15 흰 선, 골대 */
+    {{0}, {0}},                         /* 14 grass (outdoor) */
+    {{176, 186, 176}, {255, 255, 246}}, /* 15 white lines, goals */
 };
-/* 화면 UI: 경기 중 (점수판) / 메뉴 */
+/* screen UI: in a match (scoreboard) / menu */
 static const rampdef R_UI_MATCH[16] = {
-    {{10, 12, 22}, {10, 12, 22}},       /* 0 점수판 판: 한 색 (글자 칸 바탕이 판과 같게) */
+    {{10, 12, 22}, {10, 12, 22}},       /* 0 scoreboard panel: one color (text cell background same as the panel) */
     {{24, 44, 130}, {96, 138, 236}},
     {{20, 100, 30}, {90, 200, 90}},
     {{0, 100, 120}, {80, 210, 230}},
     {{140, 26, 20}, {236, 86, 60}},
     {{110, 30, 120}, {220, 110, 230}},
     {{120, 70, 20}, {230, 150, 60}},
-    {{150, 154, 166}, {196, 200, 212}},   /* 7 회색: 원판처럼 밝은 회색 (시계가 흰색과 번갈아 깜빡일 때 은은하게) */
+    {{150, 154, 166}, {196, 200, 212}},   /* 7 gray: light gray like the original (subtle when the clock blinks alternating with white) */
     {{60, 62, 72}, {150, 152, 162}},
     {{50, 100, 200}, {140, 196, 255}},
     {{40, 140, 40}, {150, 240, 120}},
@@ -570,22 +570,22 @@ static const rampdef R_UI_MATCH[16] = {
     {{206, 212, 226}, {255, 255, 255}},
 };
 static const rampdef R_UI_MENU[16] = {
-    {{2, 3, 8}, {16, 20, 34}},          /* 0 그림자, 검은 글자 */
-    {{6, 12, 42}, {44, 86, 178}},       /* 1 밤 경기장 남색 바탕 */
+    {{2, 3, 8}, {16, 20, 34}},          /* 0 shadows, black text */
+    {{6, 12, 42}, {44, 86, 178}},       /* 1 navy night stadium background */
     {{16, 90, 30}, {86, 200, 86}},      /* 2 */
-    {{0, 88, 110}, {84, 214, 232}},     /* 3 청록 막대 */
+    {{0, 88, 110}, {84, 214, 232}},     /* 3 cyan bars */
     {{150, 30, 22}, {240, 96, 70}},     /* 4 */
-    {{90, 18, 112}, {226, 112, 236}},   /* 5 보라 막대 */
+    {{90, 18, 112}, {226, 112, 236}},   /* 5 purple bars */
     {{130, 76, 20}, {236, 160, 70}},    /* 6 */
-    {{64, 70, 86}, {158, 164, 182}},    /* 7 회색 막대: 흰 글자가 보이게 은회색 */
+    {{64, 70, 86}, {158, 164, 182}},    /* 7 gray bars: silver gray so white text shows */
     {{50, 54, 70}, {140, 146, 164}},    /* 8 */
-    {{28, 70, 168}, {126, 186, 255}},   /* 9 밝은 파랑 판 */
-    {{40, 134, 40}, {156, 238, 122}},   /* 10 연두 글자/막대 */
+    {{28, 70, 168}, {126, 186, 255}},   /* 9 light blue panel */
+    {{40, 134, 40}, {156, 238, 122}},   /* 10 light green text/bars */
     {{40, 160, 190}, {176, 250, 255}},  /* 11 */
     {{176, 40, 30}, {255, 126, 94}},    /* 12 */
     {{160, 50, 140}, {255, 150, 232}},  /* 13 */
-    {{172, 112, 0}, {255, 228, 84}},    /* 14 금색 */
-    {{206, 212, 226}, {255, 255, 255}}, /* 15 흰 글자: 아래 줄도 밝게 */
+    {{172, 112, 0}, {255, 228, 84}},    /* 14 gold */
+    {{206, 212, 226}, {255, 255, 255}}, /* 15 white text: bottom rows light too */
 };
 
 
@@ -594,7 +594,7 @@ static void put_ramp(int base, int n, const rampdef *r, int lighten)
     int k, j;
     for (k = 0; k < n; k++) {
         double t = n > 1 ? (double)k / (n - 1) : 0.5;
-        t = t * t * 0.35 + t * 0.65;        /* 밝은 쪽을 조금 넓게 */
+        t = t * t * 0.35 + t * 0.65;        /* widen the light end a little */
         for (j = 0; j < 3; j++) {
             double v = r->d[j] + (r->l[j] - r->d[j]) * t;
             if (lighten && k == n - 1 && memcmp(r->d, r->l, 3))
@@ -606,7 +606,7 @@ static void put_ramp(int base, int n, const rampdef *r, int lighten)
 
 static int logical(int v)
 {
-    /* ATC 값 (EGA 64 색) -> 논리색 0..15 (모드 0Dh 는 0..7, 16..23) */
+    /* ATC value (EGA 64 colors) -> logical color 0..15 (mode 0Dh uses 0..7, 16..23) */
     if (v < 8)
         return v;
     if (v >= 16 && v < 24)
@@ -625,12 +625,12 @@ static void make_palette(void)
         if (scene_match) {
             put_ramp(c * 16 + 7, 5, pit, 0);
             put_ramp(c * 16 + 12, 4, &R_UI_MATCH[lc], 1);
-            if (lc == 0) {      /* 공 그림자: 잔디를 65% 로 (검정 줄의 피부 칸 자리) */
+            if (lc == 0) {      /* ball shadow: grass at 65% (in the skin slots of the black row) */
                 static const uint8_t sd[3] = {24, 60, 18}, sl[3] = {54, 94, 32};
                 memcpy(pal + (c * 16 + SHADOW_DARK) * 3, sd, 3);
                 memcpy(pal + (c * 16 + SHADOW_LIGHT) * 3, sl, 3);
             }
-        } else          /* 메뉴: 경기장 칸이 쓰이지 않으니 7..15 를 9 단계 UI 램프로 */
+        } else          /* menu: pitch slots are unused, so 7..15 become a 9-step UI ramp */
             put_ramp(c * 16 + 7, 9, &R_UI_MENU[lc], 1);
     }
 }
@@ -653,11 +653,11 @@ uint32_t socvga_palgen(void)
     return palgen_mine;
 }
 
-/* ---- 화면 합성 ------------------------------------------------------------------- */
+/* ---- screen compositing ------------------------------------------------------------------- */
 static uint32_t shown_gen = 0xFFFFFFFF, shown_start = 0xFFFFFFFF;
 static int shown_pan = -1;
 
-/* 가로 미세 스크롤 (속성 레지스터 13h) 과 실외 경기의 좁은 표시 폭도 따른다: vga_frame 참고 */
+/* also follows horizontal fine scrolling (attribute register 13h) and the narrow display width of outdoor matches: see vga_frame */
 int socvga_frame(uint8_t *dst)
 {
     uint32_t start = vga_start();

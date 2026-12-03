@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""게임이 끝났을 때 나오는 곡 (BB03.VGM).
-   가락이 천천히 내려앉다가 단조 화음으로 길게 멎는다. 되풀이 없음, 약 9초."""
+"""Tune played when the game is over (BB03.VGM).
+   The melody slowly sinks and stops on a long minor chord. No loop, about 9 s."""
 import struct
 OP1=[0x00,0x01,0x02,0x08,0x09,0x0A,0x10,0x11,0x12]
 OP2=[0x03,0x04,0x05,0x0B,0x0C,0x0D,0x13,0x14,0x15]
@@ -23,20 +23,20 @@ def L(bar, seq):
     for ln,nt in seq:
         if nt: LEAD.append((t,ln,p(nt)))
         t+=ln
-# 1마디 : 높은 데서 한 번 울고
+# bar 1 : one cry from up high
 L(0,[(Q,'a5'),(E,'c6'),(E,'b5'),(H,'a5')])
-# 2마디 : 반음씩 내려앉는다
+# bar 2 : sinks by semitones
 L(1,[(Q,'g+5'),(Q,'g5'),(Q,'f+5'),(Q,'f5')])
-# 3마디 : 더 내려가서
+# bar 3 : further down
 L(2,[(Q,'e5'),(E,'d5'),(E,'c5'),(H,'b4')])
-# 4마디 : 낮은 으뜸음으로 길게 멎는다
+# bar 4 : stops long on the low tonic
 L(3,[(W,'a4')])
 
 BARS=4; PAT=BARS*16
 CH=[('a2',['a3','c4','e4']), ('e2',['e3','g+3','b3']),
     ('f2',['f3','a3','c4']), ('a2',['a3','c4','e4'])]
 HARM=[]
-for t,l,m in LEAD: HARM.append((t,l,m-12))     # 한 옥타브 아래로 겹친다
+for t,l,m in LEAD: HARM.append((t,l,m-12))     # doubled one octave below
 BASS=[]
 for b,(root,tri) in enumerate(CH):
     r=p(root)

@@ -1,4 +1,4 @@
-# 그림 한 장: tools/_sprites.txt 의 그림들 (+ 사슬) 을 CGA 팔레트 0 으로 -> _sheet.png
+# One sheet: the sprites from tools/_sprites.txt (+ chains) in CGA palette 0 -> _sheet.png
 import sys, os, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image
@@ -13,7 +13,7 @@ def spr(si):
 ids = set()
 for ln in open(os.path.join(image.HERE, '_sprites.txt')):
     ids.add(int(ln.split()[0], 16))
-# 숫자 사슬 따라가기
+# follow digit chains
 for s in list(ids):
     n = spr(s)[0]
     k = 0

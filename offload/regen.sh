@@ -1,5 +1,5 @@
 #!/bin/sh
-# 번역 다시 만들기 + 호스트 시험판 빌드:  sh regen.sh [vga]
+# Regenerate the translation + build the host test builds:  sh regen.sh [vga]
 #   tools/asm2c.py -> or_code.c, tools/mkimage.py -> orimg.c, tools/mkvga.py -> orvgatab.c
 set -e
 cd "$(dirname "$0")"

@@ -1,16 +1,16 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 원본이 하드웨어를 만지던 곳
+ *  sys_dos.c  -  DOS (djgpp) platform: where the original touched hardware
  * ----------------------------------------------------------------------------
- *  틱      원본은 인터럽트 1Ch(초당 18.2번)에 걸었다.  보호 모드에서 인터럽트
- *          8 에 이어 걸어(chain) 같은 빠르기로 swtick() 을 부른다.
- *          PIT 채널 0 은 원판은 BIOS 그대로(모드 3), 개선판은 uclock() 이 모드 2 로
- *          바꾼다 - 조이스틱 재기가 그 값을 쓴다 (sys_joyaxis).
- *  자판    IBM 자판이면 원본처럼 인터럽트 9 를 가로채 포트 60h 를 읽는다.
- *          아니면 BIOS 자판(int 16h)을 쓴다.  Ctrl-Break 는 SIGINT 로 받는다.
- *  화면    원본의 CGA 320x200 4색 메모리(cgascreen[])를 VGA 모드 13h 로 풀어
- *          보여 준다.  색은 BIOS 모드 4 의 기본 팔레트 1 (밝은 청록/자홍/흰색).
- *          -w (640x200 흑백, 모드 6)도 같은 화면으로 보인다.
- *  스피커  PIT 채널 2 와 포트 61h 를 그대로.
+ *  tick    The original hooked interrupt 1Ch (18.2 times per second).  In protected mode it chains
+ *          onto interrupt 8 and calls swtick() at the same rate.
+ *          PIT channel 0 is left as the BIOS set it (mode 3) in the original; in the remaster uclock()
+ *          switches it to mode 2 - joystick measurement uses that value (sys_joyaxis).
+ *  keyboard  With an IBM keyboard, interrupt 9 is hooked and port 60h read like the original.
+ *          Otherwise the BIOS keyboard (int 16h) is used.  Ctrl-Break is received as SIGINT.
+ *  screen  The original's CGA 320x200 4-color memory (cgascreen[]) is unpacked to VGA mode 13h
+ *          and shown.  Colors are BIOS mode 4 default palette 1 (bright cyan/magenta/white).
+ *          -w (640x200 monochrome, mode 6) shows on the same screen too.
+ *  speaker PIT channel 2 and port 61h as is.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,7 +31,7 @@
 #include "swvga.h"
 #endif
 
-/* 인터럽트 처리기가 건드리는 메모리를 스왑되지 않게 전부 잠근다 */
+/* lock all memory touched by the interrupt handlers so it is not swapped */
 int _crt0_startup_flags = _CRT0_FLAG_LOCK_MEMORY;
 
 static _go32_dpmi_seginfo old_int8, new_int8, old_int9, new_int9;
@@ -39,11 +39,11 @@ static int timer_on, kbd_on, graphmode;
 static unsigned char font[256 * 8];
 #ifndef SWVGA
 static unsigned char frame[64000];
-static unsigned char shown[0x4000];     /* 마지막으로 보여 준 CGA 메모리 */
+static unsigned char shown[0x4000];     /* CGA memory last shown */
 #endif
 static int shown_valid;
 
-/* ---- 인터럽트 막기 (원래: 5743 5745) --------------------------------------- */
+/* ---- interrupt disabling (original: 5743 5745) ------------------------------ */
 void intsoff(void)
 {
     disable();
@@ -54,7 +54,7 @@ void intson(void)
     enable();
 }
 
-/* ---- 틱 ------------------------------------------------------------------- */
+/* ---- tick ----------------------------------------------------------------- */
 static void timer_isr(void)
 {
     swtick();
@@ -70,16 +70,16 @@ void sys_starttimer(void)
     _go32_dpmi_chain_protected_mode_interrupt_vector(8, &new_int8);
     timer_on = 1;
 #ifdef SWVGA
-    (void)uclock();                     /* PIT 채널 0 을 모드 2 로 (그림 시각, 음악 시계) */
+    (void)uclock();                     /* PIT channel 0 to mode 2 (draw timing, music clock) */
 #endif
 }
 
-/* ---- 자판 ------------------------------------------------------------------ */
+/* ---- keyboard --------------------------------------------------------------- */
 static void keyboard_isr(void)
 {
     unsigned char code = inportb(0x60), v = inportb(0x61);
 
-    outportb(0x61, v | 0x80);           /* XT 자판 확인 */
+    outportb(0x61, v | 0x80);           /* XT keyboard acknowledge */
     outportb(0x61, v);
     kbdisr(code);
     outportb(0x20, 0x20);
@@ -117,7 +117,7 @@ static void onbreak(int sig)
     signal(SIGINT, onbreak);
 }
 
-/* ---- 화면 ------------------------------------------------------------------ */
+/* ---- screen ---------------------------------------------------------------- */
 static void setpalette(void)
 {
 #ifdef SWVGA
@@ -197,7 +197,7 @@ const unsigned char *sys_font8x8(void)
 }
 
 #ifndef SWVGA
-/* 수직 귀선이 시작될 때까지 */
+/* until vertical retrace starts */
 static void waitretrace(void)
 {
     long n = 0;
@@ -212,20 +212,20 @@ static void waitretrace(void)
 
 #ifdef SW_TEST
 /* ---------------------------------------------------------------------------
- *  시험판 (-DSW_TEST, SOPWTST.EXE / SOPVTST.EXE): SOPTEST.TXT 의 줄대로
- *      <프레임> shot <이름>    화면을 <이름>.BMP 로
- *      <프레임> quit           끝 (걸린 시간을 SOPLOG.TXT 에)
- *  프레임 = sys_present 를 부른 횟수 (판 준비 직후 한 번 + 매 프레임)
- *  키는 -v 기록으로 넣는다.
+ *  test build (-DSW_TEST, SOPWTST.EXE / SOPVTST.EXE): following the lines of SOPTEST.TXT
+ *      <frame> shot <name>     screen to <name>.BMP
+ *      <frame> quit            exit (time taken written to SOPLOG.TXT)
+ *  frame = number of sys_present calls (once right after round setup + every frame)
+ *  Keys are fed in with a -v recording.
  * ------------------------------------------------------------------------- */
 static FILE *test_file;
 static long test_frame, test_next = -1;
 static char test_cmd[16], test_arg[64];
 static uclock_t test_start;
 #ifdef SWVGA
-static long test_renders;               /* 개선판: 그린 장 수 */
+static long test_renders;               /* remaster: number of images drawn */
 static double test_cost;
-static long rendercost = 8000;          /* 개선판: 한 장 그리는 데 드는 시간 (PIT 단위) */
+static long rendercost = 8000;          /* remaster: time to draw one image (PIT units) */
 #endif
 
 static void savebmp(const char *name, const unsigned char *pixels, const unsigned char (*pal)[3], int n)
@@ -321,23 +321,23 @@ static void test_poll(void)
 
 #ifdef SWVGA
 /* ---------------------------------------------------------------------------
- *  개선판: 게임 한 프레임이 끝나면 상태를 적어 두고(sys_present), 틱을 기다리는
- *  동안 수직 귀선마다 한 장씩 그린다(sys_idle).  지난 프레임과 이번 프레임
- *  사이를 어디쯤 그릴지는 PIT 카운터로 잰 프레임 안의 시각으로 정한다.
+ *  remaster: at the end of a game frame the state is recorded (sys_present), and while waiting
+ *  for the tick one image is drawn per vertical retrace (sys_idle).  Where between the previous
+ *  and current frame to draw is decided by the time within the frame measured with the PIT counter.
  *
- *  느린 기계(486 등): 한 장 그리는 시간(rendercost, 귀선 기다림 빼고)을 재어
- *  두고, 다음 게임 프레임(틱 두 번째)까지 그만큼 남지 않았으면 그리지 않는다.
- *  그래서 그림이 게임 프레임을 늦추지 않는다 - 느린 기계는 장 수만 줄고
- *  게임 빠르기는 원판 그대로다.  다만 게임 프레임마다 한 장은 꼭 그린다.
- *  그리는 데 틱 반 넘게 걸리면 귀선도 안 기다린다.
- *  PIT 채널 0 은 uclock() 이 모드 2(카운터가 65536 에서 0 으로 한 번)로 둔다.
+ *  Slow machines (486 etc.): the time to draw one image (rendercost, excluding the retrace wait) is
+ *  measured, and if that much does not remain before the next game frame (second tick), nothing is drawn.
+ *  So drawing never delays game frames - slow machines only get fewer images,
+ *  and the game speed stays as in the original.  But at least one image is drawn per game frame.
+ *  If drawing takes more than half a tick, the retrace is not waited for either.
+ *  uclock() puts PIT channel 0 in mode 2 (counter goes once from 65536 to 0).
  * ------------------------------------------------------------------------- */
-#define TICKLEN 65536L                  /* 틱 하나 (PIT 단위, 1193182/초) */
+#define TICKLEN 65536L                  /* one tick (PIT units, 1193182/s) */
 #ifndef SW_TEST
-static long rendercost = 8000;          /* 한 장 그리는 데 드는 시간 (PIT 단위, 귀선 기다림 빼고) */
+static long rendercost = 8000;          /* time to draw one image (PIT units, excluding the retrace wait) */
 #endif
 
-/* 다음 게임 프레임까지 남은 시간 (PIT 단위) */
+/* time left until the next game frame (PIT units) */
 static long timeleft(void)
 {
     unsigned c;
@@ -352,7 +352,7 @@ static long timeleft(void)
     return (1 - t) * TICKLEN + (c ? c : TICKLEN);
 }
 
-/* 수직 귀선이 시작될 때까지 - 그동안 게임 프레임 때가 되면 그만 */
+/* until vertical retrace starts - stop if game frame time arrives meanwhile */
 static void waitretrace_due(void)
 {
     long n = 0;
@@ -364,7 +364,7 @@ static void waitretrace_due(void)
         ;
 }
 
-static int drawn;                       /* 이번 게임 프레임에 한 장이라도 그렸나 */
+static int drawn;                       /* was at least one image drawn this game frame */
 
 void sys_present(void)
 {
@@ -381,15 +381,15 @@ void sys_idle(void)
     long cost;
 
     if (graphmode && (!drawn || timeleft() > rendercost)) {
-        if (rendercost < TICKLEN / 2)   /* 그리는 데 틱 반 넘게 걸리는 기계는 귀선을 안 기다린다 */
+        if (rendercost < TICKLEN / 2)   /* machines taking over half a tick to draw don't wait for the retrace */
             waitretrace_due();
-        /* 한 장도 못 그렸으면 늦더라도 한 장은 (그림이 한 게임 프레임보다 오래 걸리는 기계) */
+        /* if not a single image was drawn, draw one even if late (machines where drawing takes longer than a game frame) */
         if (!drawn || timeleft() > rendercost) {
             t0 = uclock();
             vga_render(1.0 - (double)timeleft() / (2 * TICKLEN));
             dosmemput(vbuf, sizeof vbuf, 0xA0000);
             cost = (long)(uclock() - t0);
-            if (cost > rendercost)      /* 늘 때는 곧바로, 줄 때는 천천히 */
+            if (cost > rendercost)      /* increase immediately, decrease slowly */
                 rendercost = cost;
             else
                 rendercost -= (rendercost - cost) / 16;
@@ -404,7 +404,7 @@ void sys_idle(void)
     __dpmi_yield();
 }
 
-/* 메뉴에서 키를 기다리는 동안 - 귀선마다 타이틀을 그린다 */
+/* while waiting for a key in a menu - draw the title every retrace */
 static void menuservice(void)
 {
     static int was;
@@ -418,7 +418,7 @@ static void menuservice(void)
     music_poll();
 }
 #else
-/* CGA 메모리를 한 점 한 바이트로 풀어 A0000 에 (바뀌었을 때만) */
+/* unpack CGA memory to one byte per pixel into A0000 (only when changed) */
 static void present(void)
 {
     const unsigned char *src;
@@ -446,7 +446,7 @@ static void present(void)
     dosmemput(frame, sizeof frame, 0xA0000);
 }
 
-/* 주 루프: 한 프레임을 다 그렸다 */
+/* main loop: one frame is fully drawn */
 void sys_present(void)
 {
     present();
@@ -455,7 +455,7 @@ void sys_present(void)
 #endif
 }
 
-/* 틱을 기다리는 동안 - 바뀐 화면이 있으면 보여 주고 CPU 를 양보한다 */
+/* while waiting for a tick - show the screen if it changed and yield the CPU */
 void sys_idle(void)
 {
     present();
@@ -471,10 +471,10 @@ static void menuservice(void)
 }
 #endif
 
-/* ---- BIOS 자판 ------------------------------------------------------------- */
+/* ---- BIOS keyboard ---------------------------------------------------------- */
 int sys_kbhit(void)
 {
-    menuservice();                      /* 메뉴에서 기다리는 동안에도 화면을 */
+    menuservice();                      /* keep the screen going while waiting in menus */
     return bioskey(1) != 0;
 }
 
@@ -483,7 +483,7 @@ int sys_getkey(void)
     return bioskey(0);
 }
 
-/* ---- 스피커 (원래: 29E4 2A77) ------------------------------------------------ */
+/* ---- speaker (original: 29E4 2A77) ------------------------------------------ */
 void sys_speaker(unsigned short divisor, int start)
 {
     if (start)
@@ -499,7 +499,7 @@ void sys_speakeroff(void)
     outportb(0x61, inportb(0x61) & 0xFC);
 }
 
-/* ---- PIT, 조이스틱 (원래: 3253, 04D3) ---------------------------------------- */
+/* ---- PIT, joystick (original: 3253, 04D3) ------------------------------------ */
 unsigned short sys_readpit(void)
 {
     unsigned lo, hi;
@@ -524,14 +524,14 @@ int sys_joyaxis(int axis)
     kbdevent = 0;
     start = sys_readpit();
     outportb(0x201, 0);
-    while ((inportb(0x201) & bit) && ++n < 100000L)     /* 원본은 끝없이 기다렸다 */
+    while ((inportb(0x201) & bit) && ++n < 100000L)     /* the original waited forever */
         ;
     end = sys_readpit();
     enable();
     if (kbdevent)
         return 0x280;
 #ifdef SWVGA
-    /* 개선판은 음악 시계(uclock)가 PIT 를 모드 2 로 바꿔서 카운터가 반만 내려간다 */
+    /* in the remaster the music clock (uclock) switches the PIT to mode 2, so the counter counts down at half the rate */
     return (unsigned short)((unsigned short)(start - end) * 2);
 #else
     return (unsigned short)(start - end);
@@ -555,7 +555,7 @@ void sys_exit(int code)
     exit(code);
 }
 
-/* BIOS 8x8 글꼴 (int 10h AX=1130h, BH=3: 0..127, BH=4: 128..255) */
+/* BIOS 8x8 font (int 10h AX=1130h, BH=3: 0..127, BH=4: 128..255) */
 static void loadfont(void)
 {
     __dpmi_regs r;

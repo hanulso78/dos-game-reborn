@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""만든 B_ST.DAT 을 다시 읽어서 "오리를 피할 수 있는가" 를 따로 검사한다.
-   (mkstage.py 와 별개로 짠 검사기 - 서로 베끼지 않는다)"""
+"""Re-reads the generated B_ST.DAT and separately checks "can the ducks be avoided".
+   (a checker written independently of mkstage.py - neither copies the other)"""
 import sys
 
 raw = open(sys.argv[1], 'rb').read().decode('latin1').replace('\r\n', '\n').split('\n')
@@ -18,7 +18,7 @@ LIMIT = 3
 bad_total = 0
 
 for st, (name, rows, par) in enumerate(blocks, 1):
-    g = {r + 1: ' ' + rows[r] for r in range(11)}     # 1-기반
+    g = {r + 1: ' ' + rows[r] for r in range(11)}     # 1-based
     g[12] = ' ' + '3' * 20
     sp = [int(x) for x in par[:4]]
     erows = [WALK[k] for k in range(4) if sp[k]]
@@ -28,7 +28,7 @@ for st, (name, rows, par) in enumerate(blocks, 1):
         if c == 20 and w != 11: return False
         return g[PLAT[w]][c] != '.' and g[w][c] != '7'
 
-    # 갈 수 있는 칸
+    # reachable cells
     seen = {(20, 11)}; stk = [(20, 11)]
     while stk:
         c, w = stk.pop(); nx = []
@@ -51,7 +51,7 @@ for st, (name, rows, par) in enumerate(blocks, 1):
         for c in range(1, 21):
             if (c, w) not in seen or not stand(w, c): continue
             if c in ref: continue
-            # 걷기 1 / 점프 2 로 피난처까지 몇 수
+            # moves to a refuge, walking 1 / jumping 2
             d = {c: 0}; front = [c]; best = 99
             while front:
                 nf = []

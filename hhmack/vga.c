@@ -1,46 +1,46 @@
 /* ============================================================================
- *  vga.c  -  Hard Hat Mack VGA 판: 게임이 CGA 에 그리는 것을 따라 적어 256색으로 다시 그린다
+ *  vga.c  -  Hard Hat Mack VGA build: tracks what the game draws to CGA and redraws it in 256 colors
  * ----------------------------------------------------------------------------
- *  게임 논리와 CGA 메모리(M[B8000..])는 원본과 똑같이 움직이고, 여기서는 읽지 않는다.
- *  대신 화면 쓰기를 세 층으로 따라 적는다 (hhcode.c 의 VH(...) 호출):
- *    꼬리표 층  덮어 그리기/OR (고정 그림: 철골, 글자, 점수) - CGA 화소마다
- *               "어느 모양 자료 바이트의 몇 번째 화소가 여기 찍혔나" (lab[])
- *    XOR 목록   움직이는 물체 (0419): 같은 모양을 같은 자리에 두 번 XOR 하면 지운 것
- *    점 층      점 XOR (02a0: 크레인 줄 따위)
- *  합성: 배경 그림 -> 꼬리표 층 (모양마다 새 그림에서 같은 자리 화소) -> 점 층 -> 스프라이트
+ *  Game logic and CGA memory (M[B8000..]) behave exactly like the original and are not read here.
+ *  Instead, screen writes are tracked in three layers (VH(...) calls in hhcode.c):
+ *    tag layer    draw-over/OR (fixed graphics: girders, text, score) - for each CGA pixel,
+ *               "which pixel of which shape data byte was put here" (lab[])
+ *    XOR list   moving objects (0419): XORing the same shape at the same spot twice erases it
+ *    pixel layer      pixel XOR (02a0: crane rope etc.)
+ *  Compositing: background picture -> tag layer (pixel at the same spot in each shape's new picture) -> pixel layer -> sprites
  * ========================================================================== */
 #include <string.h>
 #include "hh.h"
 #include "vga.h"
 
-#define SRC0 0x6E00u                /* 모양/글자 자료가 있는 곳 (6E00..A580) */
+#define SRC0 0x6E00u                /* where the shape/glyph data is (6E00..A580) */
 #define SRC1 0xA580u
 #define UNKNOWN 0xFFFF
 #ifndef XORCOL
 #define XORCOL(xp) vg_xorcol[xp]
 #endif
 
-static uint16_t lab[0x4000 * 4];    /* CGA 주소*4 + 화소 -> 꼬리표 (0 = 없음) */
-static uint8_t clr[0x4000 * 4];     /* 덮어 그리기/지우기가 지운 화소 (아직 스프라이트와 견주지 않음) */
+static uint16_t lab[0x4000 * 4];    /* CGA address*4 + pixel -> tag (0 = none) */
+static uint8_t clr[0x4000 * 4];     /* pixels cleared by draw-over/erase (not yet compared with sprites) */
 static int clr_any;
-static uint8_t xpl[0x4000];         /* 점 XOR 층 (CGA 모양 그대로) */
-static uint8_t row_of[0x4000];      /* CGA 오프셋 -> 화면 줄 (나눗셈 없이) */
-static uint8_t col_of[0x4000];      /* CGA 오프셋 -> 화면 칸 (왼쪽 화소) */
-/* 덮어 그리기/지우기로 지워진 자리 (스프라이트와 견줄 때 여기만 본다) */
+static uint8_t xpl[0x4000];         /* pixel XOR layer (in CGA layout) */
+static uint8_t row_of[0x4000];      /* CGA offset -> screen row (no division) */
+static uint8_t col_of[0x4000];      /* CGA offset -> screen column (left pixel) */
+/* area cleared by draw-over/erase (only this is checked when comparing with sprites) */
 static int clr_x0 = 320, clr_x1 = -1, clr_y0 = 200, clr_y1 = -1;
 static int ready;
 
-/* 줄마다 표시해 두고 합성할 때 이어진 구간으로 묶는다.
-     srow = 고정 그림(배경/철골/글자/못)이 바뀐 줄 - 캐시(stat_fb)를 다시 만든다
-     drow = 화면에 다시 그려야 할 줄 (고정 그림이 바뀌었거나 스프라이트가 지나간 줄) */
+/* Marked per row and merged into contiguous ranges at compositing time.
+     srow = rows where fixed graphics (background/girders/text/rivets) changed - the cache (stat_fb) is rebuilt
+     drow = rows that must be redrawn on screen (fixed graphics changed or a sprite passed) */
 static uint8_t drow[200] = {1}, srow[200] = {1};
-static uint8_t mrow[200];           /* 움직이는 그림(스프라이트)이 걸친 줄: 절대 미루지 않는다
-                                       (한 인물을 두 장에 나눠 그리면 몸이 잘려 보인다) */
+static uint8_t mrow[200];           /* rows covered by moving graphics (sprites): never deferred
+                                       (drawing one figure across two frames makes the body look cut) */
 static int d_any = 1, s_any = 1;
-/* 고정 그림이 바뀐 줄에서, 그 줄의 어느 가로 구간이 바뀌었나 (점수판처럼 조금만 바뀔 때가 많다) */
+/* in rows where fixed graphics changed, which horizontal range of the row changed (often only a little, like the scoreboard) */
 static int16_t srx0[200], srx1[200];
 
-static void mark_rows(int y0, int y1)   /* 스프라이트만 바뀐 줄 */
+static void mark_rows(int y0, int y1)   /* rows where only sprites changed */
 {
     if (y0 < 0)
         y0 = 0;
@@ -53,7 +53,7 @@ static void mark_rows(int y0, int y1)   /* 스프라이트만 바뀐 줄 */
     }
 }
 
-static void mark_static_x(int y0, int y1, int x0, int x1)   /* 고정 그림이 바뀐 자리 */
+static void mark_static_x(int y0, int y1, int x0, int x1)   /* area where fixed graphics changed */
 {
     if (y0 < 0)
         y0 = 0;
@@ -80,15 +80,15 @@ static void mark_static_x(int y0, int y1, int x0, int x1)   /* 고정 그림이 
     }
 }
 
-static void mark_static(int y0, int y1) /* 줄 전체가 바뀌었을 때 */
+static void mark_static(int y0, int y1) /* when the whole row changed */
 {
     mark_static_x(y0, y1, 0, 319);
 }
 
-static int budget_resume;           /* 예산에 걸려 미룬 자리 (다음 장에 거기부터) */
+static int budget_resume;           /* position deferred by the budget (the next frame starts there) */
 #define resume budget_resume
 
-/* 검사용: "다시 그릴 곳" 표를 잠깐 치워 두고 되돌린다 (기준 화면을 따로 그려 견줄 때) */
+/* for checks: temporarily set aside the "to redraw" table and restore it (when drawing a separate reference screen for comparison) */
 void vga_dirty_push(void)
 {
     static uint8_t sd[200], ss[200], sm[200];
@@ -125,19 +125,19 @@ void vga_dirty_all(void)
     d_any = s_any = 1;
 }
 
-/* 스프라이트: 보통은 모양 그대로(온전) 보인다.  지우기 사각형에 잘린 것만 화소 마스크를
-   따로 둔다 (mask = 마스크 번호, -1 = 온전).  마스크는 자리를 바꾸지 않으므로 지울 때 값싸다. */
+/* Sprites: normally shown whole (intact).  Only those clipped by an erase rectangle get a separate
+   pixel mask (mask = mask number, -1 = intact).  Masks never move, so they are cheap to clear. */
 typedef struct { uint16_t shape, x, y; int16_t mask; } spr_t;
 #define MAXSPR 512
 #define MAXMASK 64
-#define MASKB 1280                  /* 가장 큰 모양 184x49 화소 -> 비트 */
+#define MASKB 1280                  /* largest shape 184x49 pixels -> bits */
 static spr_t spr[MAXSPR];
 static uint8_t smask[MAXMASK][MASKB];
 static int16_t mask_free[MAXMASK];
-static int nmask_free = -1;         /* -1 = 아직 안 만듦 */
+static int nmask_free = -1;         /* -1 = not built yet */
 static int nspr;
 
-/* 모양의 0 아닌 화소 비트 전부 */
+/* all nonzero pixel bits of a shape */
 static void full_mask(uint16_t shape, uint8_t *m)
 {
     int bw = M[GAME + shape], h = M[GAME + shape + 1], r, c, W = bw * 4;
@@ -157,7 +157,7 @@ static int mask_empty(const uint8_t *m)
     return 1;
 }
 
-static int mask_alloc(void)          /* -1 = 남은 마스크 없음 (그러면 온전한 채로 둔다) */
+static int mask_alloc(void)          /* -1 = no masks left (then it stays intact) */
 {
     int i;
     if (nmask_free < 0) {
@@ -168,7 +168,7 @@ static int mask_alloc(void)          /* -1 = 남은 마스크 없음 (그러면 
     return nmask_free ? mask_free[--nmask_free] : -1;
 }
 
-static void spr_rows(int i)         /* 스프라이트가 덮는 줄 (테두리 한 줄 더) */
+static void spr_rows(int i)         /* rows a sprite covers (one extra row for the outline) */
 {
     int h = M[GAME + spr[i].shape + 1];
     mark_rows(spr[i].y - h, spr[i].y + 1);
@@ -183,15 +183,15 @@ static void spr_del(int i)
     nspr--;
 }
 
-static uint8_t dyn_acc[0x4000];     /* XOR 스프라이트들이 CGA 에 더한 몫 (바뀔 때만 고친다) */
+static uint8_t dyn_acc[0x4000];     /* contribution of XOR sprites to CGA (updated only on change) */
 
 #define MBIT(m, b) (((m)[(b) >> 3] >> ((b) & 7)) & 1)
-/* 스프라이트 i 의 화소 b 가 보이는가 */
+/* is pixel b of sprite i visible */
 #define SVIS(i, b) (spr[i].mask < 0 || MBIT(smask[spr[i].mask], b))
 
 static uint32_t cga_off(int X, int Y);
 
-/* 스프라이트 i 의 모양 화소 전부를 dyn_acc 에 XOR (마스크와 상관없이) */
+/* XOR all shape pixels of sprite i into dyn_acc (regardless of mask) */
 static void spr_xor_all(int i)
 {
     uint16_t p = spr[i].shape;
@@ -209,7 +209,7 @@ static void spr_xor_all(int i)
     }
 }
 
-/* 스프라이트 i 의 보이는 화소를 dyn_acc 에 XOR (넣기와 빼기가 같은 일) */
+/* XOR the visible pixels of sprite i into dyn_acc (adding and removing are the same operation) */
 static void spr_xor_acc(int i)
 {
     uint16_t p = spr[i].shape;
@@ -228,15 +228,15 @@ static void spr_xor_acc(int i)
 }
 
 
-/* 꼬리표 -> 그림 번호, 그림 안 자리 */
+/* tag -> picture number, position within the picture */
 static uint8_t src_art[(SRC1 - SRC0) * 4];
 static uint8_t src_x[(SRC1 - SRC0) * 4];
 static uint8_t src_y[(SRC1 - SRC0) * 4];
-/* 꼬리표 -> 바로 쓸 값 (느린 기계에서 화소마다 찾아 들어가지 않으려고 미리 만든다) */
-static uint8_t lab_col[(SRC1 - SRC0) * 4];  /* VGA 색 (0 = 배경 그대로) */
-static uint8_t lab_sv[(SRC1 - SRC0) * 4];   /* 그 자리의 원본 CGA 값 0..3 */
-static uint8_t ptr_art[0x10000];    /* 모양 주소 -> 그림 번호+1 */
-static uint16_t logo_lo, logo_hi;   /* 제목 글씨 자료 범위 (vl_or 에서 값싸게 보려고) */
+/* tag -> ready-to-use value (prebuilt so slow machines need not look it up per pixel) */
+static uint8_t lab_col[(SRC1 - SRC0) * 4];  /* VGA color (0 = leave background) */
+static uint8_t lab_sv[(SRC1 - SRC0) * 4];   /* original CGA value 0..3 at that spot */
+static uint8_t ptr_art[0x10000];    /* shape address -> picture number+1 */
+static uint16_t logo_lo, logo_hi;   /* title lettering data range (for a cheap check in vl_or) */
 #ifdef VGACOUNT
 long c_or, c_and, c_xor, c_scan, c_erase, c_erasepx, c_flush, c_flushpx, c_xpix;
 long c_srow, c_crow, c_accpx, c_accspr, c_cons, c_drawpx, c_drawspr, c_frame;
@@ -248,11 +248,11 @@ long c_srow, c_crow, c_accpx, c_accspr, c_cons, c_drawpx, c_drawspr, c_frame;
 uint8_t vga_palette[768];
 int vga_frame;
 int vga_mark;
-long vga_incons;                    /* 모델과 CGA 가 어긋난 화소 수 (합성한 모든 장) */
+long vga_incons;                    /* pixels where the model and CGA disagree (over all composited frames) */
 
 static void build_map(void);
 
-static void ensure_map(void)        /* 표를 쓰기 전에 (그리기 추적이 첫 합성보다 먼저 온다) */
+static void ensure_map(void)        /* before using the tables (draw tracking comes before the first composite) */
 {
     if (!ready)
         build_map();
@@ -276,7 +276,7 @@ static void build_map(void)
                         continue;
                     L = (s - SRC0) * 4 + k;
                     if (src_art[L] != 0xFF)
-                        continue;       /* 자료를 나눠 쓰는 모양: 먼저 것 */
+                        continue;       /* shape sharing data: the first one wins */
                     src_art[L] = (uint8_t)i;
                     src_x[L] = (uint8_t)(c * 4 + k);
                     src_y[L] = (uint8_t)(h - 1 - r);
@@ -299,7 +299,7 @@ static void build_map(void)
     for (i = 0; i < 0x4000; i++) {
         int off = i & 0x1FFF;
         row_of[i] = (uint8_t)(off < 8000 ? (off / 80) * 2 + (i >= 0x2000) : 0);
-        col_of[i] = (uint8_t)(off < 8000 ? (off % 80) * 4 / 2 : 0);   /* 2 로 나눠 담는다 */
+        col_of[i] = (uint8_t)(off < 8000 ? (off % 80) * 4 / 2 : 0);   /* stored divided by 2 */
     }
     memcpy(vga_palette, vg_pal, 768);
     ready = 1;
@@ -316,7 +316,7 @@ void vga_reset(void)
         build_map();
 }
 
-/* 제목 화면: 화면 지운 뒤 제목 글씨(모양 94 = 6e10 표 94 번)를 그렸는가 */
+/* title screen: was the title lettering (shape 94 = entry 94 of table 6e10) drawn after the screen clear */
 static int title_on;
 
 static void logev(const char *op, uint16_t shape, int x, int y);
@@ -346,7 +346,7 @@ void vl_and(uint32_t a, uint16_t m)
     ensure_map();
     off = a - VRAM;
     if (m == 0xFFFF)
-        return;                         /* 지우는 화소가 없다 */
+        return;                         /* no pixels erased */
     for (b = 0; b < 2; b++) {
         uint8_t mb = (uint8_t)(m >> (8 * b));
         int Y, X0;
@@ -379,7 +379,7 @@ void vl_or(uint32_t a, uint16_t v, uint16_t src, uint8_t sh)
         return;
     ensure_map();
     off = a - VRAM;
-    if (!logo_hi) {                     /* 제목 글씨 자료 범위 (한 번만 찾는다) */
+    if (!logo_hi) {                     /* title lettering data range (found only once) */
         uint16_t lp = RW(GAME + 0x6E10 + 2 * 94);
         logo_lo = (uint16_t)(lp + 2);
         logo_hi = (uint16_t)(lp + 2 + M[GAME + lp] * M[GAME + lp + 1]);
@@ -413,7 +413,7 @@ static uint32_t cga_off(int X, int Y)
     return (Y & 1) * 0x2000 + (Y >> 1) * 80 + (X >> 2);
 }
 
-/* 꼬리표가 가리키는 원본 화소 값 (CGA 0..3) */
+/* original pixel value a tag points to (CGA 0..3) */
 static int lab_val(uint16_t L)
 {
     if (!L || L == UNKNOWN)
@@ -421,9 +421,9 @@ static int lab_val(uint16_t L)
     return lab_sv[L - 1];
 }
 
-/* XOR 로 밑의 고정 그림을 지우는가 (철골 틈새, 집어 든 물건: 고정 그림 위에 같은 모양을 XOR).
-   화면(CGA)이 아니라 고정 그림 층과 견준다 - 그 순간 맥 따위가 겹쳐 있어도 알아본다.
-   화소의 90% 이상이 같은 값의 고정 그림 위에 있으면 지우개로 본다. */
+/* Does an XOR erase the fixed graphics beneath (girder gaps, picked-up items: the same shape XORed over fixed graphics).
+   Compared with the fixed graphics layer, not the screen (CGA) - so it is recognized even if Mack etc. overlaps at that moment.
+   If 90% or more of the pixels lie on fixed graphics of the same value, it is treated as an eraser. */
 static int erases(uint16_t shape, int x, int y, int apply)
 {
     int bw = M[GAME + shape], h = M[GAME + shape + 1], r, c, n = 0, ok = 0;
@@ -459,7 +459,7 @@ static uint32_t cga_off(int X, int Y);
 #include <stdio.h>
 #include <stdlib.h>
 long dbg_poll;
-static int trace_on(int x, int y)       /* VGATRACE=x0,x1,y0,y1 : 그 구역의 사건을 찍는다 */
+static int trace_on(int x, int y)       /* VGATRACE=x0,x1,y0,y1 : print events in that area */
 {
     static int t[4] = {-1};
     if (t[0] == -1) {
@@ -475,8 +475,8 @@ static int trace_on(int x, int y)       /* VGATRACE=x0,x1,y0,y1 : 그 구역의 
 #define TR(...) ((void)0)
 #endif
 
-/* 덮어 그리기/지우기(AND)로 거의 다 지워진 XOR 스프라이트는 목록에서 뺀다
-   (1단계 바닥: XOR 조각을 깔고 틈새는 지우기 사각형으로 파낸다 -> 파낸 조각은 없는 것) */
+/* XOR sprites almost fully cleared by draw-over/erase (AND) are removed from the list
+   (level 1 floor: XOR pieces are laid and gaps carved out with erase rectangles -> carved-out pieces are gone) */
 static void flush_clears(void)
 {
     int i;
@@ -488,14 +488,14 @@ static void flush_clears(void)
         int bw = M[GAME + p], h = M[GAME + p + 1], r, c, W = bw * 4, cut = 0;
         int sx0 = spr[i].x + 20, sy1 = spr[i].y, c0, c1, r0, r1;
         if (sx0 > clr_x1 || sx0 + W - 1 < clr_x0 || sy1 < clr_y0 || sy1 - h + 1 > clr_y1)
-            continue;                   /* 지워진 자리와 겹치지 않는다 */
+            continue;                   /* does not overlap the cleared area */
         c0 = clr_x0 - sx0;
         if (c0 < 0)
             c0 = 0;
         c1 = clr_x1 - sx0;
         if (c1 > W - 1)
             c1 = W - 1;
-        r0 = sy1 - clr_y1;              /* r = 맨 아래에서 센 줄 */
+        r0 = sy1 - clr_y1;              /* r = row counted from the bottom */
         if (r0 < 0)
             r0 = 0;
         r1 = sy1 - clr_y0;
@@ -511,10 +511,10 @@ static void flush_clears(void)
                 int X = sx0 + c, b = r * W + c;
                 CNT(c_flushpx);
                 if (!((row[c >> 2] >> (6 - 2 * (c & 3))) & 3))
-                    continue;                   /* 모양에 없는(투명) 화소 */
+                    continue;                   /* pixel not in the shape (transparent) */
                 if (X >= 320 || !SVIS(i, b) || !clr[cga_off(X, Y) * 4 + (X & 3)])
                     continue;
-                if (spr[i].mask < 0) {          /* 여기서 처음으로 마스크를 만든다 */
+                if (spr[i].mask < 0) {          /* first time a mask is made, here */
                     int mi = mask_alloc();
                     if (mi < 0)
                         continue;
@@ -562,7 +562,7 @@ static void logev(const char *op, uint16_t shape, int x, int y)
 static void logev(const char *op, uint16_t shape, int x, int y) { (void)op; (void)shape; (void)x; (void)y; }
 #endif
 
-/* 덮어 그리기(0) / 지우기(1) / OR(2) 루틴에 들어갈 때 (기록용) */
+/* on entry to the draw-over(0) / erase(1) / OR(2) routines (for logging) */
 void vga_draw(int kind, uint16_t shape, uint16_t x, uint16_t y)
 {
     static const char *nm[3] = {"mask", "erase", "or"};
@@ -581,29 +581,29 @@ void vga_xspr(uint16_t shape, uint16_t x, uint16_t y)
     CNT(c_xor);
     for (i = nspr - 1; i >= 0; i--)
         if (CNT(c_scan), spr[i].shape == shape && spr[i].x == x && spr[i].y == y) {
-            /* 같은 모양을 같은 자리에 또 XOR: 보이던 화소는 꺼지고 잘렸던 화소가 켜진다 */
+            /* same shape XORed again at the same spot: visible pixels turn off and clipped pixels turn on */
             static uint8_t fm[MASKB];
             int k, same = 1;
-            if (spr[i].mask < 0) {              /* 온전했으면 통째로 사라진다 */
+            if (spr[i].mask < 0) {              /* if intact, it vanishes entirely */
                 spr_xor_acc(i);
                 spr_del(i);
                 logev("off", shape, x, y);
                 return;
             }
             spr_rows(i);
-            spr_xor_all(i);             /* 뒤집으면 보이는 화소가 정확히 뒤바뀐다 */
+            spr_xor_all(i);             /* flipping swaps the visible pixels exactly */
             full_mask(shape, fm);
             for (k = 0; k < MASKB; k++) {
                 smask[spr[i].mask][k] ^= fm[k];
                 if (smask[spr[i].mask][k] != fm[k])
                     same = 0;
             }
-            if (same) {                         /* 다시 온전해졌다 */
+            if (same) {                         /* intact again */
                 mask_free[nmask_free++] = spr[i].mask;
                 spr[i].mask = -1;
             }
             if (spr[i].mask >= 0 && mask_empty(smask[spr[i].mask])) {
-                spr_del(i);             /* 몫은 위에서 이미 뒤집었다 */
+                spr_del(i);             /* the contribution was already flipped above */
                 logev("off", shape, x, y);
             } else
                 logev(same ? "flipfull" : "flip", shape, x, y);
@@ -627,8 +627,8 @@ void vga_xspr(uint16_t shape, uint16_t x, uint16_t y)
     }
 }
 
-/* ---- 합성 -------------------------------------------------------------------- */
-/* 배경: 0 = 제목 화면 (제목 글씨가 있다), 1..3 = 단계 (hh_level: 단계 루틴 0CB6 / 0D72 / 0BDB 에 들어갈 때) */
+/* ---- compositing -------------------------------------------------------------------- */
+/* background: 0 = title screen (has title lettering), 1..3 = level (hh_level: on entry to level routines 0CB6 / 0D72 / 0BDB) */
 int vga_paldirty = 1;
 static int cur_bg = -1;
 
@@ -638,7 +638,7 @@ static const uint8_t *background(void)
     if (title_on)
         k = 0;
     else
-        k = hh_level;           /* [0BD9] 는 새 게임을 시작할 단계일 뿐이다 */
+        k = hh_level;           /* [0BD9] is only the level a new game starts at */
     if (k >= vg_nbg)
         k = vg_nbg - 1;
     if (k != cur_bg) {
@@ -652,7 +652,7 @@ static const uint8_t *background(void)
     return vg_bg[k];
 }
 
-/* 원본 글꼴(0x726f 표)로 글 쓰기, 색은 램프를 옮겨서 (shift = 팔레트 칸 수) */
+/* write text with the original font (table 0x726f), color by shifting the ramp (shift = palette slots) */
 static void text(uint8_t *fb, int x, int y, const char *s, int shift)
 {
     for (; *s; s++, x += 7) {
@@ -664,7 +664,7 @@ static void text(uint8_t *fb, int x, int y, const char *s, int shift)
         g = &vg_art[ai - 1];
         for (yy = 0; yy < g->h; yy++)
             for (xx = 0; xx < g->w; xx++) {
-                uint8_t c = g->pix[(g->h - 1 - yy) * g->w + xx];  /* 글자 자료는 위 줄부터 (그림은 거꾸로 담겼다) */
+                uint8_t c = g->pix[(g->h - 1 - yy) * g->w + xx];  /* glyph data starts at the top row (the picture is stored upside down) */
                 if (c && x + xx < 320 && y + yy < 200) {
                     fb[(y + yy + 1) * 320 + x + xx + 1] = 5;
                     fb[(y + yy) * 320 + x + xx] = (uint8_t)(c + shift);
@@ -673,24 +673,24 @@ static void text(uint8_t *fb, int x, int y, const char *s, int shift)
     }
 }
 
-/* 합성.  모델(꼬리표 층 ^ 점 층 ^ 스프라이트들)이 예측한 CGA 값과 실제 CGA 값을 맞춰 보고,
-   어긋난 곳(지우기 사각형이 XOR 스프라이트를 잘라낸 곳 따위)은 실제 CGA 를 따른다.
+/* Compositing.  The CGA value predicted by the model (tag layer ^ pixel layer ^ sprites) is checked against the real CGA value,
+   and where they disagree (e.g. where an erase rectangle clipped an XOR sprite) the real CGA wins.
 
-   느린 기계(386/486)를 위해:
-     - 바뀐 줄(dirty)만 다시 만든다.  fb 는 지난 장이 그대로 남아 있다.
-     - CGA 한 바이트(화소 넷)를 한 번에 본다.  꼬리표도 점 층도 없으면 배경을 통째로 옮긴다.
-     - 예측 값도 CGA 바이트로 견준다 (화소마다 견주지 않는다). */
-static uint8_t accb[0x4000];        /* 예측한 CGA 바이트 */
-static uint8_t hold[64000];         /* 0x80 = 비워 둘 곳, 0x40 = 되돌이 색 (스프라이트를 그리지 않는다) */
-/* 점 층에 찍힌 화소인가 / 아무것도 없는 배경 화소인가 (자리마다 바로 본다) */
+   For slow machines (386/486):
+     - only changed (dirty) rows are rebuilt.  fb still holds the last frame.
+     - one CGA byte (four pixels) is looked at at once.  With no tag and no pixel layer the background is copied whole.
+     - predicted values are compared per CGA byte too (not per pixel). */
+static uint8_t accb[0x4000];        /* predicted CGA bytes */
+static uint8_t hold[64000];         /* 0x80 = leave empty, 0x40 = fallback color (no sprite drawn) */
+/* is the pixel set in the pixel layer / is it an empty background pixel (looked up directly per position) */
 #define XPIX(X, Y) ((xpl[cga_off(X, Y)] >> (6 - 2 * ((X) & 3))) & 3)
 #define BGPIX(X, Y) (!lab[cga_off(X, Y) * 4 + ((X) & 3)] && !XPIX(X, Y))
-#define NAIL_HI 7                   /* 팔레트: 못 머리 / 몸통 / 아래 끝 */
+#define NAIL_HI 7                   /* palette: rivet head / body / bottom tip */
 #define NAIL_MID 8
 #define NAIL_LO 9
 
-int vga_span0[VGA_MAXSPAN], vga_span1[VGA_MAXSPAN], vga_nspan;  /* 이번에 다시 만든 줄 구간 */
-int vga_budget = 200;               /* 한 장에 다시 만들 수 있는 줄 수 (느린 기계에서 줄인다) */
+int vga_span0[VGA_MAXSPAN], vga_span1[VGA_MAXSPAN], vga_nspan;  /* row ranges rebuilt this time */
+int vga_budget = 200;               /* rows that may be rebuilt per frame (reduced on slow machines) */
 
 static const vg_art_t *spr_art(int i)
 {
@@ -698,11 +698,11 @@ static const vg_art_t *spr_art(int i)
     return ai ? &vg_art[ai - 1] : 0;
 }
 
-static uint8_t stat_fb[64000];      /* 고정 그림 캐시 (배경 + 꼬리표 층 + 점 층) */
-static uint8_t stat_acc[0x4000];    /* 그 때의 예측 CGA 바이트 */
-static uint8_t unkb[0x4000];        /* 출처를 모르는 화소(UNKNOWN) 가 있는 바이트: 화소마다 비트 */
+static uint8_t stat_fb[64000];      /* fixed graphics cache (background + tag layer + pixel layer) */
+static uint8_t stat_acc[0x4000];    /* predicted CGA bytes at that time */
+static uint8_t unkb[0x4000];        /* bytes with pixels of unknown origin (UNKNOWN): one bit per pixel */
 
-/* 고정 그림 캐시 다시 만들기 (줄 r0..r1) - 철골/글자/못이 바뀐 줄에만 한다 */
+/* rebuild the fixed graphics cache (rows r0..r1) - only for rows where girders/text/rivets changed */
 static void static_span(const uint8_t *bg, int r0, int r1)
 {
     int y;
@@ -737,9 +737,9 @@ static void static_span(const uint8_t *bg, int r0, int r1)
                 if (L == UNKNOWN) {
                     sv = (vr[bx] >> sh) & 3;
                     c = XORCOL(sv);
-                    un |= 1 << k;       /* 이 화소는 그릴 때마다 실제 CGA 를 봐야 한다 */
+                    un |= 1 << k;       /* this pixel must look at the real CGA on every draw */
                 } else if (L) {
-                    uint8_t q = lab_col[L - 1];     /* 미리 만든 표 */
+                    uint8_t q = lab_col[L - 1];     /* prebuilt table */
                     sv = lab_sv[L - 1];
                     if (q)
                         c = q;
@@ -755,7 +755,7 @@ static void static_span(const uint8_t *bg, int r0, int r1)
         text(stat_fb, 118, 147, "VGA REMASTER BY IN-HAK MIN", 5 * 8);
 }
 
-/* 한 장: 고정 그림 캐시를 옮겨 놓고 스프라이트를 얹는다 (줄 r0..r1) */
+/* one frame: copy the fixed graphics cache and put sprites on top (rows r0..r1) */
 static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
 {
     int y, x, i;
@@ -767,11 +767,11 @@ static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
         CNT(c_crow);
         memcpy(fb + y * 320, stat_fb + y * 320, 320);
         memcpy(accb + row, stat_acc + row, 80);
-        for (bx = 0; bx < 80; bx += 4) {    /* 점 층과 스프라이트 몫을 예측 값에 더한다 */
+        for (bx = 0; bx < 80; bx += 4) {    /* add the pixel layer and sprite contributions to the prediction */
             uint32_t *ab = (uint32_t *)(accb + row + bx);
             *ab ^= *(const uint32_t *)(xpl + row + bx) ^ *(const uint32_t *)(dyn_acc + row + bx);
         }
-        /* 출처를 모르는 화소는 지금 CGA 값을 그대로 쓴다 (고정 그림 캐시에 굳히면 안 된다) */
+        /* pixels of unknown origin use the current CGA value directly (must not be baked into the fixed graphics cache) */
         for (bx = 0; bx < 80; bx += 4)
             if (*(const uint32_t *)(unkb + row + bx)) {
                 int j;
@@ -791,10 +791,10 @@ static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
                 }
             }
     }
-    /* 점 층(날아오는 못, 크레인 줄): 한 장마다 (고정 그림 캐시에 굳히면 안 된다): 은빛 금속 +
-       빈 배경 쪽으로 어두운 테두리.  xpl 이 0 인 바이트(화소 넷)는 통째로 건너뛴다.
-       구간 바로 위/아래 줄도 훑는다: 그 줄의 점이 이번 구간 안쪽에 테두리를 남기기 때문이다
-       (안 그러면 옆줄만 다시 그렸을 때 테두리가 지워진 채로 남는다) */
+    /* pixel layer (flying rivets, crane rope): every frame (must not be baked into the fixed graphics cache): silver metal +
+       a dark outline toward empty background.  Bytes (four pixels) where xpl is 0 are skipped whole.
+       The rows just above/below the range are scanned too: their pixels leave outlines inside this range
+       (otherwise, when only the neighbouring row is redrawn, the outline stays erased) */
     for (y = (r0 > 0 ? r0 - 1 : 0); y <= (r1 < 199 ? r1 + 1 : 199); y++) {
         uint32_t row = (y & 1) * 0x2000u + (uint32_t)(y >> 1) * 80;
         int inside = y >= r0 && y <= r1, bx;
@@ -809,7 +809,7 @@ static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
                     continue;
                 x = bx * 4 + k;
                 i2 = y * 320 + x;
-                if (inside) {           /* 점 자체의 색 (길게 이어진 줄은 테두리 없이) */
+                if (inside) {           /* color of the pixel itself (long continuous lines without outline) */
                     for (k2 = 1; k2 <= 4 && y - k2 >= 0 && XPIX(x, y - k2); k2++) run++;
                     for (k2 = 1; k2 <= 4 && y + k2 < 200 && XPIX(x, y + k2); k2++) run++;
                     if (run < 6) {
@@ -825,7 +825,7 @@ static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
                              (y == 199 || !XPIX(x, y + 1)) ? NAIL_LO : NAIL_MID;
                     if (x > 0 && BGPIX(x - 1, y)) fb[i2 - 1] = 5;
                     if (x < 319 && BGPIX(x + 1, y)) fb[i2 + 1] = 5;
-                } else {                /* 구간 밖의 점: 이어진 줄이면 테두리가 없다 */
+                } else {                /* pixel outside the range: no outline if part of a continuous line */
                     for (k2 = 1; k2 <= 4 && y - k2 >= 0 && XPIX(x, y - k2); k2++) run++;
                     for (k2 = 1; k2 <= 4 && y + k2 < 200 && XPIX(x, y + k2); k2++) run++;
                     if (run < 6) {
@@ -836,13 +836,13 @@ static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
                     if (run >= 6)
                         continue;
                 }
-                /* 위/아래 줄 테두리는 이번 구간 안쪽에만 찍는다 */
+                /* outlines from the rows above/below are drawn only inside this range */
                 if (y > r0 && BGPIX(x, y - 1)) fb[i2 - 320] = 5;
                 if (y < r1 && BGPIX(x, y + 1)) fb[i2 + 320] = 5;
             }
         }
     }
-    /* 어긋난 곳은 실제 CGA 를 따른다 (0 이면 배경, 아니면 그 색) */
+    /* where they disagree, follow the real CGA (0 = background, otherwise that color) */
     for (y = r0; y <= r1; y++) {
         uint32_t row = (y & 1) * 0x2000u + (uint32_t)(y >> 1) * 80;
         const uint8_t *vr = M + VRAM + row;
@@ -873,13 +873,13 @@ static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
             }
         }
     }
-    /* 스프라이트 그리기 (비워 둘 곳은 건너뛴다) */
+    /* draw sprites (skip areas to leave empty) */
     for (i = 0; i < nspr; i++) {
         const vg_art_t *g = spr_art(i);
         int x0, y0, xx, yy;
         if (!g)
             continue;
-        x0 = spr[i].x + 20 + g->ox;        /* 행 표(052d)가 줄마다 5 바이트(20 화소) 밀어 둔다 */
+        x0 = spr[i].x + 20 + g->ox;        /* the row table (052d) offsets every row by 5 bytes (20 pixels) */
         y0 = spr[i].y - g->h + 1 + g->oy;
         if (y0 > r1 || y0 + g->sh - 1 < r0)
             continue;
@@ -894,7 +894,7 @@ static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
                 CNT(c_drawpx);
                 if (!q || sx < 0 || sx >= 320 || hold[sy * 320 + sx])
                     continue;
-                if (spr[i].mask >= 0) { /* 잘린 스프라이트: 보이는 화소만 (줄 = 맨 아래에서) */
+                if (spr[i].mask >= 0) { /* clipped sprite: visible pixels only (row = from the bottom) */
                     int ox = xx + g->ox, oy = g->h - 1 - (yy + g->oy);
                     if (ox < 0 || ox >= g->w || oy < 0 || oy >= g->h ||
                         !MBIT(smask[spr[i].mask], oy * g->w + ox))
@@ -906,7 +906,7 @@ static void compose_span(uint8_t *fb, const uint8_t *bg, int r0, int r1)
     }
 }
 
-/* 줄 표시(rows)를 이어진 구간으로 묶어 span0/span1 에 담는다 */
+/* merge row marks (rows) into contiguous ranges in span0/span1 */
 static int make_spans(const uint8_t *rows, int *span0, int *span1, int pad)
 {
     int y, n = 0;
@@ -944,9 +944,9 @@ void vga_compose(uint8_t *fb)
     bg = background();
     vga_frame++;
     vga_nspan = 0;
-    if (s_any) {                        /* 고정 그림이 바뀐 줄: 캐시를 다시 만든다 */
+    if (s_any) {                        /* rows where fixed graphics changed: rebuild the cache */
         int s0[VGA_MAXSPAN], s1[VGA_MAXSPAN];
-        int n = make_spans(srow, s0, s1, 0);   /* 점 층은 고정 그림이 아니므로 여유 줄이 필요 없다 */
+        int n = make_spans(srow, s0, s1, 0);   /* the pixel layer is not fixed graphics, so no margin rows are needed */
         for (i = 0; i < n; i++)
             static_span(bg, s0[i], s1[i]);
         memset(srow, 0, sizeof srow);
@@ -956,17 +956,17 @@ void vga_compose(uint8_t *fb)
         return;
     d_any = 0;
     {
-        /* 움직이는 그림이 걸친 줄은 언제나 이번 장에 (미루면 몸이 잘려 보인다).
-           나머지(고정 그림만 바뀐 줄)에만 예산을 매긴다.
-           느린 기계: 한 장에 너무 많은 줄을 만들지 않는다.  남은 줄은 다음 장으로 미룬다
-           (게임 빠르기가 먼저다 - 화면은 물결처럼 나뉘어 따라온다) */
+        /* rows covered by moving graphics always go in this frame (deferring makes bodies look cut).
+           Only the rest (rows where only fixed graphics changed) is charged to the budget.
+           Slow machines: do not build too many rows per frame.  Remaining rows are deferred to the next frame
+           (game speed comes first - the screen follows in waves) */
         uint8_t must[VGA_MAXSPAN];
         int a0[VGA_MAXSPAN], a1[VGA_MAXSPAN], m;
         int left = vga_budget, n = 0, y, k, start = 0;
 
         m = make_spans(drow, a0, a1, 1);
 #ifdef VGADEBUG
-        {   /* HHTEAR=1: 예전처럼 움직이는 그림도 미룬다 (잘려 보이는 걸 견주려고) */
+        {   /* HHTEAR=1: defer moving graphics too, like before (to compare the cut-off look) */
             static int tear = -1;
             if (tear < 0)
                 tear = getenv("HHTEAR") != 0;
@@ -975,7 +975,7 @@ void vga_compose(uint8_t *fb)
             }
         }
 #endif
-        for (k = 0; k < m; k++) {       /* 움직이는 그림이 걸친 구간인가 */
+        for (k = 0; k < m; k++) {       /* is the range covered by moving graphics */
             must[k] = 0;
             for (y = a0[k]; y <= a1[k]; y++)
                 if (mrow[y]) {
@@ -985,7 +985,7 @@ void vga_compose(uint8_t *fb)
         }
         memset(drow, 0, sizeof drow);
         memset(mrow, 0, sizeof mrow);
-        for (k = 0; k < m; k++)         /* 먼저 그것들부터 (예산에서 빼지 않는다) */
+        for (k = 0; k < m; k++)         /* those first (not charged to the budget) */
             if (must[k]) {
                 vga_span0[n] = a0[k];
                 vga_span1[n] = a1[k];
@@ -1009,7 +1009,7 @@ void vga_compose(uint8_t *fb)
                 left -= rows;
                 continue;
             }
-            if (left > 8) {             /* 구간 일부만 (나머지는 다음에) */
+            if (left > 8) {             /* only part of the range (the rest later) */
                 vga_span0[n] = a0[j];
                 vga_span1[n] = a0[j] + left - 1;
                 for (y = vga_span1[n] + 1; y <= a1[j]; y++) {
@@ -1029,13 +1029,13 @@ void vga_compose(uint8_t *fb)
                     resume = a0[j];
             }
         }
-        for (; k < m; k++)              /* 구간 자리가 모자라면 통째로 다음 장에 */
+        for (; k < m; k++)              /* if there are not enough range slots, the whole range goes to the next frame */
             if (!must[k])
                 for (y = a0[k]; y <= a1[k]; y++) {
                     drow[y] = 1;
                     d_any = 1;
                 }
-        /* 구간을 줄 차례대로 다시 (전송이 앞에서 뒤로 가게) */
+        /* redo the ranges in row order (so the transfer runs top to bottom) */
         for (i = 1; i < n; i++) {
             int b0 = vga_span0[i], b1 = vga_span1[i], j = i - 1;
             while (j >= 0 && vga_span0[j] > b0) {
@@ -1046,7 +1046,7 @@ void vga_compose(uint8_t *fb)
             vga_span0[j + 1] = b0;
             vga_span1[j + 1] = b1;
         }
-        /* 겹치거나 맞닿은 구간은 하나로 (두 번 그리지 않게) */
+        /* merge overlapping or adjacent ranges (so nothing is drawn twice) */
         for (i = 1, k = 0; i < n; i++) {
             if (vga_span0[i] <= vga_span1[k] + 1) {
                 if (vga_span1[i] > vga_span1[k])
@@ -1066,7 +1066,7 @@ void vga_compose(uint8_t *fb)
 }
 
 #ifdef VGADEBUG
-/* 깜빡임 측정: 목록에 맥(모양 95..113) 이 있는가 */
+/* flicker measurement: is Mack (shapes 95..113) in the list */
 int vga_has_mack(void)
 {
     int i, k;
@@ -1079,7 +1079,7 @@ int vga_has_mack(void)
 #endif
 
 #ifdef VGADEBUG
-/* 유령 찾기: 스프라이트가 같은 값의 고정 그림 위에 거의 그대로 겹쳐 있다 (CGA 에서는 서로 지워 안 보임) */
+/* ghost hunting: a sprite lies almost exactly over fixed graphics of the same value (in CGA they cancel out and are invisible) */
 int vga_ghosts(uint16_t *out, int max)
 {
     int i, n = 0;
@@ -1112,7 +1112,7 @@ void vga_counts(void)
 #endif
 
 #ifdef VGADEBUG
-/* 스프라이트 목록 찍기 (VGASPR=1) + 지금 배경/제목 상태 */
+/* print the sprite list (VGASPR=1) + current background/title state */
 void vga_dump(void)
 {
     int i;
@@ -1123,7 +1123,7 @@ void vga_dump(void)
 #endif
 
 #ifdef VGADEBUG
-/* VGAPIX="x,y": 그 화소의 속내를 찍는다 (합성 뒤) */
+/* VGAPIX="x,y": print the internals of that pixel (after compositing) */
 void vga_pixinfo(const uint8_t *fb)
 {
     const char *e = getenv("VGAPIX");
@@ -1140,7 +1140,7 @@ void vga_pixinfo(const uint8_t *fb)
 #endif
 
 #ifdef VGADEBUG
-/* VGAPIX 좌표를 덮는 스프라이트들 (그려졌는지 확인용) */
+/* sprites covering the VGAPIX coordinate (to check whether they were drawn) */
 void vga_sprat(void)
 {
     const char *e = getenv("VGAPIX");

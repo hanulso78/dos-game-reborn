@@ -1,23 +1,23 @@
 /* ============================================================================
- *  hanfont.c  -  한글 글자 (개선판)
+ *  hanfont.c  -  Hangul text (remaster)
  * ----------------------------------------------------------------------------
- *  HSMALL.FNT  조합형 8/4/4 벌식 한글 글꼴.  글리프 360장 x 32바이트
- *              (초성 8벌x20 + 중성 4벌x22 + 종성 4벌x28), 16x16 상자 안에 12x12.
- *  ESMALL.FNT  로마자 글꼴 256자 x 16바이트 (8x16 상자, 실제 잉크는 5x11).
+ *  HSMALL.FNT  Johab 8/4/4-set Hangul font.  360 glyphs x 32 bytes
+ *              (initial 8 sets x20 + medial 4 sets x22 + final 4 sets x28), 12x12 inside a 16x16 box.
+ *  ESMALL.FNT  Latin font, 256 chars x 16 bytes (8x16 box, actual ink 5x11).
  *
- *  소스의 한글 문자열은 UTF-8 그대로 두고, UTF-8 -> 유니코드 -> 초성/중성/
- *  종성으로 풀어 조합형 글꼴에서 조각 세 개를 꺼내 겹쳐 찍는다 (봉봉 한글판과 같다).
- *  글자 높이 12, 로마자 폭 6, 한글 폭 12.
+ *  Hangul strings in the source stay UTF-8; they are decoded UTF-8 -> Unicode -> initial/medial/
+ *  final, and three pieces are taken from the Johab font and overlaid (same as the Bongbong Hangul edition).
+ *  Glyph height 12, Latin width 6, Hangul width 12.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "hanfont.h"
 
-static unsigned char *hfnt;             /* HSMALL.FNT 11520 바이트 */
-static unsigned char *efnt;             /* ESMALL.FNT  4096 바이트 */
+static unsigned char *hfnt;             /* HSMALL.FNT 11520 bytes */
+static unsigned char *efnt;             /* ESMALL.FNT  4096 bytes */
 
-/* 조합형 벌 고르기 표 (조합형 5비트 코드 -> 벌 안의 자리 / 벌 번호) */
+/* Johab set selection tables (Johab 5-bit code -> position within set / set number) */
 static const unsigned char T_JUNG[32] =
     {0,0,0,1,2,3,4,5,0,0,6,7,8,9,10,11,0,0,12,13,14,15,16,17,0,0,18,19,20,21,0,0};
 static const unsigned char T_JONG[32] =
@@ -28,7 +28,7 @@ static const unsigned char T_CHO_BAT[22] =
     {0,5,5,5,5,5,5,5,5,6,7,7,7,6,6,7,7,7,6,6,7,5};
 static const unsigned char T_JONG_BEOL[22] =
     {0,0,2,0,2,1,2,1,2,3,0,2,1,3,3,1,2,1,3,3,1,1};
-/* 유니코드 순서 -> 조합형 5비트 코드 */
+/* Unicode order -> Johab 5-bit code */
 static const unsigned char T_UJUNG[21] =
     {3,4,5,6,7,10,11,12,13,14,15,18,19,20,21,22,23,26,27,28,29};
 static const unsigned char T_UJONG[28] =
@@ -65,7 +65,7 @@ static unsigned hrow(int idx, int r)
     return ((unsigned)g[r * 2] << 8) | g[r * 2 + 1];
 }
 
-/* 유니코드 한글 음절 하나 -> 12줄짜리 비트무늬 (16비트, 왼쪽이 높은 비트) */
+/* one Unicode Hangul syllable -> 12-row bit pattern (16 bits, left is the high bit) */
 static void hanrows(int uni, unsigned *out)
 {
     int c = uni - 0xAC00;
@@ -86,7 +86,7 @@ static void hanrows(int uni, unsigned *out)
     }
 }
 
-/* UTF-8 한 글자 (끝이면 -1) */
+/* one UTF-8 character (-1 at end) */
 static long utf8next(const unsigned char **pp)
 {
     const unsigned char *p = *pp;
@@ -126,7 +126,7 @@ int han_width(const char *s)
     return w;
 }
 
-/* 8비트 화면(폭 320)에 찍는다.  sc 배로 크게, 켜진 점만 */
+/* draw onto the 8-bit screen (width 320).  scaled up sc times, set pixels only */
 void han_draw(unsigned char *buf, int x, int y, const char *s, int clr, int sc)
 {
     const unsigned char *p = (const unsigned char *)s;
@@ -157,14 +157,14 @@ void han_draw(unsigned char *buf, int x, int y, const char *s, int clr, int sc)
     }
 }
 
-/* 그림자(오른쪽 아래 한 점)를 깔고 찍기 */
+/* draw with a shadow (one pixel down-right) underneath */
 void han_shadow(unsigned char *buf, int x, int y, const char *s, int clr, int shadow, int sc)
 {
     han_draw(buf, x + sc, y + sc, s, shadow, sc);
     han_draw(buf, x, y, s, clr, sc);
 }
 
-/* 가운데 맞춤 */
+/* centered */
 void han_center(unsigned char *buf, int cx, int y, const char *s, int clr, int shadow, int sc)
 {
     int x = cx - han_width(s) * sc / 2;

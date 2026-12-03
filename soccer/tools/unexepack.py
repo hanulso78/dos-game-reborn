@@ -1,4 +1,4 @@
-# MS EXEPACK 풀기: 눌린 MZ -> 재배치 복원된 일반 MZ (16/18 바이트 머리 둘 다)
+# MS EXEPACK unpacker: packed MZ -> plain MZ with relocations restored (both 16/18-byte headers)
 import struct, sys
 
 def unpack(d):
@@ -10,7 +10,7 @@ def unpack(d):
     ip, rcs, mem, esz, sp, ss, dlen = struct.unpack('<7H', img[eo:eo + 14])
     sig = img[eo + 14:eo + 16]
     skip = 1
-    if sig != b'RB':            # 18 바이트 머리 (skip_len 있음)
+    if sig != b'RB':            # 18-byte header (has skip_len)
         skip = struct.unpack('<H', img[eo + 14:eo + 16])[0]
         sig = img[eo + 16:eo + 18]
     assert sig == b'RB', sig
@@ -35,7 +35,7 @@ def unpack(d):
             raise Exception('bad op %x' % op)
         if op & 1:
             break
-    # 재배치 표: "Packed file is corrupt" 뒤
+    # relocation table: after "Packed file is corrupt"
     k = img.find(b'Packed file is corrupt', eo) + 22
     rel = []
     for sec in range(16):
@@ -43,7 +43,7 @@ def unpack(d):
         for i in range(n):
             o = struct.unpack('<H', img[k:k + 2])[0]; k += 2
             rel.append((o, sec * 0x1000))
-    # 새 MZ 작성
+    # write the new MZ
     nh = 0x20 + ((len(rel) * 4 + 15) // 16) * 16
     hsz = nh
     total = hsz + len(out)

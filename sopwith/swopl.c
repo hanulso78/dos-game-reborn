@@ -1,20 +1,20 @@
 /* ============================================================================
- *  swopl.c  -  개선판: 배경음악 (애드립 OPL2, VGM)
+ *  swopl.c  -  remaster: background music (AdLib OPL2, VGM)
  * ----------------------------------------------------------------------------
- *  tools/mkmusic.py 가 만든 곡 넷을 SOUND.DAT 에서 읽어 애드립으로 연주한다.
- *      SWTITLE  타이틀과 메뉴      원판 타이틀 곡(악보 tunes[])의 금관 편곡 (되풀이)
- *      SWFLY    비행 중            1차대전 풍 행진곡, 트리오는 원판 주제 (되풀이)
- *      SWWIN    이겼을 때          짧은 팡파르
- *      SWOVER   게임 끝            느리게 내려오는 곡
- *  SOUND.DAT : 0..7 "SWSND10"+0, 8..9 곡 수, 곡마다 20바이트 (이름 12 / 위치 4 /
- *              길이 4), 그 뒤 VGM 자료.
+ *  Reads the four tunes made by tools/mkmusic.py from SOUND.DAT and plays them on the AdLib.
+ *      SWTITLE  title and menus     brass arrangement of the original title tune (score tunes[]) (loops)
+ *      SWFLY    in flight           WWI-style march, trio is the original theme (loops)
+ *      SWWIN    on winning          short fanfare
+ *      SWOVER   game over           slowly descending tune
+ *  SOUND.DAT : 0..7 "SWSND10"+0, 8..9 tune count, 20 bytes per tune (name 12 / offset 4 /
+ *              length 4), then the VGM data.
  *
- *  어느 곡을 틀지는 화면 쪽(swvga.c)이 게임 상태를 보고 정한다 (music_want).
- *  타이틀 곡이 울리는 동안은 원판의 스피커 타이틀 곡을 끈다 (swsound.c titlnext).
- *  효과음은 원판 그대로 PC 스피커.  S 키로 소리를 끄면 음악도 멈추고, 켜면 그 곡을
- *  처음부터.  애드립이 없거나 SOUND.DAT 이 없으면 조용히 넘어간다 (원판처럼).
+ *  Which tune to play is decided by the screen side (swvga.c) from the game state (music_want).
+ *  While the title tune plays, the original speaker title tune is silenced (swsound.c titlnext).
+ *  Sound effects stay on the PC speaker as in the original.  Turning sound off with S also stops the music; turning it on
+ *  restarts that tune.  With no AdLib or no SOUND.DAT it silently carries on (like the original).
  *
- *  시각은 djgpp 의 uclock() 으로 잰다.  기다리는 곳(sys_idle, 메뉴)마다 music_poll().
+ *  Time is measured with djgpp's uclock().  music_poll() at every waiting point (sys_idle, menus).
  * ========================================================================== */
 #include <stdlib.h>
 #include <string.h>
@@ -36,14 +36,14 @@ typedef struct {
     unsigned char *buf;
     long len, pos, loop;
     uclock_t next;
-    int loaded;                     /* 0 아직, 1 읽음, -1 없음 */
+    int loaded;                     /* 0 not yet, 1 loaded, -1 missing */
 } vgm_stream;
 
-static int found = -1;              /* 애드립이 있나 (-1 아직 모른다) */
+static int found = -1;              /* is an AdLib present (-1 not known yet) */
 static vgm_stream track[MUS_COUNT];
-static int song = MUS_NONE;         /* 지금 울리는 곡 */
-static int wanted = MUS_NONE;       /* 마지막으로 청한 곡 */
-static int muted;                   /* 소리를 꺼서 멈춤 */
+static int song = MUS_NONE;         /* tune now playing */
+static int wanted = MUS_NONE;       /* last requested tune */
+static int muted;                   /* stopped because sound was turned off */
 
 static void wait(int n)
 {
@@ -52,7 +52,7 @@ static void wait(int n)
 }
 
 #ifdef SW_TEST
-long music_writes;                  /* 시험판: 칩에 쓴 횟수 */
+long music_writes;                  /* test build: number of chip writes */
 #endif
 
 static void wr(int reg, int val)
@@ -113,7 +113,7 @@ static uclock_t samples(long n)
     return (uclock_t)((double)n * UCLOCKS_PER_SEC / 44100.0);
 }
 
-/* SOUND.DAT 목차에서 이름을 찾아 읽는다 */
+/* find a name in the SOUND.DAT index and load it */
 static int load(vgm_stream *s, const char *name)
 {
     unsigned char head[10], entry[20];
@@ -164,14 +164,14 @@ static void rewind_(vgm_stream *s)
     s->next = uclock();
 }
 
-/* 시각이 된 명령을 칩에 보낸다.  곡이 끝나면 0 */
+/* send commands whose time has come to the chip.  0 when the tune ends */
 static int step(vgm_stream *s)
 {
     uclock_t now = uclock();
     const unsigned char *b = s->buf;
     unsigned char c;
 
-    if (now > s->next + UCLOCKS_PER_SEC / 4)    /* 오래 못 불렸으면 따라잡지 않는다 */
+    if (now > s->next + UCLOCKS_PER_SEC / 4)    /* if not called for a long time, don't catch up */
         s->next = now;
     while (now >= s->next) {
         if (s->pos >= s->len) {
@@ -233,7 +233,7 @@ static void play(int which)
     muted = 0;
 }
 
-/* 곡 청하기 - 같은 곡을 거듭 청하면 그대로 둔다 (끝난 짧은 곡도 다시 틀지 않는다) */
+/* request a tune - requesting the same tune again leaves it alone (a finished short tune is not restarted either) */
 void music_want(int which)
 {
     if (which == wanted)
@@ -242,7 +242,7 @@ void music_want(int which)
     play(which);
 }
 
-/* 기다리는 곳마다 */
+/* at every waiting point */
 void music_poll(void)
 {
     if (found != 1 || song == MUS_NONE)
@@ -254,7 +254,7 @@ void music_poll(void)
         }
         return;
     }
-    if (muted) {                    /* 소리를 다시 켜면 그 곡 처음부터 */
+    if (muted) {                    /* turning sound back on restarts the tune */
         play(song);
         return;
     }
@@ -271,7 +271,7 @@ void music_off(void)
     song = wanted = MUS_NONE;
 }
 
-/* 원판 흐름에 걸린 자리 (swdisp.c): 타이틀을 켜고 끈다 */
+/* hooks in the original flow (swdisp.c): turn the title on and off */
 void opl_music(int on)
 {
     if (on)
@@ -280,7 +280,7 @@ void opl_music(int on)
         music_want(MUS_NONE);
 }
 
-/* 타이틀 곡이 애드립으로 울리는 중인가 (그동안 스피커 타이틀 곡은 쉰다) */
+/* is the title tune playing on the AdLib (the speaker title tune rests meanwhile) */
 int opl_playing(void)
 {
     return song == MUS_TITLE && !muted;

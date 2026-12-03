@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""SKBVGA.DAT 만들기 - 개선판의 256색 그림 자료
+"""Makes SKBVGA.DAT - the remaster's 256-color picture data
 
-   python tools/mkvga.py [--sheet 폴더]      -> SKBVGA.DAT  (--sheet: 칠한 그림을 PNG 로도)
+   python tools/mkvga.py [--sheet folder]      -> SKBVGA.DAT  (--sheet: also writes the painted pictures as PNG)
 
-   원판 그림은 점마다 2비트(CGA 색 0..3)다.  여기서 그림마다 "원하는 RGB" 를 정하고
-   (tools/art.py 의 규칙), 모든 그림의 RGB 를 모아 240색으로 줄여(16..255) 팔레트를 만든 뒤
-   색 번호로 바꿔 넣는다.  0..15 는 CGA 16색 그대로 (색이 없는 점과 글자 화면).
+   Original pictures have 2 bits per pixel (CGA colors 0..3).  Here each picture gets its "desired RGB"
+   (rules in tools/art.py), the RGB of all pictures is gathered and reduced to 240 colors (16..255) to make the palette,
+   then converted to color indices.  0..15 are the CGA 16 colors as is (uncolored pixels and the text screen).
 
-   파일 구조는 skbvga.c 머리말 참고.
+   See the skbvga.c header for the file layout.
 """
 import os, sys, struct, warnings
 warnings.filterwarnings('ignore', category=DeprecationWarning)
@@ -24,8 +24,8 @@ CGA16 = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 
 
 
 def build():
-    assets = art.all_assets()          # [(종류, 이름, 값, RGB 그림(PIL), 바이트 수 또는 None)]
-    # 팔레트: 모든 RGB 를 한 그림에 모아 줄이기
+    assets = art.all_assets()          # [(type, name, value, RGB picture (PIL), byte count or None)]
+    # palette: gather all RGB in one picture and reduce
     total = sum(im.width * im.height for _, _, _, im, _ in assets)
     W = 1024
     H = (total + W - 1) // W
@@ -38,7 +38,7 @@ def build():
             k += 1
     q = big.quantize(colors=240, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     qp = (q.getpalette() + [0] * 720)[:240 * 3]
-    used = sorted(set(q.getdata()))                 # 실제로 쓰인 번호 (연속이 아닐 수 있다)
+    used = sorted(set(q.getdata()))                 # indices actually used (may not be contiguous)
     pal = CGA16 + [tuple(qp[i * 3:i * 3 + 3]) if i in used else (0, 0, 0) for i in range(240)]
     cands = [16 + i for i in used]
     cache = {}

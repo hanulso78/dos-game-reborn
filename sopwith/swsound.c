@@ -1,15 +1,15 @@
 /* ============================================================================
- *  swsound.c  -  PC 스피커 소리 (원래 코드 249A..2D52)
+ *  swsound.c  -  PC speaker sound (original code 249A..2D52)
  * ----------------------------------------------------------------------------
- *  한 프레임 동안 여러 객체가 setsound(종류, 값, 객체) 로 소리를 청하면 종류 번호가
- *  가장 작은 것(같으면 값이 작은 것) 하나만 남는다.  swsound() 가 프레임 끝에
- *  그것을 스피커에 건다.  음 높이는 PIT 채널 2 의 나눗수다 (클수록 낮다).
+ *  When several objects request sounds during a frame with setsound(type, value, object), only the one
+ *  with the smallest type number (smallest value on ties) is kept.  swsound() puts it on the
+ *  speaker at the end of the frame.  Pitch is the PIT channel 2 divisor (larger is lower).
  *
- *  떨어지는 폭탄과 비행기는 "소리 슬롯" 을 하나씩 잡아 틱마다 음이 조금씩
- *  미끄러지고(휘파람), 폭발은 슬롯 대신 곡(타이틀 곡과 같은 악보)을 틱마다
- *  한 음씩 넘기며 그 음을 쓴다.
+ *  Falling bombs and planes each grab a "sound slot" whose pitch slides a little
+ *  every tick (whistle); explosions instead advance a tune (same score format as the title tune)
+ *  by one note per tick and use that note.
  *
- *  원본은 타이머 인터럽트(1Ch, 초당 18.2번)에서 soundadj() 를 불렀다.
+ *  The original called soundadj() from the timer interrupt (1Ch, 18.2 times per second).
  * ========================================================================== */
 #include <stddef.h>
 #include <ctype.h>
@@ -18,21 +18,21 @@
 #include "swtext.h"
 
 static struct tone tones[MAX_TONES];    /* 4B48 */
-static struct tone *toneact;            /* 4E68 울리는 중 */
+static struct tone *toneact;            /* 4E68 playing */
 static struct tone *tonefree;           /* 4E6A */
-static unsigned short soundtick;        /* 4E6C 지난 swsound() 뒤의 틱 */
-static short numexpls;                  /* 4E6E 소리 나는 파편 수 */
+static unsigned short soundtick;        /* 4E6C ticks since the last swsound() */
+static short numexpls;                  /* 4E6E number of debris pieces making sound */
 
-static short sndtype = 0x7FFF;          /* 09AF 이번 프레임 소리 */
+static short sndtype = 0x7FFF;          /* 09AF this frame's sound */
 static short sndparm = 0x7FFF;          /* 09B1 */
 static OBJECTS *sndobj;                 /* 09B3 */
-static unsigned short curtone;          /* 09B5 지금 스피커 나눗수 (0 = 꺼짐) */
-static OBJECTS *lastsobj;               /* 09B7 음이 미끄러지는 객체 */
-static void (*tickfunc)(void);          /* 09B9 틱마다 */
-static unsigned short savetone;         /* 4E92 총소리 깜빡이기 */
+static unsigned short curtone;          /* 09B5 current speaker divisor (0 = off) */
+static OBJECTS *lastsobj;               /* 09B7 object whose pitch slides */
+static void (*tickfunc)(void);          /* 09B9 every tick */
+static unsigned short savetone;         /* 4E92 gunfire blinking */
 static short rndidx;                    /* 0A2D */
 
-/* 곡 진행 - 폭발 소리와 타이틀 곡이 따로 가진다 */
+/* tune progress - explosion sound and title tune each keep their own */
 static short explpos, expline;          /* 4E70 4E72 */
 static unsigned short expltone;         /* 4E74 */
 static short expltick;                  /* 4E76 */
@@ -43,12 +43,12 @@ static unsigned short titltone;         /* 4E80 */
 static short titldur;                   /* 4E82 */
 static short titloct;                   /* 4E84 */
 
-/* playnote() 의 입출력 */
+/* playnote() inputs/outputs */
 static const char *const *mustune;      /* 4E86 */
 static short musline, muspos;           /* 4E88 4E8A */
-static unsigned short mustone;          /* 4E8C 나눗수 */
-static short musdur;                    /* 4E8E 틱 */
-static short musoct;                    /* 4E90 옥타브 배율 (256 = 기본) */
+static unsigned short mustone;          /* 4E8C divisor */
+static short musdur;                    /* 4E8E ticks */
+static short musoct;                    /* 4E90 octave multiplier (256 = default) */
 
 static void tone(unsigned short freq);
 static void adjcont(void);
@@ -59,7 +59,7 @@ static void playnote(void);
 static int  sndrand(int n);
 
 /* ---------------------------------------------------------------------------
- *  원래: 249A  소리 슬롯 목록
+ *  original: 249A  sound slot list
  * ------------------------------------------------------------------------- */
 void initsndt(void)
 {
@@ -74,7 +74,7 @@ void initsndt(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 24E6  소리 청하기
+ *  original: 24E6  request a sound
  * ------------------------------------------------------------------------- */
 void setsound(int type, int parm, OBJECTS *ob)
 {
@@ -89,7 +89,7 @@ void setsound(int type, int parm, OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 252D  프레임 끝에 스피커에 건다
+ *  original: 252D  put on the speaker at the end of the frame
  * ------------------------------------------------------------------------- */
 void swsound(void)
 {
@@ -140,7 +140,7 @@ void swsound(void)
         lastsobj = NULL;
         titleplay = 1;
         break;
-    default:                        /* 0, 7FFF: 조용 */
+    default:                        /* 0, 7FFF: silent */
         soundoff();
         lastsobj = NULL;
         tickfunc = NULL;
@@ -151,32 +151,32 @@ void swsound(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 26BD  틱마다 (타이머 인터럽트에서)
+ *  original: 26BD  every tick (from the timer interrupt)
  * ------------------------------------------------------------------------- */
 void soundadj(void)
 {
     ++soundtick;
     if (curtone && tickfunc)
         (*tickfunc)();
-    if (numexpls && --expltick < 0)     /* 원래: 274F */
+    if (numexpls && --expltick < 0)     /* original: 274F */
         explnext();
-    if (titleplay && --titldur < 0)     /* 원래: 27C2 */
+    if (titleplay && --titldur < 0)     /* original: 27C2 */
         titlnext();
 }
 
-/* 원래: 26F4  미끄러지는 음 */
+/* original: 26F4  sliding pitch */
 static void adjcont(void)
 {
     struct tone *tn = lastsobj->ob_tone;
 
-    /* 슬롯을 방금 놓은 객체면 원본은 데이터 세그먼트 0 번지(0, 0)를 읽는다 */
+    /* for an object that just released its slot, the original reads data segment address 0 (0, 0) */
     if (tn)
         tone((unsigned short)(tn->tn_value + tn->tn_change * soundtick));
     else
         tone(0);
 }
 
-/* 원래: 2722  총소리 - 틱마다 켰다 껐다 */
+/* original: 2722  gunfire - on and off every tick */
 static void tikshot(void)
 {
     if (curtone == 0xF000)
@@ -187,7 +187,7 @@ static void tikshot(void)
     }
 }
 
-/* 원래: 276A  폭발 소리의 다음 음 */
+/* original: 276A  next note of the explosion sound */
 static void explnext(void)
 {
     musline = expline;
@@ -204,7 +204,7 @@ static void explnext(void)
     exploct = musoct;
 }
 
-/* 원래: 27DD  타이틀 곡의 다음 음 */
+/* original: 27DD  next note of the title tune */
 static void titlnext(void)
 {
     musline = titlline;
@@ -219,14 +219,14 @@ static void titlnext(void)
     titldur += musdur;
     intson();
     titloct = musoct;
-    if (!VGA_OPLMUSIC()) {          /* 개선판: 애드립이 곡을 울리면 스피커는 쉰다 */
+    if (!VGA_OPLMUSIC()) {          /* remaster: the speaker rests while the AdLib plays the tune */
         soundoff();
         tone(titltone);
     }
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2842  떨어지는 소리 슬롯 잡기
+ *  original: 2842  grab a falling-sound slot
  * ------------------------------------------------------------------------- */
 void initsound(OBJECTS *ob, int type)
 {
@@ -244,7 +244,7 @@ void initsound(OBJECTS *ob, int type)
         intson();
         return;
     }
-    /* 원래: 28ED  빈 슬롯을 울리는 목록 앞으로 */
+    /* original: 28ED  move a free slot to the front of the playing list */
     if (!tonefree)
         return;
     tn = tonefree;
@@ -271,7 +271,7 @@ void initsound(OBJECTS *ob, int type)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 299E  슬롯 놓기 (2945 를 안에 합쳤다)
+ *  original: 299E  release a slot (2945 merged in)
  * ------------------------------------------------------------------------- */
 void stopsound(OBJECTS *ob)
 {
@@ -297,18 +297,18 @@ void stopsound(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 29E4  스피커 음 (PIT 채널 2)
+ *  original: 29E4  speaker tone (PIT channel 2)
  * ------------------------------------------------------------------------- */
 static void tone(unsigned short freq)
 {
     if (!soundflg || curtone == freq)
         return;
-    sys_speaker(freq, !curtone);    /* 0 은 65536 (18.2Hz) - 켜진 채 "꺼짐" 으로 남는다 */
+    sys_speaker(freq, !curtone);    /* 0 is 65536 (18.2Hz) - stays on while "off" */
     curtone = freq;
     lasttone = freq;
 }
 
-/* 원래: 2A77 */
+/* original: 2A77 */
 void soundoff(void)
 {
     if (curtone) {
@@ -318,7 +318,7 @@ void soundoff(void)
     }
 }
 
-/* 원래: 2AAC  표에서 꺼내는 난수 */
+/* original: 2AAC  random number taken from a table */
 static int sndrand(int n)
 {
     if (rndidx >= 50)
@@ -327,9 +327,9 @@ static int sndrand(int n)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2ADF  악보 한 음 읽기
- *    글자  A..G 음, R 쉼표, + - 반음, > < 옥타브, . 점음표, 숫자 길이(4분음표=4)
- *    / 로 한 음이 끝난다.  줄이 끝나면 다음 줄, 빈 줄이면 처음으로.
+ *  original: 2ADF  read one note of the score
+ *    chars  A..G notes, R rest, + - semitone, > < octave, . dotted, digits length (quarter note=4)
+ *    / ends a note.  At the end of a line go to the next line; an empty line goes back to the start.
  * ------------------------------------------------------------------------- */
 static void playnote(void)
 {
@@ -401,10 +401,10 @@ static void playnote(void)
             noteidx -= 12;
             octave <<= 1;
         }
-        /* 원래: 065A  (a*b*c) >> 16 */
+        /* original: 065A  (a*b*c) >> 16 */
         freq = (unsigned short)(((uint64_t)(unsigned short)notefreq[noteidx]
                                  * (unsigned short)musoct * (unsigned short)octave) >> 16);
     }
-    /* 원래: 0677  1331000 / freq (32비트 / 16비트) */
+    /* original: 0677  1331000 / freq (32-bit / 16-bit) */
     mustone = freq ? (unsigned short)(1331000UL / freq) : 0xFFFF;
 }

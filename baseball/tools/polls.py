@@ -1,11 +1,11 @@
-# 대기 루프 찾기: 뒤로 가는 조건 분기 중 몸통이 메모리 읽기/비교뿐인 것 (쓰기, 호출, 포트 없음)
-#   이런 루프는 인터럽트만이 풀 수 있다 -> 폴 지점 (타이머/자판 IRQ 를 여기서 넣는다)
+# Find wait loops: backward conditional branches whose body only reads/compares memory (no writes, calls or ports)
+#   Only an interrupt can release such loops -> poll points (timer/keyboard IRQs are injected here)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan, image
 from capstone.x86 import *
 
-# 루프 안에서 불러도 되는 함수 (키 상태를 읽기만 하는 짧은 함수): 바이트 무늬로 찾는다
+# functions that may be called inside the loop (short functions that only read key state): found by byte pattern
 PURE_PATTERNS = []
 
 
@@ -19,7 +19,7 @@ def find_pure():
 
 
 PURE = find_pure()
-# 손으로 더하는 폴 지점 (tools/polls_<game>.txt: "SSSS:OOOO 머리SSSS:OOOO")
+# manually added poll points (tools/polls_<game>.txt: "SSSS:OOOO headSSSS:OOOO")
 EXTRA = []
 _pe = os.path.join(scan.HERE, 'polls_%s.txt' % image.GAME)
 if os.path.exists(_pe):
@@ -43,7 +43,7 @@ def find():
         t = s * 16 + ((i.operands[0].imm - s * 16) & 0xffff)
         if t > a or a - t > 40:
             continue
-        # 몸통: t .. a (주소 차례로; 사이 명령이 모두 알려져 있어야)
+        # body: t .. a (in address order; every instruction in between must be known)
         b = t
         ok = True
         reads_mem = False
@@ -63,7 +63,7 @@ def find():
                 break
             if j.mnemonic in JCC:
                 tt = s * 16 + ((j.operands[0].imm - s * 16) & 0xffff)
-                if t < tt <= a:          # 몸통 안으로 가는 가지: 단순 루프가 아님
+                if t < tt <= a:          # branch into the body: not a simple loop
                     ok = False
                     break
             for k, op in enumerate(j.operands):

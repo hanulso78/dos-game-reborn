@@ -1,4 +1,4 @@
-/* orfont.c - BIOS 8x8 글꼴 (ROMFONT.BIN, 글자 0..127) */
+/* orfont.c - BIOS 8x8 font (ROMFONT.BIN, chars 0..127) */
 #include <stdint.h>
 const uint8_t or_romfont[1024] = {
 0,0,0,0,0,0,0,0,126,129,165,129,189,153,129,126,126,255,219,255,195,231,255,126,108,254,254,254,124,56,16,0,

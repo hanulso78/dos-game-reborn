@@ -1,30 +1,30 @@
 # -*- coding: utf-8 -*-
-"""DIGVGA.EXE 배경음악 - 원판 PC 스피커 곡 셋을 애드립(OPL2) VGM 으로 편곡해 SOUND.DAT 하나로 묶는다.
+"""DIGVGA.EXE background music - arranges the three original PC speaker tunes as AdLib (OPL2) VGM and bundles them into one SOUND.DAT.
 
-   쓰는 법 :  python tools/mkmusic.py [만들 폴더] [--vgm]   (기본: digger 폴더)
-              --vgm 을 주면 묶기 전의 VGM 파일도 따로 남긴다 (들어 보기용)
+   Usage :  python tools/mkmusic.py [output folder] [--vgm]   (default: digger folder)
+              with --vgm the VGM files before bundling are also kept separately (for listening)
 
-   SOUND.DAT 구조 (allycat, korea, kv 판과 같은 틀, 표시만 다르다)
+   SOUND.DAT layout (same structure as the allycat, korea and kv builds, only the signature differs)
        0..7    "DGSND10" + 0
-       8..9    곡 수
-       10..    곡마다 20바이트  이름 12 / 시작 위치 4 / 길이 4
-       그 뒤   VGM 자료
+       8..9    song count
+       10..    20 bytes per song  name 12 / start offset 4 / length 4
+       then    VGM data
 
-   곡 (원판 music(n) 의 n 순서, musvgm.c 와 같다)
-       DGBONUS  0  보너스   원판 가락 (롯시니 "윌리엄 텔" 서곡 끝부분) - 금관, 말발굽 북
-       DGGAME   1  게임     원판 가락 (Hot Butter "Popcorn") - 신시사이저 가락과 메아리, 옥타브 베이스
-       DGDEATH  2  죽음     원판 가락 (쇼팽 장송 행진곡) - 오르간, 낮은 북
-   가락과 박자는 원판 자료(DS:45E4, 4866, 4AAC)에서 그대로 읽는다: 원판은 72.8 Hz 로
-   한 걸음씩 가며 음 길이 x 3 / 6 / 10 걸음 동안 울린다.
+   Songs (in order of n in the original music(n), same as musvgm.c)
+       DGBONUS  0  bonus    original melody (end of Rossini's "William Tell" overture) - brass, hoofbeat drums
+       DGGAME   1  game     original melody (Hot Butter "Popcorn") - synth lead with echo, octave bass
+       DGDEATH  2  death    original melody (Chopin's funeral march) - organ, low drum
+   Melody and rhythm are read directly from the original data (DS:45E4, 4866, 4AAC): the original steps at 72.8 Hz
+   and holds each note for length x 3 / 6 / 10 steps.
 """
 import os, struct, sys, math
 SR = 44100
-TICK = SR * 65536 / 1193182.0           # BIOS 시계 한 틱 (약 55ms) 의 샘플 수
+TICK = SR * 65536 / 1193182.0           # samples per BIOS clock tick (about 55ms)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 _G = bytes(0x100) + open(os.path.join(ROOT, 'tools', 'blob0.bin'), 'rb').read()
 DSEG = _G[0x8E70:]
-STEP = 1193182.0 * 4 / 65536            # 원판 soundint 빠르기 (Hz)
+STEP = 1193182.0 * 4 / 65536            # original soundint rate (Hz)
 
 
 def dw(o):
@@ -35,8 +35,8 @@ def div_to_midi(div):
     return None if div in (0, 0x7D00) else int(round(69 + 12 * math.log2(1193182.0 / div / 440.0)))
 
 
-# ---------------------------------------------------------------- 음색 ------
-# (모듈레이터 20 40 60 80 E0), (캐리어 20 40 60 80 E0), C0
+# ---------------------------------------------------------------- instruments ------
+# (modulator 20 40 60 80 E0), (carrier 20 40 60 80 E0), C0
 P_BASS    = ((0x20, 0x1D, 0xB4, 0x0F, 0x00), (0x21, 0x00, 0xC3, 0x0F, 0x00), 0x3E)
 P_UPRIGHT = ((0x01, 0x15, 0xF6, 0x58, 0x00), (0x01, 0x00, 0xF4, 0x58, 0x00), 0x0A)
 P_PIZZ    = ((0x01, 0x1C, 0xF8, 0x7A, 0x00), (0x01, 0x02, 0xF6, 0x7A, 0x00), 0x08)
@@ -52,7 +52,7 @@ P_GLOCK   = ((0x06, 0x1F, 0xF6, 0x44, 0x00), (0x01, 0x06, 0xF4, 0x44, 0x00), 0x0
 P_PLUCK   = ((0x01, 0x1B, 0xF6, 0x56, 0x00), (0x01, 0x08, 0xF4, 0x57, 0x00), 0x0A)
 P_PAD     = ((0x21, 0x22, 0x54, 0x24, 0x00), (0x21, 0x10, 0x53, 0x25, 0x00), 0x0C)
 P_STRINGS = ((0x31, 0x1C, 0x51, 0x13, 0x00), (0x21, 0x10, 0x52, 0x14, 0x00), 0x0E)
-# 리듬부
+# rhythm section
 P_BD      = ((0x00, 0x0B, 0xD8, 0x0F, 0x00), (0x00, 0x04, 0xF5, 0x0F, 0x00), 0x38)
 P_HH_SD   = ((0x01, 0x10, 0xF8, 0x0F, 0x00), (0x01, 0x0A, 0xF7, 0x0F, 0x00), 0x39)
 P_TOM_CY  = ((0x04, 0x08, 0xF7, 0x0F, 0x00), (0x0E, 0x10, 0xC9, 0x0F, 0x00), 0x3D)
@@ -85,7 +85,7 @@ def midi(name):
 
 
 def seq(text):
-    """'E5/4 B4/2 r/2 ...' -> [(시작, 길이, midi 또는 None)]"""
+    """'E5/4 B4/2 r/2 ...' -> [(start, length, midi or None)]"""
     out, t = [], 0
     for tok in text.split():
         name, ln = tok.split('/')
@@ -95,7 +95,7 @@ def seq(text):
     return out, t
 
 
-# ---------------------------------------------------------------- 악보 틀 ---
+# ---------------------------------------------------------------- score framework ---
 class Song:
     def __init__(self, bpm=None, div=4, tick_samples=None):
         self.tick_samples = tick_samples if tick_samples else SR * 60.0 / bpm / div
@@ -191,7 +191,7 @@ def render(song, name):
                 v.w(0xB0 + e[3], 0x20 | blk << 2 | fn >> 8)
                 last_b0[e[3]] = blk << 2 | fn >> 8
             elif kind == 'off':
-                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # 음높이는 두고 키만 뗀다
+                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # keep the pitch, release only the key
             elif kind == 'drum':
                 mask |= e[3]
             elif kind == 'tompitch':
@@ -219,7 +219,7 @@ def render(song, name):
         struct.pack_into('<I', hdr, 0x1C, DATA + loop_offset - 0x1C)
         struct.pack_into('<I', hdr, 0x20, v.samples - int(round(song.loop_tick * song.tick_samples)))
     struct.pack_into('<I', hdr, 0x34, DATA - 0x34)
-    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 클럭
+    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 clock
     print('%-12s %6d bytes  %5.1fs%s' % (name, DATA + len(v.d),
           v.samples / SR, '  (loop)' if loop_offset is not None else ''))
     return name, bytes(hdr) + bytes(v.d)
@@ -241,9 +241,9 @@ def bundle(path, songs):
 
 
 
-# ---------------------------------------------------------------- 디거 곡 ----
-P_SYNTH  = ((0x21, 0x15, 0xF3, 0x14, 0x00), (0x21, 0x00, 0xF3, 0x26, 0x00), 0x0C)   # 모그 같은 가락
-P_ECHO   = ((0x21, 0x15, 0xF3, 0x14, 0x00), (0x21, 0x10, 0xF3, 0x26, 0x00), 0x0C)   # 메아리 (작게)
+# ---------------------------------------------------------------- Digger songs ----
+P_SYNTH  = ((0x21, 0x15, 0xF3, 0x14, 0x00), (0x21, 0x00, 0xF3, 0x26, 0x00), 0x0C)   # Moog-like lead
+P_ECHO   = ((0x21, 0x15, 0xF3, 0x14, 0x00), (0x21, 0x10, 0xF3, 0x26, 0x00), 0x0C)   # echo (quieter)
 P_SQBASS = ((0x21, 0x14, 0xF4, 0x17, 0x00), (0x21, 0x02, 0xF6, 0x28, 0x00), 0x0A)
 P_STAB   = ((0x01, 0x1C, 0xF5, 0x46, 0x00), (0x01, 0x08, 0xF6, 0x47, 0x00), 0x06)
 P_HORN   = ((0x21, 0x18, 0x85, 0x16, 0x00), (0x21, 0x04, 0x75, 0x17, 0x00), 0x0E)
@@ -255,7 +255,7 @@ PC = {'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3, 'E': 4, 'F': 5, 'F#': 
 
 
 def chord_pcs(name):
-    """화음 이름 (Dm, F, A7, Cm) -> (근음, 음 이름 번호들)"""
+    """Chord name (Dm, F, A7, Cm) -> (root, note name numbers)"""
     root = name[:2] if len(name) > 1 and name[1] in '#b' else name[:1]
     q = name[len(root):]
     r = PC[root]
@@ -264,14 +264,14 @@ def chord_pcs(name):
 
 
 def voicing(name, lo=55):
-    """lo (G3) 위로 가장 가까운 자리바꿈 세 음 (칠화음은 5도를 뺀다)"""
+    """Nearest inversion of three notes above lo (G3) (seventh chords drop the fifth)"""
     r, pcs = chord_pcs(name)
     use = pcs if len(pcs) == 3 else [pcs[0], pcs[1], pcs[3]]
     return sorted(lo + (pc - lo) % 12 for pc in use)
 
 
 def tune(base):
-    """원판 곡 자료 -> [(음, 길이)], 끝 표시 7D64 까지"""
+    """Original song data -> [(note, length)], up to the end marker 7D64"""
     out, i = [], 0
     while True:
         d, l = struct.unpack_from('<HH', DSEG, base + 4 * i)
@@ -282,7 +282,7 @@ def tune(base):
 
 
 def place(notes, mul):
-    """[(음, 길이)] -> [(시작 걸음, 길이 걸음, 음)], 전체 걸음"""
+    """[(note, length)] -> [(start step, length steps, note)], total steps"""
     t, out = 0, []
     for m, l in notes:
         out.append((t, l * mul, m))
@@ -291,7 +291,7 @@ def place(notes, mul):
 
 
 def pick_chords(ev, bar, total, cands, split=False):
-    """마디(또는 반 마디)마다 가락 음을 가장 많이 품는 화음 (센박에 무게)"""
+    """Per bar (or half bar), the chord containing the most melody notes (weighted toward strong beats)"""
     seg = bar // 2 if split else bar
     out = []
     for s in range(0, total, seg):
@@ -315,10 +315,10 @@ def pick_chords(ev, bar, total, cands, split=False):
 
 
 def song_game():
-    """Popcorn: 신시 가락 + 반 박 늦은 메아리, 옥타브로 뛰는 베이스, 뒷박 화음, 북"""
+    """Popcorn: synth lead + echo half a beat later, octave-jumping bass, offbeat chords, drums"""
     mul = 6
     ev, total = place(tune(0x4866), mul)
-    bar = 16 * mul                              # 8 분음표 여덟 = 한 마디
+    bar = 16 * mul                              # eight eighth notes = one bar
     e8 = 2 * mul
     s = Song(tick_samples=SR / STEP)
     s.patch(0, 0, P_SYNTH)
@@ -336,7 +336,7 @@ def song_game():
         low = 36 + (r - 36) % 12                          # C2..B2
         for k in range(ln // e8):
             s.note(st + k * e8, e8, 2, low + (12 if k % 2 else 0), gap=3)
-        for k in range(ln // (2 * e8)):                   # 뒷박
+        for k in range(ln // (2 * e8)):                   # offbeats
             for v, n in enumerate(voicing(c)):
                 s.note(st + k * 2 * e8 + e8, e8 // 2, 3 + v, n, gap=1)
     q = 4 * mul
@@ -345,7 +345,7 @@ def song_game():
             s.drum(b + k * q, BD if k % 2 == 0 else SD)
         for k in range(8):
             s.drum(b + k * e8, HH)
-        if (b // bar) % 4 == 3:                           # 네 마디마다 작은 채움
+        if (b // bar) % 4 == 3:                           # small fill every four bars
             for k, m in zip((5, 6, 7), (50, 45, 41)):
                 s.tom_pitch(b + k * e8, m)
                 s.drum(b + k * e8, TOM)
@@ -354,7 +354,7 @@ def song_game():
 
 
 def song_bonus():
-    """윌리엄 텔: 금관 가락 + 한 옥타브 아래 겹침, 말발굽 베이스와 북, 현악 화음"""
+    """William Tell: brass lead + doubling an octave below, hoofbeat bass and drums, string chords"""
     mul = 3
     ev, total = place(tune(0x45E4), mul)
     bar = 16 * mul
@@ -373,7 +373,7 @@ def song_bonus():
     for st, ln, c in chords:
         r, _ = chord_pcs(c)
         low = 36 + (r - 36) % 12
-        for k in range(0, ln, 8 * u):                     # 다-다-당: 근음 근음 5도
+        for k in range(0, ln, 8 * u):                     # da-da-dum: root root fifth
             s.note(st + k, 2 * u, 2, low, gap=1)
             s.note(st + k + 2 * u, 2 * u, 2, low, gap=1)
             s.note(st + k + 4 * u, 4 * u, 2, low + 7, gap=2)
@@ -389,7 +389,7 @@ def song_bonus():
 
 
 def song_death():
-    """장송 행진곡: 오르간과 낮은 오르간, 느린 북.  한 번만 (원판도 곡 뒤는 쉼)"""
+    """Funeral march: organ and low organ, slow drum.  Plays only once (the original also rests after the song)"""
     mul = 10
     ev, total = place(tune(0x4AAC), mul)
     ev = [e for e in ev if e[2] is not None]
@@ -404,7 +404,7 @@ def song_death():
     for t, l, m in ev:
         s.note(t, l, 0, m, gap=3)
         s.note(t, l, 1, m - 12, gap=3)
-    # 화음: C 단조, 가락이 D 로 갈 때 G, B 에서 G, 다시 C 에서 C 단조
+    # chords: C minor, G when the melody goes to D, G on B, back to C minor on C
     marks = [(first, 'Cm')]
     for t, l, m in ev:
         want = 'G' if m % 12 in (2, 11) else ('Cm' if m % 12 in (0, 3) else marks[-1][1])
@@ -417,7 +417,7 @@ def song_death():
             s.note(t0, t1 - t0, 2, 36 + (r - 36) % 12, gap=2)
             for v, n in enumerate(voicing(c, 55)):
                 s.note(t0, t1 - t0, 3 + v, n, gap=2)
-    for t in range(first, end, 4 * mul):                  # 낮은 북
+    for t in range(first, end, 4 * mul):                  # low drum
         s.tom_pitch(t, 36)
         s.drum(t, TOM | (BD if (t - first) % (8 * mul) == 0 else 0))
     s.end_tick = end + 2 * mul

@@ -1,10 +1,10 @@
-# DOSBox 에서 도스 판을 시험 모드(TTTEST)로 돌려 저장된 화면을 한 장으로 모은다.
-#   python tools/dosshot.py 스크립트.txt 결과.png [exe] [조이스틱 y/n]
-# 스크립트 줄: <밀리초> key <키> / <밀리초> shot <이름> / <밀리초> quit
+# Runs the DOS build in test mode (TTTEST) in DOSBox and combines the saved screens into one image.
+#   python tools/dosshot.py script.txt result.png [exe] [joystick y/n]
+# script lines: <ms> key <key> / <ms> shot <name> / <ms> quit
 import os, sys, subprocess, glob, tempfile
 from PIL import Image
 
-ROOT = os.environ.get('TTDIR') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # SKBDIR = 다른 게임 폴더 (release 시험)
+ROOT = os.environ.get('TTDIR') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # SKBDIR = another game folder (release test)
 DOSBOX = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'dosbox', 'dosbox.exe'))
 
 script, out = sys.argv[1], sys.argv[2]
@@ -28,7 +28,7 @@ set TTJOY=%s
 %s
 exit
 ''' % (ROOT, mode, exe))
-#  창을 띄우지 않고 돌린다 (화면을 가로채지 않게).  TTSHOW=1 이면 창을 띄운다.
+#  run without opening a window (so it does not grab the screen).  TTSHOW=1 opens a window.
 env = dict(os.environ)
 if not os.environ.get('TTSHOW'):
     env['SDL_VIDEODRIVER'] = 'dummy'

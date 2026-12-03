@@ -1,7 +1,7 @@
-# 그리는 함수에 들어올 때마다 (자료 주소, 폭 바이트, 높이, 부른 곳) 를 모은다 -> tools/_sprites.txt
-#   python tools/sprites.py 대본.txt 틱수     (환경 INF/WARP 그대로 씀)
-#   2455 = XOR 스프라이트 (DS:[0036] 자료, DL 폭 바이트, CH 줄, [002C] 바이트 x, [002E] y, [003A] 밀기)
-#   24B0 = 글자 (덮어쓰기, [002A] 색 가면)
+# Collect (data address, width bytes, height, caller) every time a drawing function is entered -> tools/_sprites.txt
+#   python tools/sprites.py script.txt ticks     (uses env INF/WARP as-is)
+#   2455 = XOR sprite (data DS:[0036], DL width bytes, CH rows, [002C] byte x, [002E] y, [003A] shift)
+#   24B0 = text (overwrite, [002A] color mask)
 import sys, os, struct, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image

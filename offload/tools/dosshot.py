@@ -1,7 +1,7 @@
 
-#   python tools/dosshot.py 대본.txt 결과.png [exe] [인자]
-#   대본 줄: "틱 +키 [누름]" / "틱 스캔16진" / "틱 shot 이름" / "틱 quit"
-#   환경: CYCLES (기본 max), ORDIR (다른 폴더, 예: release), KEEP=1 (BMP 남김), REAL=1 (시간 맞춤 켬)
+#   python tools/dosshot.py script.txt result.png [exe] [args]
+#   script lines: "tick +key [hold]" / "tick scan-hex" / "tick shot name" / "tick quit"
+#   env: CYCLES (default max), ORDIR (other folder, e.g. release), KEEP=1 (keep BMP), REAL=1 (enable timing)
 import os, sys, subprocess, glob, tempfile
 from PIL import Image
 
@@ -43,7 +43,7 @@ set ORTEST=ORTEST.TXT
 exit
 ''' % ('sb16' if os.environ.get('ADLIB') else 'none', os.environ.get('CYCLES', 'max'), ROOT,
        ('set ORREAL=1' if os.environ.get('REAL') else ''), os.environ.get('EXTRA', '').replace(';', chr(10)), exe, arg))
-# 화면 밖에서 (창을 띄우지 않음): SDL 1.2 dummy 비디오
+# Off-screen (no window): SDL 1.2 dummy video
 subprocess.run([DOSBOX, '-conf', conf, '-noconsole'], cwd=os.path.dirname(DOSBOX), timeout=900,
                env=dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy'))
 names = [ln.split()[2] for ln in open(script, encoding='utf-8') if len(ln.split()) >= 3 and ln.split()[1] == 'shot']

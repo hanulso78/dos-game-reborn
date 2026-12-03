@@ -1,4 +1,4 @@
-# AV.EXE 역어셈블:  python tools/da.py OFF [개수]   (OFF = CS 기준 16진, CS=0)
+# AV.EXE disassembly:  python tools/da.py OFF [count]   (OFF = hex relative to CS, CS=0)
 import sys, struct, os
 from capstone import *
 E = open(os.path.join(os.path.dirname(__file__), '..', 'AV.EXE'), 'rb').read()

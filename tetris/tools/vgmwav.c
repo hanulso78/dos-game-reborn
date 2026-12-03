@@ -1,6 +1,6 @@
-/* OPL2 VGM 을 WAV 로 뽑는다 (귀로 확인하려고).  Nuked OPL3 코어를 쓴다.
+/* Renders OPL2 VGM to WAV (to check by ear).  Uses the Nuked OPL3 core.
  *   gcc -O2 -o vgmwav.exe tools/vgmwav.c <adplug>/src/nukedopl.c -I<adplug>/src -lm
- *   vgmwav 노래.vgm 나올파일.wav [초]
+ *   vgmwav song.vgm output.wav [seconds]
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -116,7 +116,7 @@ int main(int argc, char **argv)
     fwrite(hdr, 1, 44, f);
     fwrite(buf, 4, nbuf, f);
     fclose(f);
-    {   /* 소리가 나긴 하는지 (평균 크기) */
+    {   /* is there any sound at all (average level) */
         double s = 0;
         long i;
         for (i = 0; i < nbuf * 2; i++)

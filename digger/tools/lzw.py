@@ -1,4 +1,4 @@
-# 로더(0744:03A9)의 LZW 풀기: 9..14 비트 코드, 100h = 사전 비우기, 101h = 끝
+# LZW decompression of the loader (0744:03A9): 9..14-bit codes, 100h = clear dictionary, 101h = end
 #   python tools/lzw.py   -> tools/blob0.bin blob1.bin blob2.bin
 import os, struct
 

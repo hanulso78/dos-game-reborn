@@ -1,5 +1,5 @@
-# 데이터 세그먼트(DS=1161) 내용 보기:  python tools/ds.py 오프셋(16진) [길이(16진)] [b|w|s]
-#   b = 바이트 hex (기본), w = 워드(16비트, 부호있는 10진도 같이), s = 파스칼 문자열
+# Show data segment (DS=1161) contents:  python tools/ds.py offset(hex) [length(hex)] [b|w|s]
+#   b = bytes in hex (default), w = words (16-bit, also signed decimal), s = Pascal string
 import sys, struct
 d = open('B_UNP.BIN', 'rb').read()
 base = 0x11610

@@ -1,7 +1,7 @@
-# ALLYCAT.EXE 를 unicorn(8086 실모드)으로 돌리는 기준 에뮬레이터
-#   - 입출력(시계, 3DAh, PIT, 스피커, BIOS 비디오)은 결정적인 가상 시간으로 흉내 낸다.
-#   - C 판의 시험 백엔드와 똑같은 규칙이라, 같은 입력이면 같은 상태가 나와야 한다.
-#   python tools/emu.py script.txt out_dir     (스크립트 형식은 load_script 참고)
+# Reference emulator running ALLYCAT.EXE under unicorn (8086 real mode)
+#   - I/O (clock, 3DAh, PIT, speaker, BIOS video) is emulated in deterministic virtual time.
+#   - Same rules as the C version's test backend, so the same input must produce the same state.
+#   python tools/emu.py script.txt out_dir     (see load_script for the script format)
 import struct, sys, os
 from unicorn import *
 from unicorn.x86_const import *
@@ -13,7 +13,7 @@ FONT = None
 
 
 def load_font():
-    """8x8 글꼴 (BIOS ROM 글꼴 대신 윈도우의 CGA 글꼴)"""
+    """8x8 font (Windows' CGA font instead of the BIOS ROM font)"""
     global FONT
     if FONT is not None:
         return FONT
@@ -47,7 +47,7 @@ CGA_RGB = [0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500,
 KEYS = ['alt', 'up', 'right', 'down', 'left', 'pgup', 'pgdn', 'end', 'home', 'esc',
         'y', 'n', 'k', 'h', 't', 'a', 's', 'r', 'ctrl', 'del', 'm', '9']
 
-IDLE_POLLS = (0x5ef7, 0x5f29, 0x5faa, 0x6007)      # 키 누름을 메모리만 보며 기다리는 곳
+IDLE_POLLS = (0x5ef7, 0x5f29, 0x5faa, 0x6007)      # places that wait for a key press watching only memory
 
 
 class Machine:
@@ -62,7 +62,7 @@ class Machine:
         mu = self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
         mu.mem_map(0, 0x100000)
         mu.mem_write(LOADSEG * 16, bytes(img))
-        mu.mem_write(0xFFFFE, b'\xff')                       # 기종 = IBM PC
+        mu.mem_write(0xFFFFE, b'\xff')                       # machine type = IBM PC
         mu.mem_write(0x410, struct.pack('<H', 0x0021))
         mu.mem_write((LOADSEG - 0x10) * 16, b'\xcd\x20')      # PSP:0 = int 20h
         self.dsbase = (LOADSEG + 0x10) * 16
@@ -92,7 +92,7 @@ class Machine:
         self.on_event = None
         self.stopped = False
 
-    # ---- 공용 규칙 (C 시험 백엔드와 같아야 한다) --------------------------------
+    # ---- Shared rules (must match the C test backend) --------------------------------
     def advance(self, us, kind):
         self.vtime += us
         self.events += 1
@@ -111,7 +111,7 @@ class Machine:
     def apply(self, ev):
         t, cmd, arg = ev
         if cmd in ('down', 'up'):
-            idx = KEYS.index(arg) if arg in KEYS else -1      # 표에 없는 키는 누른 횟수만 센다
+            idx = KEYS.index(arg) if arg in KEYS else -1      # keys not in the table only count presses
             if cmd == 'down':
                 cnt = self.rd16(0x693)
                 self.mu.mem_write(self.dsbase + 0x693, struct.pack('<H', (cnt + 1) & 0xffff))
@@ -119,7 +119,7 @@ class Machine:
                     self.mu.mem_write(self.dsbase + 0x6b7 + idx, b'\x00')
             elif idx >= 0:
                 self.mu.mem_write(self.dsbase + 0x6b7 + idx, b'\x80')
-        elif cmd == 'poke':                     # arg = (오프셋, 값) 바이트
+        elif cmd == 'poke':                     # arg = (offset, value) byte
             self.mu.mem_write(self.dsbase + arg[0], bytes([arg[1] & 0xff]))
         elif cmd == 'pokew':
             self.mu.mem_write(self.dsbase + arg[0], struct.pack('<H', arg[1] & 0xffff))
@@ -133,7 +133,7 @@ class Machine:
     def ticks(self):
         return (self.vtime // TICK_US + self.tick_base) & 0xffffffff
 
-    # ---- 후크 ------------------------------------------------------------------
+    # ---- Hooks ------------------------------------------------------------------
     def on_idle(self, mu, addr, size, ud):
         self.advance(1000, 'idle')
 
@@ -278,7 +278,7 @@ class Machine:
             cs = self.mu.reg_read(UC_X86_REG_CS)
             self.mu.emu_start(cs * 16 + ip, 0xFFFFFFFF, 0, 500000)
 
-    # ---- 화면 ------------------------------------------------------------------
+    # ---- Screen ------------------------------------------------------------------
     def palette(self):
         p = self.port3d9
         hi = 8 if p & 0x10 else 0
@@ -308,7 +308,7 @@ class Machine:
 
 
 def load_script(fn):
-    """줄마다: <초> down|up <키이름>  /  <초> shot <이름>  /  <초> quit"""
+    """Per line: <sec> down|up <keyname>  /  <sec> shot <name>  /  <sec> quit"""
     ev, shots = [], []
     for ln in open(fn):
         ln = ln.split('#')[0].split()

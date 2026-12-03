@@ -1,5 +1,5 @@
 /* ============================================================================
- *  swinit.c  -  처음 준비, 판 다시 시작, 계기판, 객체 만들기 (원래 코드 2F82..4BD5)
+ *  swinit.c  -  initial setup, round restart, gauges, creating objects (original code 2F82..4BD5)
  * ========================================================================== */
 #include <stddef.h>
 #include <string.h>
@@ -11,7 +11,7 @@
 
 extern jmp_buf envrestart;
 
-/* 지도(레이더) 위의 점 - 원래 48CE, 6 바이트씩 */
+/* dots on the map (radar) - original 48CE, 6 bytes each */
 struct mapobj mapobjs[MAX_OBJS];
 
 static void getseed(void);
@@ -25,7 +25,7 @@ static void dispgge(int x, int cury, int maxy, int clr);
 static int  aimdist(int x, int y, int ax, int ay);
 
 /* ---------------------------------------------------------------------------
- *  원래: 2F82  처음 한 번
+ *  original: 2F82  once at startup
  * ------------------------------------------------------------------------- */
 void swinit(int argc, char **argv)
 {
@@ -53,10 +53,10 @@ void swinit(int argc, char **argv)
         quicktitle = 1;
 
     getseed();
-    inithist();                     /* -v 로 재생하면 씨앗을 기록에서 가져온다 */
+    inithist();                     /* when replaying with -v, the seed comes from the recording */
     initsndt();
     intsoff();
-    sys_starttimer();               /* 원본: 인터럽트 1Bh(Ctrl-Break), 1Ch(틱) */
+    sys_starttimer();               /* original: interrupts 1Bh (Ctrl-Break), 1Ch (tick) */
     swtitle();
     intson();
 
@@ -107,12 +107,12 @@ void swinit(int argc, char **argv)
     initskill();
 
     intsoff();
-    sys_hookkbd();                  /* 원본: 인터럽트 5(화면 인쇄), 9(자판) */
+    sys_hookkbd();                  /* original: interrupts 5 (print screen), 9 (keyboard) */
     inplay = 1;
     intson();
 }
 
-/* 원래: 3253  PIT 카운터로 난수 씨앗 */
+/* original: 3253  random seed from the PIT counter */
 static void getseed(void)
 {
     while (!explseed)
@@ -120,7 +120,7 @@ static void getseed(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 32A3  판이 끝났다 - 이겼으면 남은 목숨을 점수로 세고 난이도를 올린다
+ *  original: 32A3  round over - if won, count remaining lives as score and raise the difficulty
  * ------------------------------------------------------------------------- */
 void swrestart(void)
 {
@@ -166,7 +166,7 @@ void swrestart(void)
     longjmp(envrestart, 1);
 }
 
-/* 원래: 33C3  난이도 */
+/* original: 33C3  difficulty */
 static void initskill(void)
 {
     gmaxspeed = gamenum + 8;
@@ -177,7 +177,7 @@ static void initskill(void)
     targrnge *= targrnge;
 }
 
-/* 원래: 3414  아래쪽 글자 줄 네 개 지우기 (BIOS 로 빈칸 40개씩) */
+/* original: 3414  clear the four bottom text lines (40 blanks each via BIOS) */
 static void clrprmpt(void)
 {
     int i;
@@ -189,7 +189,7 @@ static void clrprmpt(void)
     swposcur(0, 20);
 }
 
-/* 원래: 3471  조이스틱/자판 고르기 */
+/* original: 3471  choose joystick/keyboard */
 static void getjoy(void)
 {
     char c;
@@ -213,9 +213,9 @@ static void getjoy(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 352D  놀이 방식 고르기
- *  원본은 부팅 디스크 판(데이터 0010 이 0 이 아님)이면 M, A 를 보이지 않았다.
- *  이 판은 통신을 옮기지 않았으므로 그 길을 탄다 (swcomm.h 의 NETPLAY).
+ *  original: 352D  choose play mode
+ *  In the boot disk edition (data 0010 nonzero) the original did not show M and A.
+ *  This version did not port communications, so it takes that path (NETPLAY in swcomm.h).
  * ------------------------------------------------------------------------- */
 static void getmode(void)
 {
@@ -253,7 +253,7 @@ static void getmode(void)
     }
 }
 
-/* 원래: 35F4  판 번호 (네트워크에서만) */
+/* original: 35F4  round number (network only) */
 int getgame(void)
 {
     int n;
@@ -269,20 +269,20 @@ int getgame(void)
     }
 }
 
-/* 원래: 3647 */
+/* original: 3647 */
 int ctlbreak(void)
 {
     return ctlbrk1 || ctlbrk2;
 }
 
-/* 원래: 3674 */
+/* original: 3674 */
 void initgrnd(void)
 {
     memcpy(ground, orground, MAX_X);
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 368F  화면 준비 (reset 이면 화면 밖 버퍼는 그대로 두고 다시 옮기기만)
+ *  original: 368F  prepare the screen (on reset, leave the off-screen buffer alone and only copy it again)
  * ------------------------------------------------------------------------- */
 void initdisp(int reset)
 {
@@ -304,7 +304,7 @@ void initdisp(int reset)
     if (nocrashes) {
         swposcur(16, 24);
         swcolour(ob->ob_clr);
-        swputs("\x02");             /* 목숨을 다 썼으면 계기판 대신 웃는 얼굴 */
+        swputs("\x02");             /* out of lives: a smiley face instead of the gauges */
     } else {
         dispfuel(ob);
         dispbombs(ob);
@@ -314,7 +314,7 @@ void initdisp(int reset)
     dispinit = 1;
 }
 
-/* 원래: 372E */
+/* original: 372E */
 void dispscores(void)
 {
     if (savescore) {
@@ -326,7 +326,7 @@ void dispscores(void)
         dispscore(&objects[1]);
 }
 
-/* 원래: 378F 37B5 37DE 3803  계기판 막대 넷 */
+/* original: 378F 37B5 37DE 3803  four gauge bars */
 void dispcrash(OBJECTS *ob)
 {
     dispgge(0x7F, maxcrash - ob->ob_crashcnt, maxcrash, ob->ob_clr);
@@ -347,7 +347,7 @@ void dispshots(OBJECTS *ob)
     dispgge(0x8E, ob->ob_rounds, 200, 3);
 }
 
-/* 원래: 3821  높이 10 점짜리 세로 막대 */
+/* original: 3821  vertical bar 10 pixels tall */
 static void dispgge(int x, int cury, int maxy, int clr)
 {
     int y;
@@ -364,7 +364,7 @@ static void dispgge(int x, int cury, int maxy, int clr)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3898  아래쪽 지도: 땅 19 칸을 한 점으로, 높이는 13 으로 나눠서
+ *  original: 3898  bottom map: 19 ground columns per dot, height divided by 13
  * ------------------------------------------------------------------------- */
 static void dispmap(void)
 {
@@ -404,7 +404,7 @@ static void dispmap(void)
         swpntcol(x, 18, 3);
 }
 
-/* 원래: 3A00  그리기 표시 지우고 표적을 지도에 */
+/* original: 3A00  clear draw flags and put targets on the map */
 static void initmapobj(void)
 {
     struct mapobj *mo = mapobjs;
@@ -421,7 +421,7 @@ static void initmapobj(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3B46  객체 목록
+ *  original: 3B46  object list
  * ------------------------------------------------------------------------- */
 void initlists(void)
 {
@@ -443,7 +443,7 @@ void initlists(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3BCE  컴퓨터 비행기 (obp 가 있으면 그 비행기를 다시 띄운다)
+ *  original: 3BCE  computer plane (if obp is given, relaunch that plane)
  * ------------------------------------------------------------------------- */
 void initcomp(OBJECTS *obp)
 {
@@ -459,13 +459,13 @@ void initcomp(OBJECTS *obp)
             ob->ob_owner = &objects[1];
         memcpy(&savepl[ob->ob_index], ob, sizeof(OBJECTS));
     }
-    if (playmode == PLAYSINGLE) {   /* 혼자 할 때는 자리만 차지한다 */
+    if (playmode == PLAYSINGLE) {   /* in single play it only occupies the slot */
         ob->ob_state = FINISHED;
         deletex(ob);
     }
 }
 
-/* 원래: 3C87  사람 비행기 */
+/* original: 3C87  human plane */
 void initplyr(OBJECTS *obp)
 {
     OBJECTS *ob = initpln(obp);
@@ -485,7 +485,7 @@ void initplyr(OBJECTS *obp)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3D26  비행기 공통 (기지 위에 세운다)
+ *  original: 3D26  common to planes (placed on the home base)
  * ------------------------------------------------------------------------- */
 OBJECTS *initpln(OBJECTS *obp)
 {
@@ -553,7 +553,7 @@ OBJECTS *initpln(OBJECTS *obp)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3FA5  총알 (targ 가 있으면 표적이 그 비행기를 노리고 쏜다)
+ *  original: 3FA5  bullet (if targ is given, a target fires at that plane)
  * ------------------------------------------------------------------------- */
 void initshot(OBJECTS *obp, OBJECTS *targ)
 {
@@ -598,7 +598,7 @@ void initshot(OBJECTS *obp, OBJECTS *targ)
     insertx(ob, obp);
 }
 
-/* 원래: 4191  대강의 거리 (가로세로 100 을 넘으면 -1) */
+/* original: 4191  rough distance (-1 if over 100 horizontally or vertically) */
 static int aimdist(int x, int y, int ax, int ay)
 {
     int dx, dy, t;
@@ -616,7 +616,7 @@ static int aimdist(int x, int y, int ax, int ay)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4205  폭탄
+ *  original: 4205  bomb
  * ------------------------------------------------------------------------- */
 void initbomb(OBJECTS *obp)
 {
@@ -651,7 +651,7 @@ void initbomb(OBJECTS *obp)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4384  표적 20 개 - 서 있는 자리의 땅을 평평하게 고른다
+ *  original: 4384  20 targets - level the ground where each stands
  * ------------------------------------------------------------------------- */
 void inittarg(void)
 {
@@ -693,7 +693,7 @@ void inittarg(void)
         ob->ob_life = i;
         if ((playmode == PLAYMULT || playmode == PLAYASYNCH) && multbuff[0] != 1)
             ob->ob_owner = &objects[i >= 10];
-        else                        /* 7, 8, 9 번만 사람 편 */
+        else                        /* only 7, 8, 9 are on the human side */
             ob->ob_owner = &objects[(i >= 10 || i <= 6) ? 1 : 0];
         ob->ob_clr = ob->ob_owner->ob_clr;
         ob->ob_symwdt = ob->ob_symhgt = 16;
@@ -704,7 +704,7 @@ void inittarg(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 45E4  터지기 - 파편 여러 개 (비행기는 조종사 하나가 뛰어내린다)
+ *  original: 45E4  explode - several debris pieces (a plane has one pilot bail out)
  * ------------------------------------------------------------------------- */
 void initexpl(OBJECTS *obp)
 {
@@ -718,7 +718,7 @@ void initexpl(OBJECTS *obp)
     dy = obp->ob_dy;
     clr = obp->ob_clr;
     type = obp->ob_type;
-    if (type == TARGET && obp->ob_orient == 2) {    /* 연료 탱크는 크게 */
+    if (type == TARGET && obp->ob_orient == 2) {    /* fuel tanks explode big */
         inc = 1;
         speed = gmaxspeed;
     } else {
@@ -759,7 +759,7 @@ void initexpl(OBJECTS *obp)
     }
 }
 
-/* 원래: 484D  연기 (x 목록에는 넣지 않는다 - 부딪히지 않는다) */
+/* original: 484D  smoke (not put in the x list - does not collide) */
 void initsmok(OBJECTS *obp)
 {
     OBJECTS *ob;
@@ -781,7 +781,7 @@ void initsmok(OBJECTS *obp)
     ob->ob_clr = obp->ob_clr;
 }
 
-/* 원래: 4901  새떼 넷 (저마다 새 한 마리를 거느린다) */
+/* original: 4901  four flocks (each leads one bird) */
 void initflck(void)
 {
     OBJECTS *ob;
@@ -811,7 +811,7 @@ void initflck(void)
     }
 }
 
-/* 원래: 4A10  새 (ob_state 는 건드리지 않는다 - 원본 그대로) */
+/* original: 4A10  bird (ob_state is left untouched - as in the original) */
 void initbird(OBJECTS *obp, int i)
 {
     OBJECTS *ob;
@@ -836,7 +836,7 @@ void initbird(OBJECTS *obp, int i)
     insertx(ob, obp);
 }
 
-/* 원래: 4AFC  소 두 마리 */
+/* original: 4AFC  two oxen */
 void initoxen(void)
 {
     OBJECTS *ob;

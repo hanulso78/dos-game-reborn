@@ -1,13 +1,13 @@
-# 256색 판(팔레트) 한 벌.  개선판(TETVGA)이 쓰는 색은 모두 여기서 나온다.
-#   0..15   CGA 16색 (색표가 없는 점의 대비용)
-#   16..255 20 가지 색줄(ramp) x 12 단계 (어두운 쪽 -> 밝은 쪽)
-# 값은 VGA 판 그대로 0..63.
+# One 256-color palette.  Every color the remaster (TETVGA) uses comes from here.
+#   0..15   the 16 CGA colors (for contrast on pixels without a color table)
+#   16..255 20 color ramps x 12 steps (dark -> light)
+# Values are VGA-style 0..63.
 
 CGA16 = [(0, 0, 0), (0, 0, 42), (0, 42, 0), (0, 42, 42), (42, 0, 0), (42, 0, 42), (42, 21, 0), (42, 42, 42),
          (21, 21, 21), (21, 21, 63), (21, 63, 21), (21, 63, 63), (63, 21, 21), (63, 21, 63), (63, 63, 21),
          (63, 63, 63)]
 
-# (이름, 어두운 끝, 밝은 끝, 가운데 색(없으면 곧은 사이값))
+# (name, dark end, light end, middle color (if absent, straight interpolation))
 RAMPS = [
     ('gray',    (2, 2, 3),    (60, 60, 62),  None),
     ('steel',   (3, 5, 9),    (54, 58, 63),  (26, 32, 40)),
@@ -31,7 +31,7 @@ RAMPS = [
     ('snow',    (8, 12, 20),  (63, 63, 63),  (34, 42, 52)),
 ]
 NR = len(RAMPS)
-NS = 12                                     # 색줄 한 줄의 단계 수
+NS = 12                                     # steps per ramp
 RAMP = {r[0]: k for k, r in enumerate(RAMPS)}
 
 
@@ -40,7 +40,7 @@ def _mix(a, b, t):
 
 
 def build():
-    """256 색 (R, G, B) 목록 (0..63)"""
+    """list of 256 colors (R, G, B) (0..63)"""
     pal = [tuple(c) for c in CGA16]
     for name, lo, hi, mid in RAMPS:
         for s in range(NS):
@@ -60,13 +60,13 @@ RGB = [(r * 255 // 63, g * 255 // 63, b * 255 // 63) for r, g, b in PAL]
 
 
 def idx(ramp, shade):
-    """색줄 이름과 단계(0..11) -> 팔레트 번호"""
+    """ramp name and step (0..11) -> palette index"""
     s = min(NS - 1, max(0, int(round(shade))))
     return 16 + RAMP[ramp] * NS + s
 
 
 def ramp_color(ramp, t):
-    """색줄 위의 실수 자리 t(0..1) -> (r, g, b) 0..255"""
+    """real position t (0..1) on a ramp -> (r, g, b) 0..255"""
     f = t * (NS - 1)
     k = min(NS - 2, max(0, int(f)))
     a, b = RGB[16 + RAMP[ramp] * NS + k], RGB[16 + RAMP[ramp] * NS + k + 1]
@@ -75,7 +75,7 @@ def ramp_color(ramp, t):
 
 
 def darken(i, n=5):
-    """같은 색줄에서 n 단계 어두운 색 (테두리 그림자용)"""
+    """the color n steps darker on the same ramp (for outline shadows)"""
     if i < 16:
         return 16
     r, sh = (i - 16) // NS, (i - 16) % NS
@@ -83,7 +83,7 @@ def darken(i, n=5):
 
 
 def quantize(rgb, lut={}):
-    """(r, g, b) 0..255 -> 가장 가까운 팔레트 번호 (0 번은 '색 없음' 이라 쓰지 않는다)"""
+    """(r, g, b) 0..255 -> nearest palette index (index 0 means 'no color' and is not used)"""
     key = (int(rgb[0]) >> 2, int(rgb[1]) >> 2, int(rgb[2]) >> 2)
     v = lut.get(key)
     if v is None:

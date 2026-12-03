@@ -1,15 +1,15 @@
 /* ============================================================================
- *  main.c  -  프로그램 본체, 방 고르기, 방마다 도는 고리, 단축키, 입력
+ *  main.c  -  Program main, room selection, per-room loops, hotkeys, input
  * ----------------------------------------------------------------------------
- *  원본 코드 세그먼트 0000..049F (본체와 방 7개), 1200..13A9 (입력, 단축키),
- *  13AA..13E7 (기종, 키 표 초기화), 5C60 (컬러 화면 확인).
+ *  Original code segment 0000..049F (main and the 7 rooms), 1200..13A9 (input, hotkeys),
+ *  13AA..13E7 (machine type, key table init), 5C60 (color display check).
  *
- *  게임 흐름
- *      타이틀 -> (처음 한 번) 조이스틱/난이도 메뉴 -> 골목
- *      골목에서 고양이가 창문에 뛰어들면 방 하나를 골라 들어간다.
- *      방에서 할 일을 마치면(room_cleared) 점수를 받고 골목으로 돌아가는데,
- *      다음에 창문에 들어가면 사랑의 방(7)으로 간다.  사랑의 방 꼭대기의
- *      암고양이에게 가면 한 판(level)이 끝난다.
+ *  Game flow
+ *      Title -> (first time only) joystick/difficulty menu -> alley
+ *      When the cat jumps into a window in the alley, a room is picked and entered.
+ *      After finishing the room's task (room_cleared), points are awarded and the cat returns to the alley,
+ *      and the next window entered leads to the love room (7).  Reaching the female cat at the
+ *      top of the love room ends one level.
  * ========================================================================== */
 #include "allycat.h"
 
@@ -21,7 +21,7 @@ static int room_mice(void);
 static int room_spider(void);
 
 /* ---------------------------------------------------------------------------
- *  원래: 0000  프로그램 시작
+ *  Original: 0000  program start
  * ------------------------------------------------------------------------- */
 void game_main(void)
 {
@@ -38,12 +38,12 @@ void game_main(void)
     reset_keys();
     esc_key_count = key_count + 0x240;
     bios_set_mode4();
-    crt_hpos = 6;                               /* PCjr 가 아니면 6 */
-    bios_set_color(1, 1);                       /* 팔레트 1 (청록/자홍/흰) */
+    crt_hpos = 6;                               /* 6 unless PCjr */
+    bios_set_color(1, 1);                       /* palette 1 (cyan/magenta/white) */
     unused_416 = 0;
     room = ROOM_ALLEY;
     set_room_palette();
-    cga_color_select_out(0x20);                 /* 팔레트 1, 어두운 색 */
+    cga_color_select_out(0x20);                 /* palette 1, dark colors */
     random_seed();
     clear_high_score();
     clear_score();
@@ -93,14 +93,14 @@ alley:
     if (menu_req)
         goto show_menu;
 
-    /* ---- 골목 ---- */
+    /* ---- Alley ---- */
     draw_alley();
     draw_window_decor();
     lives_shown = 0xFF;
     speaker_off();
     room = ROOM_ALLEY;
     if (back_from_room) {
-        place_cat();                            /* 들어갔던 창문 자리로 */
+        place_cat();                            /* at the window it entered */
         cat_perch = 2;
         cat_vy = 1;
         cat_vy_rate = 0x20;
@@ -128,7 +128,7 @@ alley:
         move_cat();
         move_dog();
         if (dog_has_cat == 0) {
-            /* 개가 쫓지 않을 때는 나머지를 네 번에 한 번만 */
+            /* when the dog is not chasing, the rest only once every four times */
             frame_div++;
             if (frame_div & 3)
                 continue;
@@ -146,13 +146,13 @@ alley:
     if (lives == 0)
         goto new_game_title;
 
-    /* ---- 창문으로 들어갔다: 방 고르기 ---- */
+    /* ---- Entered a window: pick a room ---- */
     room_start_ticks = (uint16_t)sys_ticks();
     alley_cat_x = cat_x;
     alley_cat_y = cat_y;
     back_from_room = 1;
 #ifdef CATVGA
-    if (warp_target) {                          /* Alt+1..7 로 고른 방 */
+    if (warp_target) {                          /* room chosen with Alt+1..7 */
         room = warp_target;
         warp_target = 0;
         love_room_next = 0;
@@ -169,7 +169,7 @@ alley:
     for (;;) {
         r = random16();
         if ((r & 0xA0) && (level & 3) != 3) {
-            /* 창문 높이로 정하기 */
+            /* decide by window height */
             pick = room_by_window((level & 3) * 4 + (r & 3));
         } else {
             do {
@@ -177,7 +177,7 @@ alley:
             } while ((r & 7) >= 5);
             pick = random_room(r & 7);
         }
-        /* 바로 앞의 두 번과 같은 방이면 다시 */
+        /* pick again if it is the same room as either of the last two */
         if (pick != last_room || pick != last_room2)
             break;
     }
@@ -198,7 +198,7 @@ enter:
     }
     (void)result;
 
-    /* ---- 방에서 나왔다 (원래 0427) ---- */
+    /* ---- Left the room (originally 0427) ---- */
     if (restart_req)
         goto start_game;
     if (menu_req)
@@ -211,11 +211,11 @@ enter:
     goto alley;
 }
 
-/* 방에서 나갈 일이 생겼나 */
+/* Has something happened that leaves the room */
 #define QUIT_KEYS()     (menu_req | restart_req)
 
 /* ---------------------------------------------------------------------------
- *  원래: 0260  방 7 - 사랑의 방 (꼭대기의 암고양이에게 가기)
+ *  Original: 0260  room 7 - the love room (reach the female cat at the top)
  * ------------------------------------------------------------------------- */
 static int room_love(void)
 {
@@ -242,7 +242,7 @@ static int room_love(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 02AA  방 6 - 잠자는 개들과 밥그릇
+ *  Original: 02AA  room 6 - sleeping dogs and food bowls
  * ------------------------------------------------------------------------- */
 static int room_dogs(void)
 {
@@ -269,7 +269,7 @@ static int room_dogs(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 02FE  방 5 - 새장
+ *  Original: 02FE  room 5 - birdcage
  * ------------------------------------------------------------------------- */
 static int room_birdcage(void)
 {
@@ -295,7 +295,7 @@ static int room_birdcage(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0349  방 4 - 쥐구멍 (치즈)
+ *  Original: 0349  room 4 - mouse holes (cheese)
  * ------------------------------------------------------------------------- */
 static int room_mice(void)
 {
@@ -321,7 +321,7 @@ static int room_mice(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0394  방 3 - 책장과 거미
+ *  Original: 0394  room 3 - bookshelf and spider
  * ------------------------------------------------------------------------- */
 static int room_spider(void)
 {
@@ -348,7 +348,7 @@ static int room_spider(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 03E2  방 1 - 탁자 위의 어항.  어항에 뛰어들면 바로 방 2 로.
+ *  Original: 03E2  room 1 - fishbowl on the table.  Jumping into the bowl goes straight to room 2.
  * ------------------------------------------------------------------------- */
 static int room_fishbowl_table(void)
 {
@@ -374,7 +374,7 @@ static int room_fishbowl_table(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0459  방 2 - 어항 속 (물고기 잡기)
+ *  Original: 0459  room 2 - inside the fishbowl (catching fish)
  * ------------------------------------------------------------------------- */
 int room_fishbowl(void)
 {
@@ -398,15 +398,15 @@ int room_fishbowl(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1338  단축키 (키를 새로 눌렀을 때만)
- *      Esc      일시정지         Ctrl-9  목숨 9개
- *      Ctrl-Y   도스로           Ctrl-M  메뉴
- *      Ctrl-R   다시 시작        Ctrl-S  소리 켜고 끄기
+ *  Original: 1338  hotkeys (only on a new key press)
+ *      Esc      pause            Ctrl-9  9 lives
+ *      Ctrl-Y   to DOS           Ctrl-M  menu
+ *      Ctrl-R   restart          Ctrl-S  sound on/off
  * ------------------------------------------------------------------------- */
 #ifdef CATVGA
 /* ---------------------------------------------------------------------------
- *  개선판: Alt+1..7 로 그 방으로 바로 (sys_dos.c 의 키보드 처리기가 warp_room 을 넣는다)
- *  골목이면 창문으로 들어간 것처럼 바로, 방 안이면 먼저 골목으로 나간 뒤 들어간다.
+ *  Enhanced build: Alt+1..7 goes straight to that room (the keyboard handler in sys_dos.c sets warp_room)
+ *  In the alley it enters right away as if through a window; inside a room it first exits to the alley and then enters.
  * ------------------------------------------------------------------------- */
 volatile int warp_room;
 int warp_target;
@@ -420,10 +420,10 @@ static void check_warp(void)
     if (!warp_target || exit_room || lives == 0)
         return;
     if (room != ROOM_ALLEY) {
-        exit_room = 1;                          /* 먼저 골목으로 */
+        exit_room = 1;                          /* first out to the alley */
         return;
     }
-    exit_room = 1;                              /* 창문으로 들어간 것처럼 */
+    exit_room = 1;                              /* as if entering through a window */
 }
 #endif
 
@@ -466,16 +466,16 @@ void check_hotkeys(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1200  입력 읽기 (시계 2틱마다)
- *      joy_x   -1 왼쪽, 0, 1 오른쪽        joy_y  -1 위, 0, 1 아래
- *      fire    0 이면 눌림 (Alt 또는 조이스틱 단추)
+ *  Original: 1200  read input (every 2 clock ticks)
+ *      joy_x   -1 left, 0, 1 right             joy_y  -1 up, 0, 1 down
+ *      fire    0 if pressed (Alt or joystick button)
  * ------------------------------------------------------------------------- */
 void read_input(void)
 {
     uint16_t t = (uint16_t)sys_ticks(), a, b;
 
 #ifdef CATVGA
-    /* 개선판: 키보드는 부를 때마다 바로 읽는다 (원판은 2틱마다, 조이스틱 읽는 시간만큼 쉬고) */
+    /* enhanced build: the keyboard is read immediately on every call (the original read every 2 ticks, idling for the joystick read time) */
     if (use_joystick == 0) {
         input_ticks = t;
         read_keyboard_dirs();
@@ -496,7 +496,7 @@ void read_input(void)
     read_joystick();
 }
 
-/* 원래: 122E  조이스틱 (게임 포트 201h).  단안정 회로가 풀리는 시간을 타이머 0 으로 잰다 */
+/* Original: 122E  joystick (game port 201h).  Times the one-shot release with timer 0 */
 void read_joystick(void)
 {
     uint8_t v;
@@ -525,7 +525,7 @@ void read_joystick(void)
         joy_y = 0xFF;
 }
 
-/* 원래: 12A1  축 하나: 걸린 시간으로 -1, 0, 1 */
+/* Original: 12A1  one axis: -1, 0, 1 from the time taken */
 uint8_t joystick_axis(void)
 {
     uint16_t d = (uint16_t)(pit_counter() - joy_start);
@@ -538,8 +538,8 @@ uint8_t joystick_axis(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 12C1  방향키 -> joy_x, joy_y, fire
- *  대각선 키(PgUp, PgDn, End, Home)는 두 방향에 모두 들어간다.
+ *  Original: 12C1  direction keys -> joy_x, joy_y, fire
+ *  Diagonal keys (PgUp, PgDn, End, Home) count for both directions.
  * ------------------------------------------------------------------------- */
 void read_keyboard_dirs(void)
 {
@@ -558,14 +558,14 @@ void read_keyboard_dirs(void)
     fire = key_state(KEY_ALT) >> 3;
 }
 
-/* 원래: 13B7  타이머 0 카운터 (낮은 바이트 먼저 읽은 16비트) */
+/* Original: 13B7  timer 0 counter (16 bits, low byte read first) */
 uint16_t pit_counter(void)
 {
-    uint16_t raw = sys_pit_counter_raw();          /* 먼저 읽은 바이트가 위 */
+    uint16_t raw = sys_pit_counter_raw();          /* the byte read first is the high byte */
     return (uint16_t)((raw >> 8) | (raw << 8));
 }
 
-/* 원래: 13E8  키 표를 모두 "뗌"으로 */
+/* Original: 13E8  set the whole key table to "released" */
 void reset_keys(void)
 {
     int i;
@@ -575,8 +575,8 @@ void reset_keys(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5C60  흑백 화면이면 "컬러 화면을 켜 주세요" (컬러 카드가 없으면 멈춘다)
- *  이 판은 늘 VGA 라서 아무것도 하지 않는다.
+ *  Original: 5C60  on a monochrome display, "please turn on the color display" (halts without a color card)
+ *  This version is always VGA, so it does nothing.
  * ------------------------------------------------------------------------- */
 void check_color_display(void)
 {

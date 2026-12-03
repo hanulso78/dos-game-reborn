@@ -1,4 +1,4 @@
-# 코드 흐름 따라가기: 코드 세그먼트(0) 의 함수 시작점, 코드 바이트, 덮지 못한 구간, 간접 분기
+# Code flow tracing: function entry points of code segment (0), code bytes, uncovered ranges, indirect branches
 import re, struct, sys
 from capstone import *
 from capstone.x86 import *
@@ -9,7 +9,7 @@ IMG = E[HDR:]
 CEND = 0xA2C0
 md = Cs(CS_ARCH_X86, CS_MODE_16); md.detail = True
 code = {}; funcs = set(); labels = set(); indirect = []
-EXTRA = []                                   # 손으로 찾은 진입점 (tools/roots.txt)
+EXTRA = []                                   # entry points found by hand (tools/roots.txt)
 try:
     for ln in open('tools/roots.txt'):
         ln = ln.split('#')[0].strip()

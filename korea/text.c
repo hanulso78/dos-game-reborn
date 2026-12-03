@@ -1,8 +1,8 @@
 /* ============================================================================
- *  text.c  -  글자 출력, 창 스크롤, 한 줄 입력  (원래 KOR-GRP.C 뒷부분)
+ *  text.c  -  text output, window scroll, line input  (original second half of KOR-GRP.C)
  * ----------------------------------------------------------------------------
- *  커서(cur_x, cur_y)와 창(win_left..win_right, win_top..win_bottom)은
- *  글자 칸 단위다.  실제로 찍는 일은 화면 백엔드(vidmono.c / vid256.c)가 한다.
+ *  The cursor (cur_x, cur_y) and window (win_left..win_right, win_top..win_bottom)
+ *  are in character cells.  The actual drawing is done by the video backend (vidmono.c / vid256.c).
  * ========================================================================== */
 #include <string.h>
 #include <ctype.h>
@@ -10,8 +10,8 @@
 #include "korea.h"
 
 /* ---------------------------------------------------------------------------
- *  원래: up_scroll  (KOR-GRP.C:192, 1250)   창을 한 글자 줄 위로 올린다
- *  (원본은 화면 줄 16개를 줄마다 memcpy 했다)
+ *  original: up_scroll  (KOR-GRP.C:192, 1250)   scrolls the window up one text line
+ *  (the original memcpy'd 16 screen lines, one line at a time)
  * ------------------------------------------------------------------------- */
 void scroll_window_up(void)
 {
@@ -24,8 +24,8 @@ void scroll_window_up(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: down_scroll  (KOR-GRP.C:210, 1315)   (쓰이지 않는다)
- *  원본 그대로 win_top+1 줄은 옮기지 않는다.
+ *  original: down_scroll  (KOR-GRP.C:210, 1315)   (unused)
+ *  As in the original, line win_top+1 is not moved.
  * ------------------------------------------------------------------------- */
 void scroll_window_down(void)
 {
@@ -38,7 +38,7 @@ void scroll_window_down(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: window_cls  (KOR-GRP.C:228, 13D8)   (쓰이지 않는다)
+ *  original: window_cls  (KOR-GRP.C:228, 13D8)   (unused)
  * ------------------------------------------------------------------------- */
 void clear_window(void)
 {
@@ -49,8 +49,8 @@ void clear_window(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: lprint / cprint / crlf  (KOR-GRP.C:240/255/268, 142A/1484/14CD)
- *  커서에 글자를 찍고 창 끝에서 다음 줄로, 창 아래 끝에서는 창을 올린다.
+ *  original: lprint / cprint / crlf  (KOR-GRP.C:240/255/268, 142A/1484/14CD)
+ *  Puts a character at the cursor, wraps at the window edge, scrolls the window at its bottom.
  * ------------------------------------------------------------------------- */
 static void advance_cursor(void)
 {
@@ -87,9 +87,9 @@ void new_line(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: cinkey  (KOR-GRP.C:278, 14EC)   (read_line 만 부르고, 그건 안 쓰인다)
- *  소문자는 대문자로.  글자/숫자/".- \:" 는 그대로,
- *  BackSpace 나 왼쪽 화살표는 0, Enter 는 1 을 돌려준다.
+ *  original: cinkey  (KOR-GRP.C:278, 14EC)   (only read_line calls it, and that is unused)
+ *  Lowercase becomes uppercase.  Letters/digits/".- \:" are returned as-is,
+ *  BackSpace or Left arrow returns 0, Enter returns 1.
  * ------------------------------------------------------------------------- */
 int read_line_key(void)
 {
@@ -109,8 +109,8 @@ int read_line_key(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: linkey  (KOR-GRP.C:292, 1546)   한 줄 입력 (최대 32자).  안 쓰인다
- *  ("INPUT PASSWORD" 메뉴를 위해 만들어 둔 것 같다)
+ *  original: linkey  (KOR-GRP.C:292, 1546)   line input (up to 32 chars).  Unused
+ *  (apparently made for the "INPUT PASSWORD" menu)
  * ------------------------------------------------------------------------- */
 void read_line(char *buf)
 {

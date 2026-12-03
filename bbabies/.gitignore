@@ -1,0 +1,25 @@
+# build outputs
+*.o
+*.vo
+/obj_host/
+/babies.exe
+/babyvga.exe
+/BABIES.EXE
+/BABYVGA.EXE
+/hosttest.exe
+/hostvga.exe
+/hosttrc.exe
+# original executable and the speed patch (not ours: put them in orig/ yourself)
+/BBABIES.EXE
+/BBABIESP.COM
+/BBABIESP.TXT
+/orig/
+# test and work leftovers
+_*
+!tools/_cover.txt
+__pycache__/
+*.BMP
+*.bmp
+BBTEST.TXT
+BBLOG.TXT
+BBOUT.TXT

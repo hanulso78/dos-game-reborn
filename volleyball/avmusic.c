@@ -1,16 +1,16 @@
 /* ============================================================================
- *  avmusic.c  -  VGA 판 배경음악 (애드립 OPL2, VGM)
+ *  avmusic.c  -  background music for the VGA version (AdLib OPL2, VGM)
  * ----------------------------------------------------------------------------
- *  tools/mkmusic.py 가 만든 곡 셋을 SOUND.DAT 에서 읽어 애드립으로 연주한다.
- *      AVTITLE  메뉴       느긋한 해변 보사노바 (되풀이)
- *      AVPLAY   경기 중    신나는 칼립소, 스틸 드럼 (되풀이)
- *      AVWIN    경기 끝    짧은 팡파르 (한 번, 끝나면 메뉴 곡)
- *  SOUND.DAT : 0..7 "AVSND10"+0, 8..9 곡 수, 곡마다 20바이트 (이름 12 / 위치 4 /
- *              길이 4), 그 뒤 VGM 자료.
- *  어느 곡인지는 sys_dos.c 가 정한다 (경기 중인가, 누가 15 점을 냈나).
- *  메뉴에서 Sound Off 면 멈추고, 다시 켜면 그 곡 처음부터.  효과음은 원본대로
- *  PC 스피커.  애드립이나 SOUND.DAT 이 없으면 조용히 넘어간다.
- *  sopwith/swopl.c 와 같은 틀이다.  시각은 djgpp uclock().
+ *  Reads the three songs made by tools/mkmusic.py from SOUND.DAT and plays them on the AdLib.
+ *      AVTITLE  menu        relaxed beach bossa nova (loops)
+ *      AVPLAY   in match    upbeat calypso, steel drum (loops)
+ *      AVWIN    match end   short fanfare (once, then the menu song)
+ *  SOUND.DAT : 0..7 "AVSND10"+0, 8..9 song count, 20 bytes per song (name 12 / offset 4 /
+ *              length 4), followed by VGM data.
+ *  Which song plays is decided by sys_dos.c (is a match on, who reached 15 points).
+ *  Sound Off in the menu stops it; turning it back on restarts that song.  Sound effects stay
+ *  on the PC speaker as in the original.  Without an AdLib or SOUND.DAT it silently does nothing.
+ *  Same framework as sopwith/swopl.c.  Timing uses djgpp uclock().
  * ========================================================================== */
 #include <stdlib.h>
 #include <string.h>
@@ -31,13 +31,13 @@ typedef struct {
     unsigned char *buf;
     long len, pos, loop;
     uclock_t next;
-    int loaded;                     /* 0 아직, 1 읽음, -1 없음 */
+    int loaded;                     /* 0 not yet, 1 loaded, -1 missing */
 } vgm_stream;
 
-static int found = -1;              /* 애드립이 있나 (-1 아직 모른다) */
+static int found = -1;              /* is there an AdLib (-1 not known yet) */
 static vgm_stream track[MUS_COUNT];
-static int song = MUS_NONE;         /* 지금 울리는 곡 */
-static int wanted = MUS_NONE;       /* 마지막으로 청한 곡 */
+static int song = MUS_NONE;         /* song playing now */
+static int wanted = MUS_NONE;       /* last requested song */
 static int muted;
 
 static void wait(int n)
@@ -98,7 +98,7 @@ static uclock_t samples(long n)
     return (uclock_t)((double)n * UCLOCKS_PER_SEC / 44100.0);
 }
 
-/* SOUND.DAT 목차에서 이름을 찾아 읽는다 */
+/* find a name in the SOUND.DAT index and load it */
 static int load(vgm_stream *s, const char *name)
 {
     unsigned char head[10], entry[20];
@@ -148,14 +148,14 @@ static void rewind_(vgm_stream *s)
     s->next = uclock();
 }
 
-/* 시각이 된 명령을 칩에 보낸다.  곡이 끝나면 0 */
+/* send commands whose time has come to the chip.  0 when the song ends */
 static int step(vgm_stream *s)
 {
     uclock_t now = uclock();
     const unsigned char *b = s->buf;
     unsigned char c;
 
-    if (now > s->next + UCLOCKS_PER_SEC / 4)    /* 오래 못 불렸으면 따라잡지 않는다 */
+    if (now > s->next + UCLOCKS_PER_SEC / 4)    /* if not called for a long time, do not catch up */
         s->next = now;
     while (now >= s->next) {
         if (s->pos >= s->len) {
@@ -215,7 +215,7 @@ static void play(int which)
     song = which;
 }
 
-/* 곡 청하기 - 같은 곡을 거듭 청하면 그대로 둔다 */
+/* request a song - requesting the same song again leaves it alone */
 void music_want(int which)
 {
     if (which == wanted)
@@ -225,7 +225,7 @@ void music_want(int which)
         play(which);
 }
 
-/* 소리 끄기/켜기 (켜면 그 곡 처음부터) */
+/* sound off/on (on restarts the song from the beginning) */
 void music_mute(int on)
 {
     if (on == muted)
@@ -240,7 +240,7 @@ void music_mute(int on)
         play(wanted);
 }
 
-/* 기다리는 곳마다.  돌려주는 값: 청한 곡이 아직 울리는가 (한 번 곡이 끝나면 0) */
+/* at every wait point.  Returns: is the requested song still playing (0 once a song has ended) */
 int music_poll(void)
 {
     if (found != 1 || muted)
@@ -262,7 +262,7 @@ void music_off(void)
     song = wanted = MUS_NONE;
 }
 
-/* 시험 모드 기록용: 애드립(-1 모름, 0 없음, 1 있음) x 16 + 지금 곡 */
+/* for test-mode logging: AdLib (-1 unknown, 0 none, 1 present) x 16 + current song */
 int music_status(void)
 {
     return found * 16 + song;

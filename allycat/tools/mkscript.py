@@ -1,6 +1,6 @@
-# 대조 시험 스크립트 만들기: 메뉴를 지나 난수로 키를 누르고, 원하는 방으로 들어가게 찌른다.
-#   python tools/mkscript.py 방번호 초 난수씨앗 [clear초] > test/room3.txt
-#   방번호 0 이면 골목에서만 논다.  clear초 를 주면 그때 방을 깬 것으로 한다.
+# Build comparison test scripts: go past the menu, press random keys, and poke so the desired room is entered.
+#   python tools/mkscript.py room seconds seed [clear_seconds] > test/room3.txt
+#   With room 0 it only plays in the alley.  With clear_seconds, the room counts as cleared at that time.
 import random, sys
 
 room = int(sys.argv[1])
@@ -15,10 +15,10 @@ def key(t, k, hold):
     ev.append((t + hold, 'up %s' % k))
 
 
-key(3.0, 'n', 0.1)          # 타이틀 넘기기
-key(4.0, 'n', 0.1)          # 조이스틱 아니오
-key(5.0, 'k', 0.1)          # 난이도
-key(6.0, 'space', 0.1)      # 시작
+key(3.0, 'n', 0.1)          # skip the title
+key(4.0, 'n', 0.1)          # joystick: no
+key(5.0, 'k', 0.1)          # difficulty
+key(6.0, 'space', 0.1)      # start
 t0 = 7.0
 if room:
     for i in range(12):

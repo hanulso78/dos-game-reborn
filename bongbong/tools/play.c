@@ -1,7 +1,7 @@
-/* 자동 플레이 검사기 ------------------------------------------------------
-   11~20 판을 "사람처럼" 움직여서 정말 깰 수 있는지 확인한다.
-   - 게임 코드(bongbong_smooth.c)는 하나도 고치지 않고 키만 넣어 준다.
-   - 가상 시계를 켜서 게임 안 시간 비율은 그대로 두고 빨리 돌린다.
+/* Autoplay checker ---------------------------------------------------------
+   Moves through stages 11-20 "like a person" to confirm they really can be cleared.
+   - Does not change the game code (bongbong_smooth.c) at all; it only feeds keys.
+   - Turns on the virtual clock to run fast while keeping in-game time ratios unchanged.
    ------------------------------------------------------------------------ */
 #include <stdio.h>
 #include <string.h>
@@ -35,14 +35,14 @@ static int standable(int c, int r)
     if (c < 1 || c > 20) return 0;
     if (c == 20 && r != 11) return 0;
     if (!is_walk(r)) return 0;
-    if (M(c, r) == 7) return 0;          /* 압정 */
-    if (M(c, r + 1) == 1) return 0;      /* 발밑이 비었다 */
+    if (M(c, r) == 7) return 0;          /* spikes */
+    if (M(c, r + 1) == 1) return 0;      /* nothing underfoot */
     return 1;
 }
 
 static int onladder(int c, int r) { return r >= 1 && r <= 11 && M(c, r) == 6; }
 
-/* ---- 적 예측 ------------------------------------------------------------ */
+/* ---- enemy prediction ---------------------------------------------------- */
 static int espeed(int i)
 {
     int v = stage_param[stage * 4 + ((i - 1) & 3) + 1];
@@ -51,7 +51,7 @@ static int espeed(int i)
     return v;
 }
 
-/* 적 i 가 앞으로 ms 밀리초 안에 c 칸을 밟을 수 있나 (벽에서 되돌아오는 것 포함) */
+/* can enemy i step on cell c within ms milliseconds (including bouncing back off a wall) */
 static int swept(int start, int dir, int k, int c)
 {
     int p = start, d = dir, j;
@@ -68,14 +68,14 @@ static int swept(int start, int dir, int k, int c)
 static int hot(int c, int r, int ms)
 {
     int i;
-    if (!is_walk(r)) return 0;            /* 사다리 중간칸에는 적이 못 온다 */
+    if (!is_walk(r)) return 0;            /* enemies cannot reach mid-ladder cells */
     for (i = 1; i <= 8; i++) {
         int spd = espeed(i), k;
         if (!enemy_col[i] || enemy_row[i] != r || !spd) continue;
         k = ms * spd / 1000 + 1;
         if (swept(enemy_col[i], enemy_dir[i], k, c)) return 1;
     }
-    /* 움직이는 발판도 닿으면 죽는다 (0.8초에 한 칸) */
+    /* touching the moving platform also kills (one cell per 0.8 s) */
     if (platform_on && platform_row == r) {
         int k = ms / 800 + 1;
         if (swept(platform_col, platform_dir, k, c)) return 1;
@@ -83,7 +83,7 @@ static int hot(int c, int r, int ms)
     return 0;
 }
 
-/* ---- 길 찾기 ------------------------------------------------------------ */
+/* ---- pathfinding --------------------------------------------------------- */
 #define NN   (21 * 12)
 #define IX(c,r) ((c) * 12 + (r))
 enum { MV_L, MV_R, MV_JL, MV_JR, MV_U, MV_D, MV_NONE };
@@ -97,7 +97,7 @@ static void plan(int sc, int sr)
     int i, n;
     for (i = 0; i < NN; i++) { dst_[i] = 1 << 28; prv_[i] = -1; pmv_[i] = MV_NONE; }
     dst_[IX(sc, sr)] = 0;
-    /* 칸이 250개뿐이라 그냥 되풀이해서 느슨하게 만든다 (Bellman-Ford) */
+    /* only 250 cells, so just relax repeatedly (Bellman-Ford) */
     for (n = 0; n < 60; n++) {
         int changed = 0, c, r;
         for (c = 1; c <= 20; c++) for (r = 1; r <= 11; r++) {
@@ -121,7 +121,7 @@ static void plan(int sc, int sr)
             }
             for (k = 0; k < nmv; k++) {
                 int tc = to[k] / 12, tr = to[k] % 12;
-                if (M(tc, tr) == 0x1e) cost[k] += 4000;   /* 발판 발생 타일은 피한다 */
+                if (M(tc, tr) == 0x1e) cost[k] += 4000;   /* avoid platform spawn tiles */
                 if (d + cost[k] < dst_[to[k]]) {
                     dst_[to[k]] = d + cost[k];
                     prv_[to[k]] = u; pmv_[to[k]] = mv[k];
@@ -134,14 +134,14 @@ static void plan(int sc, int sr)
     relax(0);
 }
 
-/* 목표(가장 가까운 먹이/보너스) 로 가는 첫 수 */
+/* first move toward the target (nearest food/bonus) */
 static int cur_target = -1;
 void bot_reset_target(void) { cur_target = -1; }
 
 static int first_move(int sc, int sr, int *tgt_out)
 {
     int c, r, best = -1, bd = 1 << 28, u, mv = MV_NONE;
-    /* 한 번 고른 먹이는 먹을 때까지 바꾸지 않는다 - 안 그러면 제자리에서 갈팡질팡 */
+    /* once chosen, the food is not changed until eaten - otherwise it dithers in place */
     if (cur_target >= 0) {
         int tc = cur_target / 12, tr = cur_target % 12;
         if (M(tc, tr) == food_tile && dst_[cur_target] < (1 << 28))
@@ -165,22 +165,22 @@ static int first_move(int sc, int sr, int *tgt_out)
     return mv;
 }
 
-/* ---- "도망칠 수 있는가" 로 안전을 판단한다 --------------------------------
-   사람이 하는 생각 그대로다 : 지금 칸에서 가장 가까운 사다리까지 걸리는 시간보다
-   적이 나에게 닿는 시간이 넉넉히 길면 안전하다. */
+/* ---- judge safety by "can it escape" -------------------------------------
+   Just as a person thinks: it is safe if the time for an enemy to reach me is comfortably
+   longer than the time to get from the current cell to the nearest ladder. */
 
 static int is_refuge(int c, int r)
 {
-    if (M(c, r) == 6) return 1;                       /* 올라갈 사다리 */
-    if (r + 1 <= 11 && M(c, r + 1) == 6) return 1;    /* 내려갈 사다리 */
-    if (r == 11 && c == 20) return 1;                 /* 오리가 못 오는 구석 */
+    if (M(c, r) == 6) return 1;                       /* ladder going up */
+    if (r + 1 <= 11 && M(c, r + 1) == 6) return 1;    /* ladder going down */
+    if (r == 11 && c == 20) return 1;                 /* corner the ducks can't reach */
     return 0;
 }
 
 static int enemy_time(int c, int r);
 
-/* 칸 c 에서 피난처까지 걸리는 시간(ms).  적이 막고 있는 길은 빼고 잰다.
-   못 가면 큰 수 */
+/* time (ms) from cell c to a refuge.  Paths blocked by enemies are excluded.
+   A large number if unreachable */
 static int refuge_time(int c, int r)
 {
     int d[21], i, n;
@@ -213,7 +213,7 @@ static int refuge_time(int c, int r)
     }
 }
 
-/* 적(또는 발판)이 칸 c 에 닿기까지 걸리는 시간(ms).  아무도 못 오면 큰 수 */
+/* time (ms) until an enemy (or the platform) reaches cell c.  A large number if none can */
 static int enemy_time(int c, int r)
 {
     int best = 1 << 24, i;
@@ -227,8 +227,8 @@ static int enemy_time(int c, int r)
             p += dd;
             if (p >= 19) { p = 19; dd = -1; }
             if (p <= 1)  { p = 1;  dd = 1;  }
-            /* 1초마다 시계를 되돌리는 원작 버릇 때문에 적이 가끔 한 칸을
-               공짜로 더 간다.  한 칸 빨리 온다고 보고 여유를 둔다. */
+            /* Because of the original's habit of rewinding the clock every second, an enemy
+               sometimes gets one extra cell for free.  Assume it arrives one cell early and leave margin. */
             if (p == c) { if ((j - 1) * step < best) best = (j - 1) * step; break; }
         }
     }
@@ -245,8 +245,8 @@ static int enemy_time(int c, int r)
     return best;
 }
 
-/* 그 칸에 서 있어도 되는가 - 적이 오기 전에 사다리로 뺄 수 있으면 된다 */
-/* 그 층에 적이 딱 한 마리이면 반대쪽으로 달아나면 된다 (원본 1~10판) */
+/* may it stand in that cell - yes if it can get away to a ladder before an enemy arrives */
+/* if that floor has exactly one enemy, running the other way is enough (original stages 1-10) */
 static int runaway_ok(int c, int r)
 {
     int n = 0, side = 0, i, k, room = 0;
@@ -263,7 +263,7 @@ static int runaway_ok(int c, int r)
     return room >= 3;
 }
 
-/* 가장 가까운 적까지 몇 칸인가 */
+/* how many cells to the nearest enemy */
 static int edist(int c, int r)
 {
     int best = 99, i, d;
@@ -285,7 +285,7 @@ static int safe_ex(int c, int r, int extra)
     int rt, et;
     if (!is_walk(r)) return 1;
     et = enemy_time(c, r);
-    if (edist(c, r) > 3 && et > 400 + extra) return 1;   /* 충분히 멀다 */
+    if (edist(c, r) > 3 && et > 400 + extra) return 1;   /* far enough */
     rt = refuge_time(c, r);
     if (rt <= 900 && et > rt + 800 + extra) return 1;
     if (et > 600 + extra && runaway_ok(c, r)) return 1;
@@ -294,7 +294,7 @@ static int safe_ex(int c, int r, int extra)
 
 static int safe_cell(int c, int r) { return safe_ex(c, r, 0); }
 
-/* 사다리로 피한 뒤 곧바로 그 층에 다시 내려서지 않게 막는다 */
+/* after escaping by ladder, keep it from stepping right back onto that floor */
 #define HIDE_MS 300
 #define TURN_MS 250
 static int  hide_row; static long hide_until;
@@ -309,7 +309,7 @@ static int v_ok(int mv)
 
 static int move_safe(int mv, int c, int r);
 
-/* 내려서서 바로 무엇이든 할 수 있는가 (내려서 봐야 소용없으면 안 내려선다) */
+/* can it do anything right after stepping off (don't step off if it would be pointless) */
 static int progress_ok(int c, int r)
 {
     if (M(c, r) == food_tile) return 1;
@@ -320,11 +320,11 @@ static int progress_ok(int c, int r)
     return 0;
 }
 
-/* 이 수를 지금 해도 안전한가.
-   움직이는 동안(약 40ms) 은 아직 원래 칸에 있으므로 원래 칸도 같이 본다. */
+/* Is it safe to make this move now.
+   While moving (about 40ms) it is still in the original cell, so check that cell too. */
 static int move_safe(int mv, int c, int r)
 {
-    if (is_walk(r) && enemy_time(c, r) <= 320) return 0;   /* 움직이다 밟힌다 */
+    if (is_walk(r) && enemy_time(c, r) <= 320) return 0;   /* trampled mid-move */
     switch (mv) {
     case MV_L:  return enemy_time(c-1, r) > 320 && safe_cell(c-1, r);
     case MV_R:  return enemy_time(c+1, r) > 320 && safe_cell(c+1, r);
@@ -332,7 +332,7 @@ static int move_safe(int mv, int c, int r)
                        && safe_cell(c-2, r);
     case MV_JR: return enemy_time(c+1, r) > 400 && enemy_time(c+2, r) > 500
                        && safe_cell(c+2, r);
-    /* 사다리에서 층으로 내려/올라설 때는 넉넉히 본다 (오르락내리락 방지) */
+    /* be generous when stepping from a ladder down/up onto a floor (prevents bobbing up and down) */
     case MV_U:  return !is_walk(r-1) || (land_ok(r-1) &&
                        enemy_time(c, r-1) > 700 && safe_ex(c, r-1, 400) &&
                        progress_ok(c, r-1));
@@ -348,7 +348,7 @@ static int key_for(int mv, int c, int r)
     switch (mv) {
     case MV_L:  return 0x4B00;
     case MV_R:  return 0x4D00;
-    case MV_JL: return (player_sprite == 0x0a) ? 0x3920 : 0x4B00;   /* 먼저 왼쪽을 본다 */
+    case MV_JL: return (player_sprite == 0x0a) ? 0x3920 : 0x4B00;   /* face left first */
     case MV_JR: return (player_sprite == 0x0e) ? 0x3920 : 0x4D00;
     case MV_U:  return 0x4800;
     case MV_D:  return 0x5000;
@@ -357,7 +357,7 @@ static int key_for(int mv, int c, int r)
     return 0;
 }
 
-/* 도망 : 사다리 쪽으로 한 칸씩, 사다리에 닿으면 층을 벗어난다 */
+/* flee : one cell at a time toward a ladder; on reaching it, leave the floor */
 static int flee_key(int c, int r)
 {
     int rmax = (r == 11) ? 20 : 19, k, away;
@@ -365,15 +365,15 @@ static int flee_key(int c, int r)
     struct { int dc, need, mid; } opt[4] = {
         { -1, 320, 0 }, { 1, 320, 0 }, { -2, 500, -1 }, { 2, 500, 1 } };
 
-    if (!is_walk(r)) return 0;                     /* 이미 안전한 곳 */
+    if (!is_walk(r)) return 0;                     /* already somewhere safe */
 
-    if (is_refuge(c, r)) {                         /* 사다리 위 - 바로 벗어난다 */
+    if (is_refuge(c, r)) {                         /* on a ladder - leave right away */
         if (M(c, r) == 6 && r - 1 >= 1) return 0x4800;
         if (r + 1 <= 11 && M(c, r + 1) == 6) return 0x5000;
-        if (r == 11 && c == 20) return 0;          /* 구석은 그대로 있으면 된다 */
+        if (r == 11 && c == 20) return 0;          /* in the corner, just stay */
     }
-    /* 그 층에 오리가 한 마리뿐이면 반대쪽으로 한 칸 물러나는 것은
-       "내가 먼저 닿기만 하면" 된다 (사람 0.09초/칸, 오리 0.2초/칸) */
+    /* if that floor has only one duck, backing off one cell the other way only
+       needs "me to get there first" (person 0.09 s/cell, duck 0.2 s/cell) */
     {
         int i, n = 0, nd = 99;
         away = 0;
@@ -401,7 +401,7 @@ static int flee_key(int c, int r)
         rt = refuge_time(nc, r);
         if (rt < bestrt || (rt == bestrt && et > bestet)) {
             bestrt = rt; bestet = et;
-            if (abs(opt[k].dc) == 2)          /* 두 칸은 점프 - 먼저 그쪽을 본다 */
+            if (abs(opt[k].dc) == 2)          /* two cells is a jump - face that way first */
                 bestk = (opt[k].dc < 0) ? ((player_sprite == 0x0a) ? 0x3920 : 0x4B00)
                                         : ((player_sprite == 0x0e) ? 0x3920 : 0x4D00);
             else
@@ -413,7 +413,7 @@ static int flee_key(int c, int r)
 
 static long bot_calls = 0, bot_waits = 0;
 
-/* 최근에 무엇을 했는지 남겨 둔다 (죽으면 되돌아본다) */
+/* keep a record of recent actions (reviewed on death) */
 #define LOGN 16
 static struct { long t; int c, r, key, sp, mv, st; int e[9]; } lg[LOGN];
 static int lgi = 0;
@@ -421,7 +421,7 @@ static void logit(int key)
 {
     int i, pv = (lgi + LOGN - 1) % LOGN;
     if (lg[pv].t && lg[pv].key == key && lg[pv].c == player_col
-        && lg[pv].r == player_row) return;          /* 같은 상황은 한 번만 */
+        && lg[pv].r == player_row) return;          /* log the same situation only once */
     lg[lgi].t = TicksMs(); lg[lgi].c = player_col; lg[lgi].r = player_row;
     lg[lgi].key = key; lg[lgi].sp = player_sprite; lg[lgi].mv = -1; lg[lgi].st = -1;
     for (i = 1; i <= 8; i++) lg[lgi].e[i] = enemy_col[i] ? enemy_col[i] : -1;
@@ -447,11 +447,11 @@ static int bot_key(void)
     if (move_dir || stage_cleared || player_dead) return 0;
     bot_calls++;
 
-    /* 사다리 중간칸이면 적이 못 온다 - 길을 다시 세운다 */
+    /* mid-ladder cells can't be reached by enemies - rebuild the path */
     plan(c, r);
     mv = first_move(c, r, 0);
 
-    /* 지금 칸이 위험하면 무조건 도망부터 */
+    /* if the current cell is dangerous, flee first no matter what */
     if (!safe_cell(c, r)) {
         k = flee_key(c, r);
         if (k) { logit(k);
@@ -470,8 +470,8 @@ static int bot_key(void)
         return kk;
     }
 
-    /* 못 가면 : 위험하면 도망, 아니면 기다린다 */
-    /* 갈 수 없으면 사다리로 물러나 층을 벗어나고 적이 지나가길 기다린다 */
+    /* if it can't go: flee if in danger, otherwise wait */
+    /* if it can't go, back off to a ladder, leave the floor and wait for the enemy to pass */
     if (is_walk(r)) {
         k = flee_key(c, r);
         if (k) { logit(k);
@@ -482,7 +482,7 @@ static int bot_key(void)
     }
 
     bot_waits++;
-    if (is_walk(r) && !safe_cell(c, r)) {        /* 위험한데도 못 움직인다 */
+    if (is_walk(r) && !safe_cell(c, r)) {        /* in danger but cannot move */
         logit(0xFFFF);
         lg[(lgi + LOGN - 1) % LOGN].mv = refuge_time(c, r);
         lg[(lgi + LOGN - 1) % LOGN].st = enemy_time(c, r);
@@ -490,7 +490,7 @@ static int bot_key(void)
     return 0;
 }
 
-/* ---- 한 판 돌려 보기 ---------------------------------------------------- */
+/* ---- run one stage ------------------------------------------------------ */
 static int play_stage(int st, int maxlife, int verbose)
 {
     long guard = 0;

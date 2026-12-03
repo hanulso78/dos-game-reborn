@@ -1,5 +1,5 @@
 #!/bin/sh
-# 원본(에뮬레이터)과 C 판(hosttest.exe)을 여러 입력으로 대조한다.  모두 "same" 이어야 한다.
+# compares the original (emulator) and the C version (hosttest.exe) on several inputs.  All must be "same".
 #   sh tools/regress.sh
 cd "$(dirname "$0")/.."
 P=/c/python-3.12.10-embed-amd64/python.exe

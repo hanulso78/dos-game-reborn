@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
-"""VGA 판 그림 양식: 원본 모양(CGA 네 색)을 모양마다 정한 규칙으로 256색 음영 그림으로 바꾼다.
+"""VGA build picture style: turns original shapes (four CGA colors) into 256-color shaded pictures by per-shape rules.
 
-   색 규칙: (CGA 색, 모양 안 줄 위치) -> 램프 이름.  램프마다 8 단계 음영,
-   위/왼쪽 가장자리는 밝게, 아래/오른쪽은 어둡게 (위에서 비추는 빛).
-   움직이는 물체(캐릭터, 물건)는 어두운 테두리 한 화소를 두른다.
-   배경: 해 질 녘 하늘 + 먼 도시 + 땅, 점수 판 자리는 어둡게.
+   Color rule: (CGA color, row position within the shape) -> ramp name.  8 shades per ramp,
+   top/left edges lighter, bottom/right darker (light from above).
+   Moving objects (characters, items) get a one-pixel dark outline.
+   Background: dusk sky + distant city + ground, the scoreboard area darkened.
 """
 import os, sys, math, random, colorsys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shapes
 import vgaart
 
-# ---- 램프 (어두운, 가운데, 밝은) --------------------------------------------------------
+# ---- ramps (dark, middle, light) --------------------------------------------------------
 RAMPS = [
     ('hat',    (120, 70, 0),    (240, 190, 20),  (255, 250, 170)),
     ('skin',   (120, 60, 40),   (230, 160, 120), (255, 225, 200)),
@@ -57,13 +57,13 @@ def R(name, s=4):
     return RBASE + RI[name] * 8 + max(0, min(7, s))
 
 
-# ---- 모양별 규칙 ---------------------------------------------------------------------
+# ---- per-shape rules ---------------------------------------------------------------------
 DEFAULT = {1: 'teal', 2: 'red', 3: 'white'}
 
 
 def mack(px, w, h):
-    """맥 (모든 자세): 얼굴(분홍)보다 위의 흰색 = 안전모, 셔츠(하늘색) 사이 흰색 = 손,
-       셔츠 아래 분홍 = 바지, 셔츠 아래 흰색 = 다리 (맨 아래 두 줄은 장화)"""
+    """Mack (all poses): white above the face (pink) = hard hat, white between the shirt (light blue) = hands,
+       pink below the shirt = trousers, white below the shirt = legs (bottom two rows are boots)"""
     rows = lambda c: [y for y in range(h) if c in px[y]]
     mag, cy = rows(2), rows(1)
     face = min(mag) if mag else h
@@ -86,8 +86,8 @@ mack.grid = True
 
 
 def slab(px, w, h):
-    """들고 다니는 철골 조각 (원본은 흰/하늘색 판).  누워 있는 조각(s25/26: 밝은 테두리 + 진한 판 +
-       구멍 둘)을 바로 눕힌 모습으로: 둘레 2 화소 테두리, 가운데 판, 구멍 둘 (투명)"""
+    """carried girder piece (white/light blue plate in the original).  Drawn like the lying piece (s25/26: light rim + dark plate +
+       two holes) laid flat: 2-pixel rim around, plate in the middle, two holes (transparent)"""
     ys = [y for y in range(h) if any(px[y])]
     xs = [x for x in range(w) if any(px[y][x] for y in range(h))]
     top, bot = (min(ys), max(ys)) if ys else (0, 0)
@@ -112,10 +112,10 @@ slab.grid = True
 
 
 def elevator(px, w, h):
-    """엘리베이터 칸 (s50 빈 칸 / s51 맥이 탄 칸): 테두리는 기본 규칙, 칸 안의 사람은 맥 규칙"""
+    """elevator car (s50 empty / s51 with Mack aboard): the frame uses the default rule, the person inside uses the Mack rule"""
     rows = [y for y in range(h) if any(px[y])]
     top, bot = min(rows), max(rows)
-    # 칸 안: 위 지붕 4 줄, 아래 바닥 5 줄, 왼쪽 2 칸, 오른쪽 2 칸을 뺀 곳
+    # inside the car: excluding the top 4 roof rows, bottom 5 floor rows, left 2 and right 2 columns
     y0, y1, x0, x1 = top + 4, bot - 5, 2, 24
     g = [[None] * w for _ in range(h)]
     for y in range(h):
@@ -155,7 +155,7 @@ BEAM = {1: 'flange', 2: 'web', 3: 'flange'}
 COLUMN = {1: 'column', 2: 'web', 3: 'column'}
 TEXT = {1: 'gold', 2: 'gold', 3: 'gold'}
 
-# 모양 표 번호 -> 규칙 (dict 또는 함수), 테두리
+# shape table number -> rule (dict or function), outline
 RULES = {}
 OUTLINED = set()
 for i in list(range(95, 115)):
@@ -164,12 +164,12 @@ for i in (115, 116, 117, 118, 6, 7, 8, 53, 54, 55):
     RULES['s%d' % i] = vandal; OUTLINED.add('s%d' % i)
 for i in (119, 120, 121, 122):
     RULES['s%d' % i] = osha; OUTLINED.add('s%d' % i)
-for i in (9, 10, 11, 56, 135, 136, 137, 138):       # 맥의 다른 자세 (서기, 눌림, 쪼그림)
+for i in (9, 10, 11, 56, 135, 136, 137, 138):       # Mack's other poses (standing, squashed, crouching)
     RULES['s%d' % i] = mack; OUTLINED.add('s%d' % i)
-RULES['s57'] = {1: 'hat', 2: 'hat', 3: 'hat'}              # 날아간 안전모
-RULES['s50'] = RULES['s51'] = elevator                    # 엘리베이터 칸 (s51 = 맥이 탄 칸)
-RULES['s129'] = slab; OUTLINED.add('s129')                 # 들고 다니는 철골 조각
-for i in (31, 32, 33, 34):                                 # 분홍 테두리 철골 (색이 반대)
+RULES['s57'] = {1: 'hat', 2: 'hat', 3: 'hat'}              # hard hat flying off
+RULES['s50'] = RULES['s51'] = elevator                    # elevator car (s51 = with Mack aboard)
+RULES['s129'] = slab; OUTLINED.add('s129')                 # carried girder piece
+for i in (31, 32, 33, 34):                                 # pink-rimmed girders (colors reversed)
     RULES['s%d' % i] = {1: 'web', 2: 'flange', 3: 'flange'}
 for i in list(range(27, 31)) + list(range(40, 44)) + list(range(62, 66)) + [1, 2, 4, 52]:
     RULES['s%d' % i] = BEAM
@@ -180,14 +180,14 @@ for i in (123, 124, 125, 126):
 for i in (5, 20, 21, 22, 23, 24, 25, 26, 12, 13, 14, 15, 16, 17, 18, 19, 35, 36, 60, 61, 66, 67, 68, 69, 70,
           71, 72, 73, 74, 0, 127, 56, 57, 59, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90):
     OUTLINED.add('s%d' % i)
-RULES['s25'] = RULES['s26'] = {1: 'web', 2: 'web', 3: 'flange'}         # 누워 있는 철골 조각
-RULES['s15'] = {1: 'steel', 2: 'wood', 3: 'steel'}                        # 망치
-RULES['s16'] = {1: 'steel', 2: 'steel', 3: 'steel'}                       # 스패너
-RULES['s20'] = {1: 'cyan', 2: 'red', 3: 'steel'}                          # 도시락/가방
-RULES['s69'] = RULES['s70'] = RULES['s71'] = {1: 'cyan', 2: 'pink', 3: 'gold'}  # 종
-RULES['s94'] = {1: 'cyan', 2: 'pink', 3: 'hat'}                           # 제목 글씨
-RULES['s93'] = {1: 'white', 2: 'white', 3: 'white'}                       # EA 상표
-RULES['s0'] = {1: 'steel', 2: 'orange', 3: 'steel'}                       # 받침 기둥
+RULES['s25'] = RULES['s26'] = {1: 'web', 2: 'web', 3: 'flange'}         # lying girder piece
+RULES['s15'] = {1: 'steel', 2: 'wood', 3: 'steel'}                        # hammer
+RULES['s16'] = {1: 'steel', 2: 'steel', 3: 'steel'}                       # spanner
+RULES['s20'] = {1: 'cyan', 2: 'red', 3: 'steel'}                          # lunchbox/bag
+RULES['s69'] = RULES['s70'] = RULES['s71'] = {1: 'cyan', 2: 'pink', 3: 'gold'}  # bell
+RULES['s94'] = {1: 'cyan', 2: 'pink', 3: 'hat'}                           # title lettering
+RULES['s93'] = {1: 'white', 2: 'white', 3: 'white'}                       # EA logo
+RULES['s0'] = {1: 'steel', 2: 'orange', 3: 'steel'}                       # support pillar
 
 
 def rule_for(name):
@@ -197,7 +197,7 @@ def rule_for(name):
 
 
 def paint(name, w, h, px):
-    """-> 램프 이름 격자"""
+    """-> grid of ramp names"""
     rl = rule_for(name)
     if getattr(rl, 'grid', False):
         return rl(px, w, h)
@@ -219,7 +219,7 @@ def shade(name, g, w, h):
             if r is None:
                 continue
             if text:
-                s = 3 + int(4 * y / max(1, h - 1))      # 글자 자료는 위 줄부터: 그림 y 가 거꾸로
+                s = 3 + int(4 * y / max(1, h - 1))      # glyph data starts at the top row: picture y is reversed
             else:
                 same = lambda xx, yy: 0 <= xx < w and 0 <= yy < h and g[yy][xx] == r
                 s = 4
@@ -256,7 +256,7 @@ def outline(pix, w, h):
     return res
 
 
-# ---- 배경 --------------------------------------------------------------------------
+# ---- background --------------------------------------------------------------------------
 BG0 = 16
 
 
@@ -269,7 +269,7 @@ SKIES = {
 
 
 def background(kind='dusk'):
-    """-> (팔레트 조각 {색인: rgb}, 320x200 색인)"""
+    """-> (palette piece {index: rgb}, 320x200 indices)"""
     pal = {}
     sky_top, sky_mid, sky_bot = SKIES[kind]
     NS = 24
@@ -282,7 +282,7 @@ def background(kind='dusk'):
             u = (t - 0.6) / 0.4
             c = [sky_mid[k] + (sky_bot[k] - sky_mid[k]) * u for k in range(3)]
         pal[BG0 + i] = tuple(int(v) for v in c)
-    CITY = BG0 + 24          # 도시 실루엣 3 단계
+    CITY = BG0 + 24          # city silhouette, 3 levels
     pal[CITY] = (18, 16, 40); pal[CITY + 1] = (28, 24, 55); pal[CITY + 2] = (40, 32, 70)
     WIN = CITY + 3
     pal[WIN] = (255, 210, 110); pal[WIN + 1] = (200, 150, 80)
@@ -298,18 +298,18 @@ def background(kind='dusk'):
     rnd = random.Random(1984)
     bg = [0] * 64000
     for y in range(200):
-        # 하늘: 디더링한 기울기
+        # sky: dithered gradient
         for x in range(320):
             t = y / 190 * (NS - 1)
             i = int(t)
             if (t - i) > ((x * 7 + y * 13) % 16) / 16:
                 i += 1
             bg[y * 320 + x] = BG0 + min(NS - 1, i)
-    # 별
+    # stars
     for _ in range({'dawn': 15, 'night': 160}.get(kind, 90)):
         x, y = rnd.randrange(320), rnd.randrange(100)
         bg[y * 320 + x] = STAR if rnd.random() < 0.3 else STAR + 1
-    # 달
+    # moon
     mx, my = (262, 36) if kind != 'title' else (292, 100)
     for y in range(my - 9, my + 10):
         for x in range(mx - 9, mx + 10):
@@ -317,7 +317,7 @@ def background(kind='dusk'):
             if d <= 8.5:
                 d2 = math.hypot(x - mx - 3, y - my + 2)
                 bg[y * 320 + x] = MOON if d2 < 5 else MOON + 1 if d < 7 else MOON + 2
-    # 먼 도시 (세 겹)
+    # distant city (three layers)
     for layer, (ymin, ymax, col, wprob) in enumerate(((120, 150, CITY + 2, 0.0), (135, 165, CITY + 1, 0.12),
                                                       (150, 180, CITY, 0.2))):
         x = -rnd.randrange(20)
@@ -333,11 +333,11 @@ def background(kind='dusk'):
                         if 0 <= xx < 320 and rnd.random() < wprob:
                             bg[yy * 320 + xx] = WIN if rnd.random() < 0.7 else WIN + 1
             x += bw + rnd.randrange(0, 6)
-    # 땅
+    # ground
     for y in range(191, 200):
         for x in range(320):
             bg[y * 320 + x] = GROUND + min(3, (y - 191) // 2)
-    if kind == 'dawn':          # 새벽: 도시는 조금 밝게, 창문 불은 드물게
+    if kind == 'dawn':          # dawn: city a bit lighter, few lit windows
         pal[CITY] = (40, 40, 70); pal[CITY + 1] = (60, 60, 95); pal[CITY + 2] = (85, 85, 120)
         pal[STAR] = (255, 255, 255); pal[STAR + 1] = (200, 200, 230)
         pal[MOON] = (255, 250, 240); pal[MOON + 1] = (235, 235, 240); pal[MOON + 2] = (200, 200, 215)
@@ -345,7 +345,7 @@ def background(kind='dusk'):
         pal[CITY] = (8, 8, 22); pal[CITY + 1] = (14, 14, 34); pal[CITY + 2] = (22, 22, 48)
     if kind == 'title':
         return pal, bg
-    # 점수 판: 위 줄, 오른쪽 기둥
+    # scoreboard: top row, right pillar
     for y in range(0, 9):
         for x in range(320):
             bg[y * 320 + x] = PANEL
@@ -363,14 +363,14 @@ def build():
 
     def setp(i, rgb):
         pal[i * 3:i * 3 + 3] = [v >> 2 for v in rgb]
-    # 0..4: 검정, 되돌이 색(CGA 가 모델과 어긋난 곳), 5: 테두리
+    # 0..4: black, fallback color (where CGA disagrees with the model), 5: outline
     setp(0, (0, 0, 0)); setp(1, (0, 0, 0))
     setp(2, (60, 200, 220)); setp(3, (220, 70, 110)); setp(4, (235, 235, 240))
     setp(OUTLINE, (8, 6, 16))
-    setp(6, (170, 170, 180))                 # 되돌이 색 (모델과 CGA 가 어긋난 곳)
-    setp(7, (255, 255, 250))                 # 점 층 (날아오는 못, 크레인 줄): 머리
-    setp(8, (185, 200, 220))                 #   몸통
-    setp(9, (110, 125, 150))                 #   아래 끝
+    setp(6, (170, 170, 180))                 # fallback color (where the model and CGA disagree)
+    setp(7, (255, 255, 250))                 # pixel layer (flying rivets, crane rope): head
+    setp(8, (185, 200, 220))                 #   body
+    setp(9, (110, 125, 150))                 #   bottom tip
     bgs, bgpals = [], []
     for kind in ('title', 'dusk', 'dawn', 'night'):
         bpal, bg = background(kind)

@@ -1,21 +1,21 @@
 /* ============================================================================
- *  scvga.c  -  Space Commanders 256색 개선판: CGA 화면을 VGA 모드 13h 로 다시 그린다
+ *  scvga.c  -  Space Commanders 256-color enhanced build: redraws the CGA screen in VGA mode 13h
  * ----------------------------------------------------------------------------
- *  원판은 CGA 320x200 4색에 그림(스프라이트)을 rep movsb 로 자료 세그먼트에서 바로 옮겨 그린다.
- *  그래서 CGA 바이트마다 '어디서 왔나' 꼬리표를 적어 두면 (movs 원본 = 그림 자료의 자리),
- *  점마다 그 그림의 몇째 줄 몇째 점인지 알 수 있다 -> tools/mkvga.py 가 미리 칠한 256색 그림.
+ *  The original draws sprites on CGA 320x200 4 colors by copying them straight from the data segment with rep movsb.
+ *  So if each CGA byte carries a tag of 'where it came from' (the movs source = location of the sprite data),
+ *  we know for each pixel which line and pixel of which sprite it is -> 256-color sprites pre-painted by tools/mkvga.py.
  *
- *  꼬리표 (CGA 바이트마다 16비트)
- *     0            꼬리표 없음 (지우기, 알 수 없는 쓰기) -> 기본 재질 (화면 위치로 음영)
- *     1..1FFF      movs 로 옮긴 그림 자료의 자리 (자료 세그먼트 오프셋)
- *     T_STAR       제목의 반짝이는 별 (12FC / 132A)
- *     T_FILL       제목 번개 띠 (1346)
- *     T_TEXT|속성  BIOS 글자
- *  116F (그림 다시 칠하기) 는 꼬리표를 그대로 두고 CGA 값만 바꾼다 -> 그림은 CGA 값별로 칠해 둔다.
+ *  Tags (16 bits per CGA byte)
+ *     0            no tag (clears, unknown writes) -> default material (shaded by screen position)
+ *     1..1FFF      location of sprite data copied by movs (data segment offset)
+ *     T_STAR       twinkling stars on the title (12FC / 132A)
+ *     T_FILL       title lightning band (1346)
+ *     T_TEXT|attr  BIOS text
+ *  116F (sprite recolor) keeps the tags and changes only the CGA values -> sprites are painted per CGA value.
  *
- *  CGA 0 (바탕색) 점은 우주 배경.  바탕색 레지스터(3D9 의 아래 4비트)가 검정이면 보랏빛 우주,
- *  파랑이면 푸른 우주, 그 밖 (배가 터질 때 번쩍임) 은 그 색으로 물든 우주 (팔레트 0..47 만 바꾼다).
- *  팔레트 선택(3D9 비트5)/흑백 모드 5 에 따라 그림 색 벌이 바뀐다 (원판도 판마다 팔레트를 바꾼다).
+ *  CGA 0 (background color) pixels are the space background.  If the background color register (low 4 bits of 3D9) is black, purplish space;
+ *  if blue, bluish space; otherwise (flash when a ship explodes) space tinted with that color (only palette 0..47 changes).
+ *  The palette select (3D9 bit 5)/monochrome mode 5 switches the sprite color set (the original also changes palettes per level).
  * ========================================================================== */
 #include <string.h>
 #include "cpu.h"
@@ -52,7 +52,7 @@ static uint8_t rowdirty[200];
 static uint8_t pal[768];
 static uint32_t palgen = 1;
 static int cur_bg = -1, cur_ps = -1;
-/* 자료 오프셋 -> 그림 (번호+1), 그 그림 안의 줄/바이트 */
+/* Data offset -> sprite (index+1), line/byte within that sprite */
 static uint8_t off_spr[0x2000];
 static uint8_t off_row[0x2000];
 static uint8_t off_col[0x2000];
@@ -102,7 +102,7 @@ void trk_wb(uint32_t a, uint8_t v)
     } else {
         switch (ctx) {
         case CTX_KEEP:
-            /* 다시 칠하기: 그림 꼬리표는 그대로.  글자 칸은 판(꼬리표 없음)으로 -> 제목 상표 띠가 한 색 네모로 */
+            /* recolor: sprite tags stay.  Text cells become plates (no tag) -> the title logo band becomes a single-color rectangle */
             t = tag[o] >= T_TEXT ? 0 : tag[o];
             break;
         case CTX_STAR: t = T_STAR; break;
@@ -146,13 +146,13 @@ void scvga_mode(int mode)
     full = 1;
 }
 
-/* 지금 팔레트 선택 (0/1, 흑백 모드 5 는 2) 과 바탕색 */
+/* Current palette select (0/1, 2 for monochrome mode 5) and background color */
 static int pal_sel(void)
 {
     return sc_vmode == 5 ? 2 : (sc_cga_color >> 5) & 1;
 }
 
-/* 배경 별 반짝임: 팔레트 48..63 을 틱에 따라 밝게/어둡게 (1/14 초마다) */
+/* Background star twinkle: palette 48..63 brighter/darker with the ticks (every 1/14 s) */
 static void twinkle(void)
 {
     static const uint8_t wave[16] = {10, 12, 14, 15, 16, 15, 14, 12, 10, 8, 6, 5, 4, 5, 6, 8};
@@ -181,7 +181,7 @@ static void update_palette(void)
         memcpy(pal, scv_bgpal[bg], 144);
     else
         for (i = 0; i < 48; i++) {
-            /* 번쩍임: 검정 우주를 그 CGA 색으로 물들인다 */
+            /* flash: tint the black space with that CGA color */
             int k;
             for (k = 0; k < 3; k++) {
                 int c = scv_bgpal[0][i * 3 + k] + (cga16[bg][k] * (40 + i)) / 110;
@@ -191,7 +191,7 @@ static void update_palette(void)
     palgen++;
 }
 
-/* 한 점: CGA 값 v, 꼬리표 t, 그 바이트 안 k 번째 점, 화면 (x, y) */
+/* One pixel: CGA value v, tag t, k-th pixel in the byte, screen (x, y) */
 static uint8_t shade(int v, uint16_t t, int k, int x, int y, int ps)
 {
     int lvl;
@@ -205,7 +205,7 @@ static uint8_t shade(int v, uint16_t t, int k, int x, int y, int ps)
         }
         lvl = 11;
     } else if (t >= T_TEXT) {
-        /* 글자: 8줄 칸 안에서 위가 밝게 */
+        /* text: brighter at the top within the 8-line cell */
         static const uint8_t tl[8] = {15, 14, 13, 12, 11, 10, 9, 8};
         return (uint8_t)(scv_base[ps][v] + tl[y & 7]);
     } else if (t == T_STAR) {
@@ -214,13 +214,13 @@ static uint8_t shade(int v, uint16_t t, int k, int x, int y, int ps)
         lvl = 6 + (x * 9) / 320 + ((y & 1) ? 0 : 1);
         return (uint8_t)(scv_base[ps][v] + (lvl > 15 ? 15 : lvl));
     } else
-        lvl = 13 - (y % 50) / 8;        /* 꼬리표 없음: 판 모양 음영 */
+        lvl = 13 - (y % 50) / 8;        /* no tag: plate-like shading */
     return (uint8_t)(scv_base[ps][v] + lvl);
 }
 
-/* 제목 화면 아래 한 줄: 개선판 표시 (원판 "by XDF" 그림이 있을 때만, 원판 점 위에는 안 쓴다) */
+/* One line at the bottom of the title screen: enhanced build credit (only if the original "by XDF" sprite is present; never over original pixels) */
 #define CREDIT_Y 191
-#define CREDIT_TAG 0x15C4               /* 15C0 그림의 첫 자료 바이트 = B800:1B2A 의 꼬리표 */
+#define CREDIT_TAG 0x15C4               /* first data byte of the 15C0 sprite = tag at B800:1B2A */
 static const char credit_txt[] = "VGA REMASTER BY IN-HAK MIN";
 static int credit_on;
 extern const uint8_t sc_romfont[1024];
@@ -244,7 +244,7 @@ static void draw_byte(uint32_t o, int ps)
     for (k = 0; k < 4; k++) {
         int v = (b >> (6 - 2 * k)) & 3;
         if (!v && credit_px(xb * 4 + k, y))
-            d[k] = (uint8_t)(64 + 3 * 16 + 13 - (y - CREDIT_Y));        /* 금빛, 위가 밝게 */
+            d[k] = (uint8_t)(64 + 3 * 16 + 13 - (y - CREDIT_Y));        /* gold, brighter at the top */
         else
             d[k] = shade(v, tag[o], k, xb * 4 + k, y, ps);
     }

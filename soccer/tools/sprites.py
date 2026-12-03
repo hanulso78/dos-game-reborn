@@ -1,7 +1,7 @@
-# 스프라이트 뱅크 풀기 (메모리 덤프에서, 드라이버 API 9 / 18 이 읽는 대로)
-#   python tools/sprites.py 덤프.bin 결과.png [in|out]
-#   작은 프레임 (API 9): 24x21, 마스크 3x21 바이트 (0 = 불투명) + 평면 4 x 63 바이트
-#   큰 프레임 (API 18): AMAP 의 너비(바이트*4)/높이, 같은 모양
+# Unpack sprite banks (from a memory dump, the way driver API 9 / 18 read them)
+#   python tools/sprites.py dump.bin result.png [in|out]
+#   small frames (API 9): 24x21, mask 3x21 bytes (0 = opaque) + 4 planes x 63 bytes
+#   large frames (API 18): width (bytes*4)/height from AMAP, same layout
 import sys, struct
 from PIL import Image
 

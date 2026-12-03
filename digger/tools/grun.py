@@ -1,10 +1,10 @@
-# 원본 DLOAD 를 에뮬레이터로 돌려 게임 틀마다 상태를 뜬다 (대조 시험의 기준)
-#   python tools/grun.py 키파일 결과.bin [틀수] [--png 틀번호,... ]
-# 키파일 줄:  "menu <polls> <bios키 16진>"   로더 메뉴 키 (int 16h)
-#             "<틀> <스캔코드 16진>"          게임 안 키 (인터럽트 9, 뗀 것은 +80)
-#             "pic <이름>"                     (기록용)
-# 틀 = 게임이 checkpause(8B55)·checkstart(5C5E)·죽은 뒤 고리(88B2)에 닿은 순간.
-# 틀마다 타이머 인터럽트 하나, 기다리는 고리(732E, 8B93, 8BA5)에서도 하나씩 넣는다.
+# Run the original DLOAD in the emulator and dump state every game frame (the reference for comparison tests)
+#   python tools/grun.py keyfile result.bin [frames] [--png frame,... ]
+# keyfile lines:  "menu <polls> <bios-key hex>"   loader menu key (int 16h)
+#             "<frame> <scancode hex>"        in-game key (interrupt 9, releases are +80)
+#             "pic <name>"                     (for the record)
+# frame = the moment the game reaches checkpause(8B55), checkstart(5C5E) or the after-death loop(88B2).
+# One timer interrupt per frame, plus one each in the waiting loops (732E, 8B93, 8BA5).
 import sys, os, struct, zlib
 sys.path.insert(0, os.path.dirname(__file__))
 from emu import *
@@ -73,7 +73,7 @@ class Runner:
         a = addr - GCS * 16
         m = self.m
         if a in IDLE:
-            # 인터럽트에서 돌아오면 같은 자리에 다시 닿는다: 고리 한 바퀴에 (키들 +) 틱 하나
+            # after returning from the interrupt it hits the same spot again: one tick (+ keys) per loop iteration
             if self.istate == 0:
                 self.nidle += 1
                 self.ikq = [k for f, i, k in PKEYS if f == self.nframe and i == self.nidle]
@@ -88,7 +88,7 @@ class Runner:
             self.istate = 0
             return
         if not self.inframe and POINTS[a] == b'i':
-            # 이니셜 기다림(flashywait): 따로 세어 키만 넣는다
+            # initials wait (flashywait): counted separately, only keys are injected
             self.inframe = True
             self.ni += 1
             self.kq = [k for f, k in IKEYS if f == self.ni]

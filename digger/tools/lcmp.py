@@ -1,5 +1,5 @@
-# 로더 화면 견주기: 에뮬레이터 PNG (640x400, tools/lshots.py) 와 DOSBox BMP (320x200)
-#   python tools/lcmp.py 에뮬.png 도스.bmp [차이.png]
+# Compare loader screens: emulator PNG (640x400, tools/lshots.py) vs DOSBox BMP (320x200)
+#   python tools/lcmp.py emu.png dos.bmp [diff.png]
 import sys
 from PIL import Image
 REF = [(0, 0, 0), (85, 255, 85), (255, 85, 85), (255, 255, 85)]

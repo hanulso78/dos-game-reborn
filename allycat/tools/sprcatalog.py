@@ -1,4 +1,4 @@
-# 원본을 여러 시나리오로 돌리며 그리기 함수에 넘어간 그림(데이터 세그먼트 위치, 크기)을 모은다.
+# Runs the original through several scenarios and collects the sprites (data segment offset, size) passed to drawing functions.
 #   python tools/sprcatalog.py test/*.txt > tools/sprites.txt
 import sys, os, struct, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

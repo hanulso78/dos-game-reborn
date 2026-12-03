@@ -1,38 +1,38 @@
 # -*- coding: utf-8 -*-
-"""KOREAVGA.EXE 배경음악 - 애드립(OPL2) VGM 곡을 만들어 SOUND.DAT 로 묶는다.
+"""KOREAVGA.EXE background music - builds AdLib (OPL2) VGM songs and bundles them into SOUND.DAT.
 
-   쓰는 법 :  python mkmusic.py [만들 폴더] [--vgm]   (기본: 이 폴더의 한 칸 위)
-              --vgm 을 주면 묶기 전의 VGM 파일도 따로 남긴다 (들어 보기용)
+   Usage :  python mkmusic.py [output folder] [--vgm]   (default: one level above this folder)
+            --vgm also keeps the VGM files before bundling (for listening)
 
-   SOUND.DAT 구조
+   SOUND.DAT layout
        0..7    "KRSND10" + 0
-       8..9    곡 수 (2바이트, 낮은 자리 먼저)
-       10..    곡마다 20바이트  이름 12 (0 으로 채움) / 시작 위치 4 / 길이 4
-       그 뒤   VGM 자료 (VGM 파일 그대로)
+       8..9    song count (2 bytes, low byte first)
+       10..    20 bytes per song  name 12 (0-padded) / start offset 4 / length 4
+       then    VGM data (VGM files as-is)
 
-       KTITLE.VGM  메뉴       아리랑 - 록 편곡 (D장조, 132 BPM, 되풀이)
-       KGAME.VGM   게임 중    코로베이니키 -> 아리랑 메들리 (170 BPM, 되풀이)
-       KCLEAR.VGM  스테이지 깸  "넘어간다" 가락으로 만든 짧은 팡파르
-       KOVER.VGM   게임 끝    느리게 가라앉는 단조 가락
-       KCOUNT.VGM  효과음     보너스를 점수로 바꿀 때 "띠링" (채널 5 만 쓴다)
+       KTITLE.VGM  menu         Arirang - rock arrangement (D major, 132 BPM, looped)
+       KGAME.VGM   in game      Korobeiniki -> Arirang medley (170 BPM, looped)
+       KCLEAR.VGM  stage clear  short fanfare made from the "neomeoganda" phrase
+       KOVER.VGM   game over    slow, sinking minor tune
+       KCOUNT.VGM  effect       "ding" when converting bonus to score (uses channel 5 only)
 
-   두 가락 모두 오래된 민요(저작권 없음)이고 편곡은 여기서 새로 했다.
-   OPL2 리듬 모드: 가락 채널 0..5 + 베이스드럼/스네어/하이햇/탐/심벌.
-       0 리드   1 리드 겹침(옥타브)   2 베이스   3..5 코드 또는 가야금풍 뜯기
+   Both melodies are old folk songs (no copyright); the arrangements are new.
+   OPL2 rhythm mode: melodic channels 0..5 + bass drum/snare/hi-hat/tom/cymbal.
+       0 lead   1 lead double (octave)   2 bass   3..5 chords or gayageum-style plucking
 """
 import os, struct, sys
 
 SR = 44100
 
-# ---------------------------------------------------------------- 음색 ------
-# (모듈레이터 20 40 60 80 E0), (캐리어 20 40 60 80 E0), C0
+# ---------------------------------------------------------------- patches ---
+# (modulator 20 40 60 80 E0), (carrier 20 40 60 80 E0), C0
 P_LEAD   = ((0x21, 0x15, 0xF4, 0x35, 0x00), (0x21, 0x02, 0xF2, 0x15, 0x00), 0x0C)
 P_LEAD2  = ((0x21, 0x18, 0xF4, 0x35, 0x00), (0x21, 0x0A, 0xF2, 0x15, 0x00), 0x0C)
 P_BASS   = ((0x20, 0x1D, 0xB4, 0x0F, 0x00), (0x21, 0x00, 0xC3, 0x0F, 0x00), 0x3E)
 P_STAB   = ((0x22, 0x1E, 0xF3, 0x16, 0x00), (0x21, 0x10, 0xF3, 0x16, 0x00), 0x01)
 P_PLUCK  = ((0x01, 0x1B, 0xF6, 0x56, 0x00), (0x01, 0x06, 0xF4, 0x57, 0x00), 0x0A)
 P_PAD    = ((0x21, 0x22, 0x74, 0x24, 0x00), (0x21, 0x0C, 0x63, 0x25, 0x00), 0x0C)
-# 리듬부
+# rhythm section
 P_BD     = ((0x00, 0x07, 0xD8, 0x0F, 0x00), (0x00, 0x00, 0xF5, 0x0F, 0x00), 0x38)
 P_HH_SD  = ((0x01, 0x0C, 0xF8, 0x0F, 0x00), (0x01, 0x04, 0xF7, 0x0F, 0x00), 0x39)
 P_TOM_CY = ((0x04, 0x05, 0xF7, 0x0F, 0x00), (0x0E, 0x0C, 0xC9, 0x0F, 0x00), 0x3D)
@@ -61,7 +61,7 @@ def midi(name):
     return (int(name[i:]) + 1) * 12 + k
 
 def seq(text):
-    """'E5/4 B4/2 r/2 ...' -> [(시작, 길이, midi 또는 None)]  단위 16분음표"""
+    """'E5/4 B4/2 r/2 ...' -> [(start, length, midi or None)]  unit: 16th notes"""
     out, t = [], 0
     for tok in text.split():
         name, ln = tok.split('/')
@@ -70,11 +70,11 @@ def seq(text):
         t += ln
     return out, t
 
-# ---------------------------------------------------------------- 악보 틀 ---
+# ---------------------------------------------------------------- score frame
 class Song:
     def __init__(self, bpm):
-        self.tick_samples = SR * 60.0 / bpm / 4          # 16분음표 한 칸
-        self.ev = []                                     # (칸, 순서, 종류, 값...)
+        self.tick_samples = SR * 60.0 / bpm / 4          # one 16th-note step
+        self.ev = []                                     # (step, order, kind, values...)
         self.loop_tick = None
         self.end_tick = 0
 
@@ -132,8 +132,8 @@ class Writer:
         self.w(0xC0 + ch, c0)
 
 def render(song, name, effect=False):
-    """effect=True 면 효과음: 리듬부/전체 설정을 건드리지 않고 쓴 채널만 끈다
-       (곡이 울리는 중에 겹쳐 틀기 때문)"""
+    """effect=True means a sound effect: leaves the rhythm section/global settings alone and only turns off the channels it used
+       (because it is played on top of a song that is sounding)"""
     v = Writer()
     rhythm = 0x20
     if not effect:
@@ -167,7 +167,7 @@ def render(song, name, effect=False):
                 carrier_patch[e[3]] = e[4]
             elif kind == 'on':
                 fn, blk = fnum_block(e[4])
-                v.w(0xB0 + e[3], blk << 2 | fn >> 8)          # 먼저 키 오프
+                v.w(0xB0 + e[3], blk << 2 | fn >> 8)          # key off first
                 v.w(0xA0 + e[3], fn & 0xFF)
                 v.w(0xB0 + e[3], 0x20 | blk << 2 | fn >> 8)
             elif kind == 'off':
@@ -202,13 +202,13 @@ def render(song, name, effect=False):
         struct.pack_into('<I', hdr, 0x1C, DATA + loop_offset - 0x1C)
         struct.pack_into('<I', hdr, 0x20, v.samples - int(round(song.loop_tick * song.tick_samples)))
     struct.pack_into('<I', hdr, 0x34, DATA - 0x34)
-    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 클럭
+    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 clock
     print('%-11s %6d 바이트  %5.1f초%s' % (name, DATA + len(v.d),
           v.samples / SR, '  (되풀이)' if loop_offset is not None else ''))
     return name, bytes(hdr) + bytes(v.d)
 
 def bundle(path, songs):
-    """(이름, VGM 자료) 목록 -> SOUND.DAT"""
+    """(name, VGM data) list -> SOUND.DAT"""
     head = bytearray(b'KRSND10\0')
     head += struct.pack('<H', len(songs))
     off = len(head) + 20 * len(songs)
@@ -221,16 +221,16 @@ def bundle(path, songs):
         f.write(bytes(head) + bytes(body))
     print('%s  %d 바이트, %d 곡' % (os.path.basename(path), len(head) + len(body), len(songs)))
 
-# ---------------------------------------------------------------- 반주 무늬 --
+# ---------------------------------------------------------------- accompaniment patterns
 def bass_octaves(s, t, roots, ch=2, bars=None):
-    """마디마다 근음을 8분음표 옥타브로 몰아친다"""
+    """Drives the root in eighth-note octaves every bar"""
     for b, root in enumerate(roots):
         r = midi(root)
         for k in range(8):
             s.note(t + b * 16 + k * 2, 2, ch, r + (12 if k % 2 else 0), gap=0.35)
 
 def bass_drive(s, t, roots, ch=2):
-    """근음 8분음표에 마지막 박은 5도-옥타브로 올라간다"""
+    """Root in eighth notes, rising 5th-octave on the last beat"""
     for b, root in enumerate(roots):
         r = midi(root)
         pat = [0, 0, 12, 0, 0, 0, 12, 7]
@@ -243,7 +243,7 @@ CHORD = {'Am': ('A3', 'C4', 'E4'), 'E': ('G#3', 'B3', 'E4'), 'Dm': ('A3', 'D4', 
          'Em': ('G3', 'B3', 'E4')}
 
 def stabs(s, t, chords, syncopated=False):
-    """엇박(8분 뒤)마다 짧게 치는 코드"""
+    """Short chord stab on every offbeat (eighth after the beat)"""
     for b, name in enumerate(chords):
         spots = (2, 6, 10, 14) if not syncopated else (2, 5, 8, 10, 14)
         for k in spots:
@@ -251,7 +251,7 @@ def stabs(s, t, chords, syncopated=False):
                 s.note(t + b * 16 + k, 1, 3 + v, midi(n), gap=0.25)
 
 def pluck_arp(s, t, chords, up=12):
-    """가야금 뜯듯이 16분음표로 오르내리는 분산화음"""
+    """Arpeggio running up and down in 16th notes, like plucking a gayageum"""
     order = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 2, 3, 2]
     for b, name in enumerate(chords):
         tones = [midi(n) + up for n in CHORD[name]]
@@ -280,7 +280,7 @@ def drums_rock(s, t, bars, busy=False, crash=True, fill=True):
                 s.drum(o + k, TOM if k < 12 or k % 2 == 0 else SD)
 
 def drums_build(s, t, bars):
-    """들어가기: 스네어가 8분 -> 16분으로 몰아친다"""
+    """Intro: snare drives from eighths -> sixteenths"""
     for b in range(bars):
         o = t + b * 16
         s.drum(o, BD | CYM if b == 0 else BD)
@@ -288,7 +288,7 @@ def drums_build(s, t, bars):
         for k in range(0, 16, step):
             s.drum(o + k, SD if k >= 8 or b == bars - 1 else HH)
 
-# ---------------------------------------------------------------- 가락 ------
+# ---------------------------------------------------------------- melodies --
 KOROBEINIKI = [
     "E5/4 B4/2 C5/2 D5/4 C5/2 B4/2",
     "A4/4 A4/2 C5/2 E5/4 D5/2 C5/2",
@@ -302,7 +302,7 @@ KOROBEINIKI = [
 K_ROOTS  = ['E2', 'A2', 'G#2', 'A2', 'D2', 'C2', 'E2', 'A2']
 K_CHORDS = ['E', 'Am', 'E', 'Am', 'Dm', 'C', 'E', 'Am']
 
-# 아리랑 앞 두 줄 (아리랑 아리랑 아라리요 / 아리랑 고개로 넘어간다) - C장조
+# First two lines of Arirang ("Arirang arirang arariyo / Arirang gogaero neomeoganda") - C major
 ARIRANG = [
     "G4/6 A4/2 G4/4 A4/4",
     "C5/6 D5/2 C5/4 D5/4",
@@ -328,7 +328,7 @@ def put_lines(s, t, lines, ch, shift=0, gap=0.12):
     for b, line in enumerate(lines):
         s.melody(t + b * 16, line, ch, shift, gap)
 
-# ---------------------------------------------------------------- 곡 --------
+# ---------------------------------------------------------------- songs -----
 def song_game():
     s = Song(170)
     s.patch(0, 0, P_LEAD)
@@ -336,21 +336,21 @@ def song_game():
     s.patch(0, 2, P_BASS)
     s.patch(0, 3, P_STAB); s.patch(0, 4, P_STAB); s.patch(0, 5, P_STAB)
 
-    # 들어가기 2마디: A 음 옥타브 베이스 + 스네어 몰아치기
+    # Intro 2 bars: A octave bass + snare drive
     bass_octaves(s, 0, ['A2', 'A2'])
     stabs(s, 0, ['Am', 'E'])
     drums_build(s, 0, 2)
     t = 32
     s.loop_tick = t
 
-    # 코로베이니키 1: 리드 + 옥타브 베이스 + 엇박 코드
+    # Korobeiniki 1: lead + octave bass + offbeat chords
     put_lines(s, t, KOROBEINIKI, 0)
     bass_octaves(s, t, K_ROOTS)
     stabs(s, t, K_CHORDS)
     drums_rock(s, t, 8, busy=False)
     t += 8 * 16
 
-    # 코로베이니키 2: 한 옥타브 위를 겹치고 드럼을 조인다
+    # Korobeiniki 2: double an octave up and tighten the drums
     put_lines(s, t, KOROBEINIKI, 0)
     put_lines(s, t, KOROBEINIKI, 1, shift=12)
     bass_drive(s, t, K_ROOTS)
@@ -358,7 +358,7 @@ def song_game():
     drums_rock(s, t, 8, busy=True)
     t += 8 * 16
 
-    # 아리랑 1: 가야금풍 분산화음 위에 가락
+    # Arirang 1: melody over gayageum-style arpeggios
     for ch in (3, 4, 5):
         s.patch(t, ch, P_PLUCK)
     put_lines(s, t, ARIRANG, 0, shift=12)
@@ -367,7 +367,7 @@ def song_game():
     drums_rock(s, t, 8, busy=False)
     t += 8 * 16
 
-    # 아리랑 2: 옥타브 겹침 + 코드 + 조인 드럼, 마지막에 필인
+    # Arirang 2: octave double + chords + tight drums, fill at the end
     for ch in (3, 4, 5):
         s.patch(t, ch, P_STAB)
     put_lines(s, t, ARIRANG, 0, shift=12)
@@ -376,14 +376,14 @@ def song_game():
     stabs(s, t, A_CHORDS, syncopated=True)
     drums_rock(s, t, 8, busy=True)
     t += 8 * 16
-    for ch in (3, 4, 5):                        # 되풀이 전에 코드 음색을 돌려놓는다
+    for ch in (3, 4, 5):                        # restore the chord patches before looping
         s.patch(t - 1, ch, P_STAB)
     s.end_tick = t
     return s
 
 def song_title():
     s = Song(132)
-    k = 2                                       # D장조로
+    k = 2                                       # to D major
     lines = []
     for line in ARIRANG:
         toks = []
@@ -400,7 +400,7 @@ def song_title():
     for ch in (3, 4, 5):
         s.patch(0, ch, P_PLUCK)
 
-    # 들어가기: 가야금풍 뜯기 2마디 + 드럼 몰아치기
+    # Intro: 2 bars of gayageum-style plucking + drum drive
     pluck_arp(s, 0, ['D', 'D'])
     bass_octaves(s, 0, ['D2', 'D2'])
     drums_build(s, 0, 2)
@@ -427,14 +427,14 @@ def song_clear():
     s.patch(0, 0, P_LEAD)
     s.patch(0, 1, P_LEAD2)
     s.patch(0, 2, P_BASS)
-    for ch in (3, 4):                           # 채널 5 는 효과음(KCOUNT) 자리
+    for ch in (3, 4):                           # channel 5 is reserved for the effect (KCOUNT)
         s.patch(0, ch, P_STAB)
-    # "넘어간다" 가락을 몰아쳐서 C 로 끝낸다
+    # Drive the "neomeoganda" phrase and end on C
     line = "E5/1 D5/1 C5/1 A4/1 G4/1 A4/1 C5/2 E5/2 G5/2 C6/8"
     s.melody(0, line, 0, gap=0.05)
     s.melody(0, line, 1, shift=-12, gap=0.05)
     for st, name in ((0, 'Am'), (4, 'F'), (8, 'G'), (12, 'C')):
-        for v, n in enumerate(CHORD[name][1:]):     # 근음은 베이스가 맡는다
+        for v, n in enumerate(CHORD[name][1:]):     # the bass takes the root
             s.note(st, 4 if st < 12 else 8, 3 + v, midi(n) + 12, gap=0.2)
     for st, r in ((0, 'A2'), (4, 'F2'), (8, 'G2'), (12, 'C2')):
         s.note(st, 4 if st < 12 else 8, 2, midi(r))
@@ -462,13 +462,13 @@ def song_over():
     s.end_tick = 28
     return s
 
-# 효과음 음색: 쇳소리가 섞인 짧은 종소리 (서스테인 없이 바로 사라진다)
+# Effect patch: short bell with a metallic edge (no sustain, dies away at once)
 P_COIN = ((0x03, 0x1A, 0xF6, 0x47, 0x00), (0x01, 0x02, 0xF7, 0x48, 0x00), 0x06)
 
 def effect_count():
-    """보너스 10점마다 한 번 - 시계 한 틱(55ms) 안에 끝나는 "띠링" (채널 5)"""
-    s = Song(60)                                # 16분음표 한 칸 = 1/4초
-    s.tick_samples = SR * 0.012                 # 여기서는 한 칸 = 12ms
+    """Once per 10 bonus points - a "ding" that ends within one clock tick (55ms) (channel 5)"""
+    s = Song(60)                                # one 16th-note step = 1/4 s
+    s.tick_samples = SR * 0.012                 # here one step = 12ms
     s.patch(0, 5, P_COIN)
     s.note(0, 1.5, 5, midi('E6'), gap=0.0)
     s.note(1.5, 2.5, 5, midi('B6'), gap=0.0)

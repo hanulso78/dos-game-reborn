@@ -1,4 +1,4 @@
-# 게임 코드(0x1A5..0x2474) 주석 달린 목록 -> game.asm
+# Annotated listing of the game code (0x1A5..0x2474) -> game.asm
 import struct, re, os
 from capstone import *
 R = os.path.join(os.path.dirname(__file__), '..')
@@ -15,7 +15,7 @@ for ln in open(os.path.join(R, 'tools', 'names.txt')) if os.path.exists(os.path.
 md = Cs(CS_ARCH_X86, CS_MODE_16)
 out = []
 lo, hi = 0x1a5, 0x2461
-TABLES = [(0x1A48, 6), (0x1D41, 6), (0x2203, 3), (0x2236, 3)]   # switch 점프 표 (낱말 수)
+TABLES = [(0x1A48, 6), (0x1D41, 6), (0x2203, 3), (0x2236, 3)]   # switch jump tables (word count)
 targets = set()
 ins = []
 a = lo

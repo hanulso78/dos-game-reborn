@@ -1,4 +1,4 @@
-# 원본(에뮬레이터 메모리)에서 hosttest.c 의 dump() 와 같은 순서로 상태 한 벌을 뽑는다
+# extracts one set of state from the original (emulator memory) in the same order as dump() in hosttest.c
 import struct, zlib
 
 OBJSZ = 0x6A
@@ -78,7 +78,7 @@ class State:
                 v = self.toneref(v)
             elif k == 'b':
                 v = 1 if v else 0
-            if NAMES[i][0] == 'u':      # 안 쓰는 자리: 원본은 초기화 안 된 메모리 (시작 스택 흔적)
+            if NAMES[i][0] == 'u':      # unused slot: uninitialized memory in the original (leftovers of the startup stack)
                 v = 0
             self.put('%s.%s' % (name, NAMES[i]), v)
 
@@ -152,5 +152,5 @@ def record(m):
 
 
 def memory(m):
-    """땅, 화면, 버퍼 원본 바이트 (hosttest 의 host_mem.bin 과 같은 순서)"""
+    """ground, screen, buffer original bytes (same order as host_mem.bin in hosttest)"""
     return m.ds(0x5269, 3000) + bytes(m.mu.mem_read(0xB8000, 0x4000)) + m.ds(0x2604, 0x2000)

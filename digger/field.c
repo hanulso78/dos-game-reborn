@@ -1,10 +1,10 @@
-/* field.c - 흙 (파인 굴)  (원본 CS:6A48..7227)
+/* field.c - dirt (dug tunnels)  (original CS:6A48..7227)
  *
- * 칸마다 16비트 (DS:4438, 가로 15 x 세로 10).  비트가 1 이면 아직 흙.
- *   비트 0..4   가로로 파인 다섯 조각 (4 점씩)
- *   비트 6..11  세로로 파인 여섯 조각 (3 줄씩)
- *   비트 13     한 번도 안 건드린 칸
- * 두 사람 몫은 DS:41E0, DS:430C 에 둔다.
+ * 16 bits per cell (DS:4438, 15 wide x 10 high).  A 1 bit means still dirt.
+ *   bits 0..4   five horizontally dug pieces (4 dots each)
+ *   bits 6..11  six vertically dug pieces (3 rows each)
+ *   bit 13      cell never touched
+ * The two players' copies are kept at DS:41E0 and DS:430C.
  */
 #include "dig.h"
 #include "game.h"
@@ -32,7 +32,7 @@ void makefield(void)
         }
 }
 
-/* 6C3E: 파인 굴 그리기 */
+/* 6C3E: draw dug tunnels */
 static void drawfield(void)
 {
     i16 x, y, xp, yp;
@@ -66,7 +66,7 @@ static void drawfield(void)
         }
 }
 
-/* 6B31: 판 배경 그리기 */
+/* 6B31: draw the level background */
 void drawstatics(void)
 {
     i16 x, y;
@@ -97,7 +97,7 @@ void savefield(void)
         }
 }
 
-/* 6DFE: (x,y) 에서 dir 쪽으로 파 나간 조각을 지운다 */
+/* 6DFE: erase the piece dug from (x,y) toward dir */
 void eatfieldat(i16 x, i16 y, i16 dir)
 {
     i16 h = (x - 12) / 20, xr = ((x - 12) % 20) / 4;

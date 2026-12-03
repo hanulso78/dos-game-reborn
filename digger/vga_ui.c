@@ -1,29 +1,29 @@
-/* vga_ui.c - 개선판: 로더 화면(메뉴, 그림 목록, 조작 키, 속성, 알림)을 256색으로
+/* vga_ui.c - remaster: loader screens (menu, picture list, controls, attributes, messages) in 256 colors
  *
- * 로더는 원본 그대로 BGI 로 cga[] 에 4 색으로 그린다 (원본과 점 단위로 같다).
- * 보여 줄 때 그 4 색의 뜻을 읽어 다시 칠한다 (CGAC0: 1 연초록, 2 연빨강, 3 노랑):
- *   0 바탕      -> 위에서 아래로 짙은 남색-보라 그러데이션, 글자 그림자, 금테 둘레 은은한 빛,
- *                  빨간 선택 네모 안은 붉은 빛
- *   1 글자      -> 초록 단계 (획 위쪽 밝게).  한 줄 거의 다 1 이면 "띠" -> 초록 그러데이션 띠,
- *                  띠 위의 0 (글자) 은 짙은 초록
- *   2 빨강      -> 빨강 단계, 긴 가로줄로 된 네모는 선택 표시로 보고 안을 채운다
- *   3 노랑 선   -> 금빛
- * 팔레트: 176..190 은 게임 글자 단계 (vgadata.c), 192..255 는 여기서 (편집기에서는 흙이 쓴다).
+ * The loader draws into cga[] in 4 colors with BGI exactly like the original (identical to the original dot for dot).
+ * When shown, the meaning of those 4 colors is read and repainted (CGAC0: 1 light green, 2 light red, 3 yellow):
+ *   0 background -> top-to-bottom deep navy-purple gradient, text shadows, soft glow around gold frames,
+ *                  reddish glow inside red selection rectangles
+ *   1 text       -> green steps (brighter at the top of strokes).  A row that is almost all 1 is a "bar" -> green gradient bar,
+ *                  0 (text) on a bar is dark green
+ *   2 red        -> red steps; rectangles made of long horizontal lines are taken as selection marks and filled
+ *   3 yellow line -> gold
+ * Palette: 176..190 are the game text steps (vgadata.c), 192..255 are set here (the editor uses them for dirt).
  */
 #include <string.h>
 #include "dig.h"
 #include "vga.h"
 
-#define BG0      192        /* 192..223 바탕 32 단계 */
-#define BAR0     224        /* 224..231 띠 */
-#define SEL0     232        /* 232..239 선택 칸 안 */
+#define BG0      192        /* 192..223 background, 32 steps */
+#define BAR0     224        /* 224..231 bar */
+#define SEL0     232        /* 232..239 inside selection */
 #define SHADOW   248
-#define GLOW     249        /* 금테 둘레 */
+#define GLOW     249        /* around gold frames */
 #define BARTXT   250
 #define REDGLOW  251
-#define G_(s)    (176 + (s))        /* 초록 0..4 */
-#define R_(s)    (181 + (s))        /* 빨강 */
-#define Y_(s)    (186 + (s))        /* 금 */
+#define G_(s)    (176 + (s))        /* green 0..4 */
+#define R_(s)    (181 + (s))        /* red */
+#define Y_(s)    (186 + (s))        /* gold */
 
 static u8 px[200][320];
 
@@ -44,9 +44,9 @@ void vga_uipalette(u8 *pal)
     int i;
     for (i = 0; i < 32; i++)            /* #070a20 -> #1a0c2c */
         rgb(pal, BG0 + i, lerp(7, 26, i, 31), lerp(10, 12, i, 31), lerp(32, 44, i, 31));
-    for (i = 0; i < 8; i++)             /* 띠: 위 밝은 초록 -> 아래 짙은 초록 */
+    for (i = 0; i < 8; i++)             /* bar: bright green at top -> dark green at bottom */
         rgb(pal, BAR0 + i, lerp(150, 20, i, 7), lerp(240, 110, i, 7), lerp(120, 30, i, 7));
-    for (i = 0; i < 8; i++)             /* 선택 칸: 붉은 빛 */
+    for (i = 0; i < 8; i++)             /* selection: reddish glow */
         rgb(pal, SEL0 + i, lerp(96, 40, i, 7), lerp(24, 8, i, 7), lerp(40, 30, i, 7));
     rgb(pal, SHADOW, 0, 0, 6);
     rgb(pal, GLOW, 60, 44, 24);
@@ -56,7 +56,7 @@ void vga_uipalette(u8 *pal)
 
 struct rect { int l, t, r, b; };
 
-/* 빨간 긴 가로줄 두 개와 세로줄 둘로 된 네모 찾기 */
+/* find rectangles made of two long red horizontal lines and two vertical lines */
 static int findrects(struct rect *rc, int max)
 {
     int n = 0, y, x, y2;
@@ -109,7 +109,7 @@ void vga_uiview(u8 *out, int editor)
             n1 += px[y][x] == 1;
         barrow[y] = !editor && n1 >= 200;
     }
-    for (y = 0; y < 200; y++) {         /* 띠마다 위 끝과 높이 */
+    for (y = 0; y < 200; y++) {         /* top and height of each bar */
         if (barrow[y] && (y == 0 || !barrow[y - 1])) {
             int e = y;
             while (e + 1 < 200 && barrow[e + 1])

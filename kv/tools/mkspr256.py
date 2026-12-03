@@ -1,34 +1,34 @@
 # -*- coding: utf-8 -*-
-"""KVVGA.EXE 256색 그림 - KV256.SPR 을 만든다.
+"""256-color images for KVVGA.EXE - builds KV256.SPR.
 
-   쓰는 법 :  python tools/mkspr256.py [--preview 폴더]      (kv 폴더에서)
-              B_UNP.BIN (원본 데이터 세그먼트), KINGS-V.IFM, KINGS-V.DAT,
-              둥근모꼴(DungGeunMo.ttf, 윈도우에 설치) 을 쓴다.  PIL 필요.
+   Usage :  python tools/mkspr256.py [--preview folder]      (from the kv folder)
+              Uses B_UNP.BIN (original data segment), KINGS-V.IFM, KINGS-V.DAT,
+              and the DungGeunMo font (DungGeunMo.ttf, installed in Windows).  Requires PIL.
 
-   스프라이트는 원판의 윤곽을 그대로 두고 색만 입체감 있게 칠한다 (세로 두 배).
-       1. 원판 1bpp 그림의 점을 나눈다
-            켜진 점          - 도드라진 면/선
-            디더(바둑판)     - 원판이 그늘을 나타낸 곳 -> 그 재질의 그늘색
-            선에 둘러싸인 안 - 선으로만 그린 곳(관, 문) -> 면으로 채운다
-            바깥            - 투명 (벽돌 칸은 줄눈 색)
-       2. 바깥까지의 거리로 볼록한 높이를 만들고, 그 기울기로 왼쪽 위 빛의
-          음영과 반사광을 준다.  바깥 둘레에는 어두운 윤곽선.
-       3. 재질 색은 스프라이트 종류와 부위로 정한다 (탐험가: 모자/얼굴/윗옷/바지/장화/도구).
-   타이틀도 원판 KINGS-V.IFM 그림 그대로 부분마다 칠한다 (바둑판 바탕 -> 노을빛, 제목 KING'S VALLEY 만
-   둥근모꼴(DungGeunMo) 픽셀 글꼴로 새로 그린 금 블록 글자,
-   게임 장면 칸 -> 그 자리에 찍힌 스프라이트를 찾아 게임과 같은 색).  원판의 검은 바탕(방, 메뉴)은
-   모양 없는 어두운 그러데이션.  모든 그림에서 256색 팔레트를 뽑는다.
+   Sprites keep the original outlines as they are and only get colors with a sense of depth (double height).
+       1. Classify the pixels of the original 1bpp image
+            lit pixels       - raised faces/lines
+            dither (checker) - where the original showed shade -> shade color of that material
+            enclosed by lines- areas drawn only as lines (coffin, door) -> filled as faces
+            outside          - transparent (brick cells: mortar color)
+       2. Distance to the outside gives a convex height, and its slope gives shading and
+          highlights from a top-left light.  A dark outline around the outer edge.
+       3. Material colors depend on the sprite kind and part (explorer: hat/face/shirt/trousers/boots/tool).
+   The title also keeps the original KINGS-V.IFM picture and colors it part by part (checker background -> sunset glow, only the title KING'S VALLEY
+   redrawn as gold block letters with the DungGeunMo pixel font,
+   game scene boxes -> find the sprites stamped there and use the same colors as in the game).  The original's black background (rooms, menu) becomes
+   a featureless dark gradient.  The 256-color palette is extracted from all the images.
 
-   KV256.SPR 구조
+   KV256.SPR layout
        0..7      "KV256S1" + 0
-       8..775    팔레트 256색 x (R,G,B)  VGA DAC 값 0..63
-                 0 = 투명,  1 = 검정,  2..15 회색,  16 = 선/사각형 금색,  17.. 그림에서 뽑은 색
-       776..777  스프라이트 수 N
-       스프라이트마다  폭 w (1), 높이 h (1), 흑백 비트맵 ((w+7)/8*h), 색 그림 (w * 2h)
-                 게임은 흑백 비트맵 "내용"으로 색 그림을 찾는다 (원판이 실행 중에
-                 벽 무늬를 바꾸고 AND 로 섞으므로 그 결과마다 그림을 만들어 둔다)
-       배경      640 x 400
-       타이틀    흑백 CGA 덤프 16384 + 색 그림 640 x 400
+       8..775    palette 256 colors x (R,G,B)  VGA DAC values 0..63
+                 0 = transparent,  1 = black,  2..15 grays,  16 = line/rectangle gold,  17.. colors extracted from images
+       776..777  sprite count N
+       per sprite  width w (1), height h (1), monochrome bitmap ((w+7)/8*h), color image (w * 2h)
+                 The game finds the color image by the monochrome bitmap "content" (the original changes
+                 wall patterns and mixes with AND at run time, so an image is made for each result)
+       backdrop  640 x 400
+       title     monochrome CGA dump 16384 + color image 640 x 400
 """
 import os, struct, sys, math
 
@@ -38,7 +38,7 @@ ROOT = os.path.join(HERE, '..')
 from PIL import Image, ImageDraw, ImageFont
 
 
-# ============================================================ 색 =============
+# ============================================================ colors =============
 def clamp(v):
     return max(0, min(255, int(round(v))))
 
@@ -69,11 +69,11 @@ GEM_D  = (120, 60, 200)
 FIRE   = (255, 150, 40)
 GHOST  = (176, 208, 255)
 
-# 벽 무늬 7가지 (10 스테이지마다): 사암, 청금석, 비취, 붉은 화강암, 자수정, 금, 흑요석
+# 7 wall patterns (every 10 stages): sandstone, lapis lazuli, jade, red granite, amethyst, gold, obsidian
 WORLDS = [(218, 170, 106), (86, 126, 216), (80, 180, 126), (204, 100, 78),
           (166, 114, 216), (230, 188, 86), (100, 144, 156)]
 
-# ============================================================ 원본 스프라이트 ==
+# ============================================================ original sprites ==
 BIN = open(os.path.join(ROOT, 'B_UNP.BIN'), 'rb').read()
 DS = 0x11610
 GROUPS = [(0x00, 0x32, 32, 16), (0x33, 0x40, 32, 8), (0x41, 0x48, 40, 16),
@@ -106,7 +106,7 @@ def raw_of(w, h, m):
     return bytes(out)
 
 
-# ============================================================ 점 나누기 ======
+# ============================================================ pixel classes ======
 ON, TEX, INSIDE, OUT = 1, 2, 3, 0
 
 
@@ -125,11 +125,11 @@ def classify(m, fill_inside=True, tidy=False):
             if p:
                 cls[y][x] = TEX if (hx and vy) else ON
             elif hx and vy:
-                cls[y][x] = TEX                          # 바둑판 사이의 꺼진 점
-    if tidy:                                             # 벽돌: 가장자리 빗살 틈을 메우고 네모 덩어리로
+                cls[y][x] = TEX                          # unlit pixel between checker pixels
+    if tidy:                                             # bricks: fill the hatched gaps at the edges into square blocks
         def on(xx, yy):
             return 0 <= xx < w and 0 <= yy < h and cls[yy][xx] != OUT
-        row_used = [any(cls[y][x] != OUT for x in range(w)) for y in range(h)]      # 통째로 빈 줄/칸은 줄눈
+        row_used = [any(cls[y][x] != OUT for x in range(w)) for y in range(h)]      # completely empty rows/columns are mortar
         col_used = [any(cls[y][x] != OUT for y in range(h)) for x in range(w)]
         for x, y in [(x, y) for y in range(h) for x in range(w) if cls[y][x] == OUT and
                      ((col_used[x] and on(x - 1, y) and on(x + 1, y)) or
@@ -174,17 +174,17 @@ def classify(m, fill_inside=True, tidy=False):
     return cls
 
 
-# ============================================================ 칠하기 ========
+# ============================================================ painting ========
 LIGHT = (-0.55, -0.65, 0.53)
 
 
 def shade(m, material, opaque_bg=None, fill_inside=True, relief=0.35, radius=3.0, spec=0.55, tidy=False):
-    """material(x, y, cls) -> RGB (원판 좌표).  돌려주는 것: [[RGB 또는 None]] (w x 2h)"""
+    """material(x, y, cls) -> RGB (original coordinates).  Returns: [[RGB or None]] (w x 2h)"""
     h, w = len(m), len(m[0])
     cls = classify(m, fill_inside, tidy)
     H2 = h * 2
     body = [[cls[y // 2][x] != OUT for x in range(w)] for y in range(H2)]
-    # 바깥까지의 거리 (8방향, 대각 1.4) -> 높이
+    # distance to the outside (8 directions, diagonal 1.4) -> height
     INF = 99.0
     dist = [[0.0 if not body[y][x] else INF for x in range(w)] for y in range(H2)]
     for y in range(H2):
@@ -248,7 +248,7 @@ def shade(m, material, opaque_bg=None, fill_inside=True, relief=0.35, radius=3.0
             k = 0.42 + 0.62 * diff
             col = tuple(clamp(base[i] * k + 255 * sp) for i in range(3))
             out[y][x] = col
-    if opaque_bg is None:                                  # 어두운 윤곽선
+    if opaque_bg is None:                                  # dark outline
         o2 = [row[:] for row in out]
         for y in range(H2):
             for x in range(w):
@@ -262,13 +262,13 @@ def shade(m, material, opaque_bg=None, fill_inside=True, relief=0.35, radius=3.0
     return out
 
 
-# ============================================================ 재질 ==========
+# ============================================================ materials ==========
 def first_row(m):
     return next((y for y in range(len(m)) if any(m[y])), 0)
 
 
 def mat_explorer(m, item=None, core=(7, 25)):
-    """탐험가: 모자 / 얼굴 / 윗옷 / 바지 / 장화, 몸 밖으로 나온 것은 도구"""
+    """explorer: hat / face / shirt / trousers / boots; anything sticking out of the body is a tool"""
     y0 = first_row(m)
     w = len(m[0])
 
@@ -299,7 +299,7 @@ def mat_const(col):
 
 
 def mat_mummy(x, y, c):
-    return mix(WRAP, (178, 160, 118), y / 16.0)                    # 아래로 갈수록 때 묻은 붕대
+    return mix(WRAP, (178, 160, 118), y / 16.0)                    # bandages dirtier toward the bottom
 
 
 def mat_burst(w, h):
@@ -348,7 +348,7 @@ def mat_tool(kind):
             return STEEL if (y <= 6 or x >= 15) else WOOD
         if kind == 'shovel':
             return STEEL if (y >= 9 and x <= 12) else WOOD
-        return STEEL if (x <= 16 and y >= 6) else GOLD         # 드릴
+        return STEEL if (x <= 16 and y >= 6) else GOLD         # drill
     return f
 
 
@@ -359,7 +359,7 @@ def mat_font(h):
     return f
 
 
-# ============================================================ 만들기 ========
+# ============================================================ building ========
 ITEM_OF = {}
 for f in (0, 1):
     for i, item in enumerate([None, 'dagger', 'pick', 'drill', 'shovel']):
@@ -372,7 +372,7 @@ PLAYER = set(range(0x00, 0x1E)) | {0x1F, 0x20, 0x24, 0x26, 0x27, 0x28, 0x29} | s
 def paint_sprite(n, w, h, m):
     if n in PLAYER:
         return shade(m, mat_explorer(m, ITEM_OF.get(n)), fill_inside=False)
-    if 0x41 <= n <= 0x48:                                   # 아래 파기 (40 폭)
+    if 0x41 <= n <= 0x48:                                   # dig down (40 wide)
         right = n in (0x41, 0x42, 0x45, 0x46)
         item = 'pick' if n <= 0x44 else 'shovel'
         return shade(m, mat_explorer(m, item, (4, 24) if right else (15, 35)), fill_inside=False)
@@ -406,7 +406,7 @@ def paint_sprite(n, w, h, m):
     if 0x55 <= n <= 0x60:
         return shade(m, mat_gate(0 if n < 0x59 else 1 if n < 0x5D else 2))
     if 0x67 <= n <= 0x6E:
-        return None                                          # 벽 무늬를 AND 한 뒤에 따로 만든다
+        return None                                          # made separately after ANDing the wall pattern
     if 0x6F <= n <= 0x8A:
         k = (n - 0x6F) // 4
         base = WORLDS[k] if (n - 0x6F) % 4 != 2 else mul(WORLDS[k], 0.82)
@@ -417,7 +417,7 @@ def paint_sprite(n, w, h, m):
 
 
 def crumble_px(k, orig, anded):
-    """옆 파기: 원판의 흰 곳은 벽 (벽돌/줄눈), 검은 곳은 구멍"""
+    """dig sideways: white in the original is wall (brick/mortar), black is the hole"""
     h, w = len(orig), len(orig[0])
     img = shade(anded, mat_const(WORLDS[k]), opaque_bg=mul(WORLDS[k], 0.28), fill_inside=False, radius=2.5, tidy=True)
     for y in range(h * 2):
@@ -427,9 +427,9 @@ def crumble_px(k, orig, anded):
     return img
 
 
-# ============================================================ 배경 ==========
+# ============================================================ backdrop ==========
 def make_backdrop():
-    """방/메뉴 뒤 바탕 - 원판의 검은 바탕 자리.  모양 없이 어두운 색 그러데이션만"""
+    """background behind rooms/menu - where the original's black background is.  Just a featureless dark color gradient"""
     W, H = 640, 400
     im = Image.new('RGB', (W, H))
     px = im.load()
@@ -442,9 +442,9 @@ def make_backdrop():
     return im
 
 
-# ============================================================ 타이틀 ========
+# ============================================================ title ========
 def load_ifm():
-    """KINGS-V.IFM (CGA 640x200 덤프) -> [[0/1]]"""
+    """KINGS-V.IFM (CGA 640x200 dump) -> [[0/1]]"""
     d = open(os.path.join(ROOT, 'KINGS-V.IFM'), 'rb').read()
     rows = []
     for y in range(200):
@@ -454,7 +454,7 @@ def load_ifm():
 
 
 def find_sprites(A, spr, names, box):
-    """box 안에서 원판 스프라이트가 그대로 찍힌 자리를 모두 찾는다"""
+    """find every spot in box where an original sprite is stamped as is"""
     x0, y0, x1, y1 = box
     ints = [int(''.join(map(str, r)), 2) for r in A]
     hits = []
@@ -472,8 +472,8 @@ def find_sprites(A, spr, names, box):
 
 
 def make_title(sprite_px, spr):
-    """원판 타이틀 그림 그대로, 부분마다 색과 음영만 입힌다.
-       sprite_px(n) -> 게임 스프라이트 색 그림 (w x 2h, None = 투명)"""
+    """The original title picture as is, with only colors and shading added part by part.
+       sprite_px(n) -> game sprite color image (w x 2h, None = transparent)"""
     A = load_ifm()
     W, H = 640, 400
     im = Image.new('RGB', (W, H))
@@ -496,7 +496,7 @@ def make_title(sprite_px, spr):
             for X in range(x0, x1 + 1):
                 px[X, Y] = col(X, Y) if callable(col) else col
 
-    # 바탕: 원판의 사선 바둑판 - 노을 하늘색으로, 무늬는 살짝 남긴다
+    # background: the original's diagonal checkerboard - in sunset sky colors, with a faint trace of the pattern
     stops = [(0, (30, 24, 96)), (140, (104, 40, 134)), (260, (214, 70, 92)), (400, (255, 150, 62))]
 
     def sky(Y):
@@ -504,22 +504,22 @@ def make_title(sprite_px, spr):
             if Y <= y1:
                 return mix(c0, c1, (Y - y0) / (y1 - y0))
         return stops[-1][1]
-    LY0, LY1 = 4, 58                                           # 원판 제목 KING'S VALLEY 자리
+    LY0, LY1 = 4, 58                                           # position of the original title KING'S VALLEY
     for Y in range(H):
         c = sky(Y)
         hi, lo = mix(c, (255, 255, 255), 0.12), mul(c, 0.86)
         for X in range(W):
-            if LY0 <= Y // 2 <= LY1 and 10 <= X < 630:          # 원판 글자는 지우고 바둑판만
+            if LY0 <= Y // 2 <= LY1 and 10 <= X < 630:          # erase the original letters, keep only the checkerboard
                 on = (X + Y // 2) % 2 == 0
             else:
                 on = A[Y // 2][X]
             px[X, Y] = hi if on else lo
 
-    # 위아래 흰 띠 -> 금 테
+    # white bands at top and bottom -> gold frame
     for y0, y1 in ((0, 3), (195, 199)):
         put(0, y0, shade(crop(0, y0, 639, y1), mat_const(GOLD), fill_inside=False, radius=2.5, spec=0.4))
 
-    # KING'S VALLEY: 둥근모꼴(DungGeunMo, 16 점 픽셀 글꼴)의 점을 가로 5, 세로 9 배 금 블록으로 - 테두리, 그림자
+    # KING'S VALLEY: DungGeunMo (16-dot pixel font) dots scaled 5x horizontally, 9x vertically into gold blocks - border, shadow
     text = "KING'S VALLEY"
     fpath = next(q for q in (os.path.join(os.environ.get('LOCALAPPDATA', ''), r'Microsoft\Windows\Fonts\DungGeunMo.ttf'),
                              r'C:\Windows\Fonts\DungGeunMo.ttf') if os.path.exists(q))
@@ -533,20 +533,20 @@ def make_title(sprite_px, spr):
 
     def lit(x, y):
         return 0 <= y < mh and 0 <= x < mw and rows[y][x]
-    for y in range(mh):                                        # 그림자
+    for y in range(mh):                                        # shadow
         for x in range(mw):
             if lit(x, y):
                 for yy in range(SY):
                     for xx in range(SX):
                         X, Y = ox + x * SX + xx + SX // 2 + 3, top + y * SY + yy + SY // 2 + 4
                         px[X, Y] = mix(px[X, Y], (20, 6, 30), 0.75)
-    for y in range(mh):                                        # 테두리 2점
+    for y in range(mh):                                        # 2-dot border
         for x in range(mw):
             if lit(x, y):
                 for yy in range(-2, SY + 2):
                     for xx in range(-2, SX + 2):
                         px[ox + x * SX + xx, top + y * SY + yy] = (60, 22, 6)
-    for y in range(mh):                                        # 금빛 몸통 - 글꼴 점 하나하나를 금 블록처럼
+    for y in range(mh):                                        # golden body - each font dot like a gold block
         for x in range(mw):
             if lit(x, y):
                 for yy in range(SY):
@@ -556,25 +556,25 @@ def make_title(sprite_px, spr):
                         c = (mix((255, 250, 205), (255, 204, 52), t / 0.5) if t < 0.5 else
                              mix((255, 204, 52), (206, 100, 20), (t - 0.5) / 0.5))
                         if (yy == 0 and not lit(x, y - 1)) or (xx == 0 and not lit(x - 1, y)):
-                            c = mix(c, (255, 255, 240), 0.6)            # 윗면/왼쪽 빛
+                            c = mix(c, (255, 255, 240), 0.6)            # top/left light
                         elif (yy == SY - 1 and not lit(x, y + 1)) or (xx == SX - 1 and not lit(x + 1, y)):
-                            c = mul(c, 0.62)                            # 아랫면/오른쪽 그늘
+                            c = mul(c, 0.62)                            # bottom/right shade
                         px[ox + x * SX + xx, Y] = c
 
-    # 왕의 계곡 명판: 흰 판 -> 금판, 글자 구멍 -> 새긴 글씨
+    # Korean-title (King's Valley) nameplate: white plate -> gold plate, letter holes -> engraved letters
     def plaque(x0, y0, x1, y1, col, text_col):
         put(x0, y0, shade(crop(x0, y0, x1, y1), mat_const(col), fill_inside=False, radius=3, spec=0.35), text_col)
     plaque(43, 60, 270, 74, (246, 214, 140), (110, 30, 24))
 
-    # 게임 장면 두 칸: 검은 바탕 -> 어두운 방,  찍힌 스프라이트는 게임과 같은 색
+    # two game scene boxes: black background -> dark room, stamped sprites in the same colors as the game
     room_bg = lambda X, Y: mix((22, 16, 40), (50, 28, 34), Y / H)
     names = [0x21, 0x38, 0x4C, 0x55, 0x56, 0x57, 0x58, 0x71, 0x7B, 0x7C, 0x7D]
-    for box in ((44, 83, 312, 122), (397, 60, 608, 173)):      # 테두리 바둑판 점은 하늘로 둔다
+    for box in ((44, 83, 312, 122), (397, 60, 608, 173)):      # checker dots of the frame stay sky
         x0, y0, x1, y1 = box
         fill(x0, y0, x1, y1, room_bg)
         hits = find_sprites(A, spr, names, box)
         if box[0] == 44:
-            hits.insert(0, (0x00, 108, 99))              # 탐험가 (바닥과 한 점 겹쳐 그대로 찾아지지 않는다)
+            hits.insert(0, (0x00, 108, 99))              # explorer (overlaps the floor by one pixel, so it is not found as is)
         covered = set()
         for n, x, y in hits:
             w, h, raw = spr[n]
@@ -583,16 +583,16 @@ def make_title(sprite_px, spr):
         rest = crop(x0, y0, x1, y1, lambda x, y: (x, y) not in covered and
                     (A[y][x - 1] or A[y][x + 1] or A[y - 1][x] or A[y + 1][x]))
         img = shade(rest, mat_const(STONE), fill_inside=False)
-        for yy, row in enumerate(img):                   # 남은 점만 (스프라이트 위에 윤곽선을 덮지 않게)
+        for yy, row in enumerate(img):                   # only the remaining pixels (so no outline is drawn over the sprites)
             for xx, c in enumerate(row):
                 if c is not None and (x0 + xx, y0 + yy // 2) not in covered:
                     px[x0 + xx, y0 * 2 + yy] = c
 
-    # 아프로만 상표: 검은 칸의 흰 피라미드, 오른쪽은 디더 그러데이션과 흰 판의 글자
+    # APROMAN logo: white pyramid in a black box, on the right a dithered gradient and letters on a white plate
     fill(43, 131, 150, 171, lambda X, Y: mix((20, 18, 60), (60, 24, 70), (Y - 262) / 82))
 
     def mat_pyramid(x, y, c):
-        return (255, 222, 130) if x < 53 else (232, 146, 60)     # 왼쪽 면은 햇빛, 오른쪽 면은 그늘
+        return (255, 222, 130) if x < 53 else (232, 146, 60)     # left face in sunlight, right face in shade
     put(43, 131, shade(crop(43, 131, 150, 171), mat_pyramid, fill_inside=False, radius=4, spec=0.45))
     dens = [sum(A[y][151:297]) / 146.0 for y in range(131, 157)]
     for i, y in enumerate(range(131, 157)):
@@ -601,13 +601,13 @@ def make_title(sprite_px, spr):
         fill(151, y, 295, y, col)
     plaque(151, 157, 295, 171, (255, 236, 180), (70, 20, 64))
 
-    # 저작권 띠: 검은 띠 -> 짙은 자주, 흰 글자 -> 금
+    # copyright band: black band -> deep purple, white letters -> gold
     fill(23, 179, 615, 189, lambda X, Y: mix((36, 8, 30), (70, 16, 40), abs(X - 320) / 320))
     put(23, 179, shade(crop(23, 179, 615, 189), mat_font(11), fill_inside=False, radius=1.5, spec=0.3))
     return im
 
 
-# ============================================================ 팔레트 ========
+# ============================================================ palette ========
 FIXED = [(255, 0, 255), (0, 0, 0)] + [((i - 1) * 18,) * 3 for i in range(2, 16)] + [(240, 196, 80)]
 
 
@@ -617,8 +617,8 @@ def build_palette(sprite_px, title, backdrop):
         for row in px:
             for c in row:
                 if c is not None:
-                    samples.extend([c] * 3)                     # 스프라이트 색을 더 무겁게
-    for im, step, weight in ((title, 1, 2), (backdrop, 2, 1)):   # 타이틀 하늘은 색이 많이 필요하다
+                    samples.extend([c] * 3)                     # weight sprite colors more heavily
+    for im, step, weight in ((title, 1, 2), (backdrop, 2, 1)):   # the title sky needs many colors
         p = im.load()
         for y in range(0, im.height, step):
             for x in range(0, im.width, step):
@@ -656,10 +656,10 @@ def map_sprite(px, pimg, w, h):
     return [[0 if px[y][x] is None else (q[y * w + x] or 1) for x in range(w)] for y in range(h)]
 
 
-# ============================================================ 묶기 ==========
+# ============================================================ packing ==========
 def main():
     spr = load_sprites()
-    entries = []                                  # (w, h, raw, px 또는 None=투명)
+    entries = []                                  # (w, h, raw, px or None=transparent)
     for w, h in ((32, 8), (32, 16), (40, 16), (19, 7)):
         entries.append((w, h, bytes((w + 7) // 8 * h), None))
     rgb_of = {}
@@ -669,7 +669,7 @@ def main():
         if px is not None:
             entries.append((w, h, raw, px))
             rgb_of[n] = px
-    for k in range(7):                            # 벽 무늬 k 를 AND 한 옆 파기 그림
+    for k in range(7):                            # side-dig image ANDed with wall pattern k
         bw, bh, braw = spr[0x70 + 4 * k]
         brick = bits_of(bw, bh, braw)
         for n in range(0x67, 0x6F):
@@ -714,7 +714,7 @@ def main():
         preview(sys.argv[sys.argv.index('--preview') + 1], uniq, colors, bd, tt, spr)
 
 
-# ============================================================ 미리보기 =====
+# ============================================================ preview =====
 def preview(folder, uniq, colors, bd, tt, spr):
     flat = []
     for c in colors:

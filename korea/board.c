@@ -1,9 +1,9 @@
 /* ============================================================================
- *  board.c  -  판, 블록, 점수판, 아이템  (원래 KOR-SUB.C 나머지)
+ *  board.c  -  board, blocks, scoreboard, items  (original rest of KOR-SUB.C)
  * ========================================================================== */
 #include "korea.h"
 
-#define GLYPH_TARGET_ANIM  0xB0    /* 사람 애니메이션 0xB0..0xCF */
+#define GLYPH_TARGET_ANIM  0xB0    /* person animation 0xB0..0xCF */
 #define GLYPH_LIFE         0x8D
 #define GLYPH_NO_LIFE      0x40
 
@@ -12,10 +12,10 @@
 #define ITEM_BOMB          9
 #define ITEM_LASER         10
 #define ITEM_TURBO         11
-#define ITEM_READY         99      /* state_step: 아이템을 아직 안 쐈다 */
+#define ITEM_READY         99      /* state_step: item not fired yet */
 
 /* ---------------------------------------------------------------------------
- *  원래: title  (KOR-SUB.C:110, 25CD)   게임 화면 틀
+ *  original: title  (KOR-SUB.C:110, 25CD)   game screen frame
  * ------------------------------------------------------------------------- */
 void draw_play_screen(void)
 {
@@ -27,12 +27,12 @@ void draw_play_screen(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: put_stage  (KOR-SUB.C:192, 27F8)
- *  보이는 판(행 3..22, 열 3..12)을 화면 x 11..20 에 그린다.
- *  drawn_board 와 달라진 칸만 다시 찍고, 사람 칸은 늘 애니메이션을 찍는다.
+ *  original: put_stage  (KOR-SUB.C:192, 27F8)
+ *  Draws the visible board (rows 3..22, cols 3..12) at screen x 11..20.
+ *  Redraws only cells that differ from drawn_board; person cells are always animated.
  *
- *  (새로 넣음) 화면 백엔드가 부드러운 이동을 하면(256색판) 떨어지는 블록/아이템
- *  칸은 판에 빈칸으로 찍고 따로 넘겨준다 (video_set_piece).  흑백판은 원본 그대로.
+ *  (newly added) If the video backend does smooth movement (256-color version), falling block/item
+ *  cells are drawn as empty on the board and passed separately (video_set_piece).  The mono version is as in the original.
  * ------------------------------------------------------------------------- */
 static int is_moving_cell(int col, int row, unsigned char v)
 {
@@ -61,7 +61,7 @@ void draw_board(void)
                 dx[n] = (signed char)(x - FIELD_X - piece_x);
                 dy[n] = (signed char)(y - piece_y);
                 code[n++] = (unsigned char)v;
-                v = CELL_EMPTY;                 /* 밑에는 빈칸 */
+                v = CELL_EMPTY;                 /* empty underneath */
             }
             if (v != *drawn) {
                 *drawn = (unsigned char)v;
@@ -79,9 +79,9 @@ void draw_board(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: put_stage2  (KOR-SUB.C:213, 28B4)
- *  편집기용.  판 행 y 를 화면 행 y+1, 열 3 을 화면 x 15 에 그린다.
- *  원본은 한 행의 글자 10개를 화면 16줄에 바로 복사했다 (put_glyph 와 같은 일).
+ *  original: put_stage2  (KOR-SUB.C:213, 28B4)
+ *  For the editor.  Draws board row y at screen row y+1, column 3 at screen x 15.
+ *  The original copied a row's 10 glyphs straight into 16 screen lines (same job as put_glyph).
  * ------------------------------------------------------------------------- */
 void editor_draw_board(void)
 {
@@ -93,8 +93,8 @@ void editor_draw_board(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_check  (KOR-SUB.C:249, 2B59)
- *  떨어지는 블록이 굳은 칸(> 0x10)과 겹치면 직전 위치/회전으로 되돌리고 1.
+ *  original: stage_check  (KOR-SUB.C:249, 2B59)
+ *  If the falling block overlaps a solid cell (> 0x10), restores the previous position/rotation and returns 1.
  * ------------------------------------------------------------------------- */
 int piece_collides(void)
 {
@@ -113,8 +113,8 @@ int piece_collides(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_down_check  (KOR-SUB.C:266, 2BFB)
- *  블록 바로 아래에 굳은 칸이 있으면 1 (땅에 닿았다).
+ *  original: stage_down_check  (KOR-SUB.C:266, 2BFB)
+ *  1 if there is a solid cell right below the block (it has landed).
  * ------------------------------------------------------------------------- */
 int piece_landed(void)
 {
@@ -129,7 +129,7 @@ int piece_landed(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_store  (KOR-SUB.C:280, 2C74)   블록 모양을 판에 더한다
+ *  original: stage_store  (KOR-SUB.C:280, 2C74)   adds the block shape to the board
  * ------------------------------------------------------------------------- */
 void board_add_piece(void)
 {
@@ -142,8 +142,8 @@ void board_add_piece(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_stick_clear  (KOR-SUB.C:292, 2CDF)
- *  판에서 떨어지는 중인 블록(0x01..0x10)을 모두 지운다.
+ *  original: stage_stick_clear  (KOR-SUB.C:292, 2CDF)
+ *  Removes all falling-block cells (0x01..0x10) from the board.
  * ------------------------------------------------------------------------- */
 void board_remove_piece(void)
 {
@@ -156,8 +156,8 @@ void board_remove_piece(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: left_rotate / right_rotate  (KOR-SUB.C:302/319, 2D23/2DB7)
- *  기믹 1, 2: 판 전체를 왼쪽/오른쪽으로 한 칸 돌려 밀고 소리를 낸다.
+ *  original: left_rotate / right_rotate  (KOR-SUB.C:302/319, 2D23/2DB7)
+ *  Gimmicks 1, 2: rotates the whole board one cell left/right and plays a sound.
  * ------------------------------------------------------------------------- */
 void gimmick_shift_left(void)
 {
@@ -194,9 +194,9 @@ void gimmick_shift_right(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: make_point  (KOR-SUB.C:336, 2E4B)
- *  기믹 3: 아래가 막힌 빈칸을 무작위로 골라 벽돌을 하나 만든다.
- *  (글자 0x27..0x22 로 나타나는 애니메이션)
+ *  original: make_point  (KOR-SUB.C:336, 2E4B)
+ *  Gimmick 3: picks a random empty cell with something below it and makes a brick there.
+ *  (animation shown with glyphs 0x27..0x22)
  * ------------------------------------------------------------------------- */
 void gimmick_add_block(void)
 {
@@ -219,8 +219,8 @@ void gimmick_add_block(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: erase_point  (KOR-SUB.C:357, 2F0A)
- *  기믹 4: 차 있는 칸 하나를 무작위로 지운다 (사람도 지워진다).
+ *  original: erase_point  (KOR-SUB.C:357, 2F0A)
+ *  Gimmick 4: clears one random filled cell (people can be cleared too).
  * ------------------------------------------------------------------------- */
 void gimmick_remove_block(void)
 {
@@ -243,8 +243,8 @@ void gimmick_remove_block(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: up_stage  (KOR-SUB.C:378, 2FA6)
- *  기믹 5: 판을 한 줄 올리고 맨 아래에 무작위 벽돌 줄(적어도 한 칸)을 넣는다.
+ *  original: up_stage  (KOR-SUB.C:378, 2FA6)
+ *  Gimmick 5: raises the board one line and adds a random brick line (at least one cell) at the bottom.
  * ------------------------------------------------------------------------- */
 void gimmick_raise_floor(void)
 {
@@ -272,8 +272,8 @@ void gimmick_raise_floor(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: screen_to_stage / stage_to_screen  (KOR-SUB.C:400/413, 3048/30B4)
- *  스테이지 지도 20x10 <-> 판.  판에 옮길 때는 화면 캐시를 모두 무효로 한다.
+ *  original: screen_to_stage / stage_to_screen  (KOR-SUB.C:400/413, 3048/30B4)
+ *  Stage map 20x10 <-> board.  When copying to the board, the whole screen cache is invalidated.
  * ------------------------------------------------------------------------- */
 void map_to_board(void)
 {
@@ -297,8 +297,8 @@ void board_to_map(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: grp_put_init .. put_life  (KOR-SUB.C:422..486, 3109..3224)
- *  오른쪽 점수판.  숫자는 x=38 에서 왼쪽으로 찍는다.
+ *  original: grp_put_init .. put_life  (KOR-SUB.C:422..486, 3109..3224)
+ *  Scoreboard on the right.  Numbers are drawn leftward from x=38.
  * ------------------------------------------------------------------------- */
 void draw_status(void)
 {
@@ -335,9 +335,9 @@ void show_lives(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: grp_put1  (KOR-SUB.C:489, 3224)
- *  x 에서 왼쪽으로 숫자를 찍고, 그 왼쪽에 '0' 을 하나 더 찍는다
- *  (자릿수가 줄었을 때 남은 숫자를 덮는다).
+ *  original: grp_put1  (KOR-SUB.C:489, 3224)
+ *  Draws a number leftward from x, then one more '0' to its left
+ *  (covers leftover digits when the number of digits shrinks).
  * ------------------------------------------------------------------------- */
 void put_number(int x, int y, int n)
 {
@@ -349,7 +349,7 @@ void put_number(int x, int y, int n)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: grp_put2  (KOR-SUB.C:498, 3272)   long 숫자
+ *  original: grp_put2  (KOR-SUB.C:498, 3272)   long number
  * ------------------------------------------------------------------------- */
 void put_long_number(int x, int y, long n)
 {
@@ -360,11 +360,11 @@ void put_long_number(int x, int y, long n)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: put_data  (KOR-SUB.C:507, 32C6)
- *  프레임마다 부른다.  frame_ms 를 5씩 올려 90(=18틱, 약 1초)마다
- *      보너스 -1 (45 에서도 -1 이라 초당 2),  기믹 타이머 -1,
- *      60초마다 떨어지는 간격 -1 (0 다음은 3)
- *  그리고 숫자들을 다시 찍는다.
+ *  original: put_data  (KOR-SUB.C:507, 32C6)
+ *  Called every frame.  Adds 5 to frame_ms; every 90 (=18 ticks, about 1 s)
+ *      bonus -1 (also -1 at 45, so 2 per second),  gimmick timer -1,
+ *      every 60 s the drop interval -1 (after 0 comes 3)
+ *  and then redraws the numbers.
  * ------------------------------------------------------------------------- */
 void update_status(void)
 {
@@ -389,10 +389,10 @@ void update_status(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: next_stage_put  (KOR-SUB.C:529, 3338)
- *  왼쪽 아래 창에 다음 스테이지 지도를 8x8 픽셀 칸으로 작게 그린다.
- *  (원본은 여기서 화면 메모리에 직접 썼다 -> put_preview_cell)
- *  원본은 99판에서 표 밖(screen[100])을 읽었다 -> STAGE_IX 로 1판을 보여 준다.
+ *  original: next_stage_put  (KOR-SUB.C:529, 3338)
+ *  Draws the next stage map small, in 8x8-pixel cells, in the bottom-left window.
+ *  (the original wrote to video memory directly here -> put_preview_cell)
+ *  The original read past the table (screen[100]) at stage 99 -> STAGE_IX shows stage 1.
  * ------------------------------------------------------------------------- */
 void draw_next_stage_preview(void)
 {
@@ -405,9 +405,9 @@ void draw_next_stage_preview(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: kor_y_end  (KOR-SUB.C:551, 342F)   Space: 바닥까지 떨어뜨린다
- *  원본은 블록이 맨 위 두 줄(행 0..1)에 있으면 아무 일도 하지 않았다.
- *  KOREAVGA.EXE 는 나오자마자 눌러도 떨어진다 (enhanced_rules).
+ *  original: kor_y_end  (KOR-SUB.C:551, 342F)   Space: drop to the bottom
+ *  The original did nothing if the block was in the top two rows (rows 0..1).
+ *  KOREAVGA.EXE drops it even when pressed right after it appears (enhanced_rules).
  * ------------------------------------------------------------------------- */
 void hard_drop(void)
 {
@@ -419,20 +419,20 @@ void hard_drop(void)
     }
 }
 
-/* ============================ 아이템 =========================================
- *  아이템은 판에 한 칸짜리 글자로 떨어진다 (game.c state_move_item).
- *  Space 로 쏘면 item_x/item_y 에 자리를 기억하고, 매 프레임 item_step 이
- *  효과를 진행한다.  item_step 이 1 을 돌려주면 줄 검사 상태로 넘어간다.
+/* ============================ Items ==========================================
+ *  Items fall onto the board as a single-cell glyph (game.c state_move_item).
+ *  When fired with Space the position is stored in item_x/item_y, and item_step advances
+ *  the effect every frame.  When item_step returns 1 it moves on to the line-check state.
  * ========================================================================== */
 
-/* (새로 넣음) 256색판은 아이템을 판과 따로 그리므로, 폭발/레이저/터보가
-   시작되면 따로 그리던 아이템을 치운다 (원본은 판 위 글자가 덮여 사라졌다) */
+/* (newly added) The 256-color version draws items separately from the board, so when an explosion/laser/turbo
+   starts the separately drawn item is removed (in the original the glyph on the board was simply overwritten) */
 static void hide_moving_item(void)
 {
     video_set_piece(-1, 0, 0, 0, 0, 0, 0, 0);
 }
 
-/* 원래: power_rocket_make_set  (KOR-SUB.C:563, 3454) */
+/* original: power_rocket_make_set  (KOR-SUB.C:563, 3454) */
 static void rocket_fill_start(void)
 {
     if (item_y == 0 && board[piece_y + 1][piece_x] == CELL_EMPTY) {
@@ -442,7 +442,7 @@ static void rocket_fill_start(void)
     }
 }
 
-/* 원래: power_rocket_erase_set  (KOR-SUB.C:573, 348D) */
+/* original: power_rocket_erase_set  (KOR-SUB.C:573, 348D) */
 static void rocket_dig_start(void)
 {
     if (item_y == 0) {
@@ -451,7 +451,7 @@ static void rocket_dig_start(void)
     }
 }
 
-/* 원래: power_bomb_laser_turbo_set  (KOR-SUB.C:582, 34A5) */
+/* original: power_bomb_laser_turbo_set  (KOR-SUB.C:582, 34A5) */
 static void blast_start(void)
 {
     if (state_step == ITEM_READY) {
@@ -462,7 +462,7 @@ static void blast_start(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: power_proc_set  (KOR-SUB.C:592, 34C3)   Space 로 아이템 발사
+ *  original: power_proc_set  (KOR-SUB.C:592, 34C3)   fire item with Space
  * ------------------------------------------------------------------------- */
 void item_fire(void)
 {
@@ -474,9 +474,9 @@ void item_fire(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: put_bomb_pattern_and_store  (KOR-SUB.C:603, 34E4)
- *  판 안쪽 칸이면 폭발 글자를 찍고, 사람/벽이 아니면 그 칸을 벽돌(0x6E)로
- *  채운다.  채워진 줄은 곧이어 줄 검사에서 지워진다.
+ *  original: put_bomb_pattern_and_store  (KOR-SUB.C:603, 34E4)
+ *  If the cell is inside the board, draws an explosion glyph and, unless it is a person/wall, fills
+ *  that cell with a brick (0x6E).  Filled lines are then cleared by the line check.
  * ------------------------------------------------------------------------- */
 static void blast_cell(int x, int y, int glyph)
 {
@@ -489,9 +489,9 @@ static void blast_cell(int x, int y, int glyph)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: power_rocket_make_proc  (KOR-SUB.C:614, 3555)
- *  MAKE ROCKET: 쏜 자리에서 아래로 내려가다 굳은 칸 위에서 벽돌이 된다.
- *  (쏘기 전에는 item_y 가 0 이라 board[0][item_x] 만 지운다 - 원본대로)
+ *  original: power_rocket_make_proc  (KOR-SUB.C:614, 3555)
+ *  MAKE ROCKET: travels down from where it was fired and becomes a brick on top of a solid cell.
+ *  (before firing item_y is 0, so only board[0][item_x] is cleared - as in the original)
  * ------------------------------------------------------------------------- */
 static int rocket_fill_step(void)
 {
@@ -511,8 +511,8 @@ static int rocket_fill_step(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: power_rocket_erase_proc  (KOR-SUB.C:632, 35E5)
- *  ERASE ROCKET: 아래로 내려가다 처음 만난 굳은 칸을 지운다 (사람/벽이면 멈춤).
+ *  original: power_rocket_erase_proc  (KOR-SUB.C:632, 35E5)
+ *  ERASE ROCKET: travels down and clears the first solid cell it meets (stops at a person/wall).
  * ------------------------------------------------------------------------- */
 static int rocket_dig_step(void)
 {
@@ -532,9 +532,9 @@ static int rocket_dig_step(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: power_bomb_proc  (KOR-SUB.C:654, 3688)
- *  BOMB: 쏜 자리를 중심으로 점점 넓어지는 모양으로 폭발 글자 0x1B..0x1F 를
- *  찍으며 그 칸들을 벽돌로 채운다.
+ *  original: power_bomb_proc  (KOR-SUB.C:654, 3688)
+ *  BOMB: draws explosion glyphs 0x1B..0x1F in a shape that widens around the fire point,
+ *  filling those cells with bricks.
  * ------------------------------------------------------------------------- */
 static int bomb_explode(void)
 {
@@ -584,8 +584,8 @@ static int bomb_explode(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: power_laser_proc  (KOR-SUB.C:698, 38C3)
- *  LASER: 쏜 줄을 가운데서 양옆으로 채운다 -> 그 줄이 지워진다.
+ *  original: power_laser_proc  (KOR-SUB.C:698, 38C3)
+ *  LASER: fills the fired line from the center outward -> that line gets cleared.
  * ------------------------------------------------------------------------- */
 static int laser_fire(void)
 {
@@ -608,8 +608,8 @@ static int laser_fire(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: power_turbo_proc  (KOR-SUB.C:717, 3930)
- *  TURBO: 판 화면을 두 번 뒤집어 번쩍이고, 열마다 굳은 칸을 아래로 모은다.
+ *  original: power_turbo_proc  (KOR-SUB.C:717, 3930)
+ *  TURBO: flashes the board screen by inverting it twice, then packs solid cells down in each column.
  * ------------------------------------------------------------------------- */
 static int turbo_compact(void)
 {
@@ -620,7 +620,7 @@ static int turbo_compact(void)
     state_step = 1;
     hide_moving_item();
 
-    for (flash = 0; flash < 2; flash++) {       /* 원본은 화면 메모리를 직접 XOR */
+    for (flash = 0; flash < 2; flash++) {       /* the original XORed video memory directly */
         invert_cells(FIELD_LEFT + FIELD_X, FIELD_TOP, MAP_COLS, MAP_ROWS);
         wait_tick();
     }
@@ -637,7 +637,7 @@ static int turbo_compact(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: power_process  (KOR-SUB.C:746, 3A1C)
+ *  original: power_process  (KOR-SUB.C:746, 3A1C)
  * ------------------------------------------------------------------------- */
 int item_step(void)
 {

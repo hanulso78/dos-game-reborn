@@ -1,17 +1,17 @@
 /* ============================================================================
- *  alley.c  -  골목의 나머지: 창문에서 던지는 물건, 쓰레기통에서 튀어나오는 놈,
- *              빨랫줄 위의 쥐
+ *  alley.c  -  The rest of the alley: objects thrown from windows, the critter popping out of the trash cans,
+ *              mice on the clotheslines
  * ----------------------------------------------------------------------------
- *  원본 코드 1830..1BE2 (창문), 2210..2327 (쓰레기통), 2330..2688 (쥐).
+ *  Original code 1830..1BE2 (windows), 2210..2327 (trash cans), 2330..2688 (mice).
  * ========================================================================== */
 #include "allycat.h"
 
 /* ============================================================================
- *  창문 - 창문 12개(3줄 x 4칸) 중 하나가 열리고 사람이 물건을 던진다.
- *  열린 창문으로 떨어지면 방에 들어간다.
+ *  Windows - one of the 12 windows (3 rows x 4 columns) opens and a person throws something.
+ *  Falling into an open window enters a room.
  * ========================================================================== */
 
-/* 원래: 1830 */
+/* Original: 1830 */
 void reset_thrower(void)
 {
     window_anim = 0;
@@ -22,8 +22,8 @@ void reset_thrower(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 184B  던진 물건 날리기 (틱마다).  아래로 점점 빨라지고, 가로 속도는
- *  thrown_speed/8.  바닥 thrown_floor 아래로 다 들어가면 사라진다.
+ *  Original: 184B  move thrown objects (every tick).  They speed up going down; horizontal speed is
+ *  thrown_speed/8.  They vanish once fully below the floor thrown_floor.
  * ------------------------------------------------------------------------- */
 void move_thrown(void)
 {
@@ -38,7 +38,7 @@ void move_thrown(void)
     thrown_ticks = t;
 
     if (thrower_aims) {
-        /* 고양이를 노린 것: 고양이 바로 위에 오면 곧장 떨어진다 */
+        /* aimed at the cat: falls straight down once right above the cat */
         if ((thrown_x & 0xFFF8) == (cat_x & 0xFFF8))
             thrown_dir = 0;
     }
@@ -81,13 +81,13 @@ void move_thrown(void)
     draw_sprite(thrown_new_scr, thrown_sprite, THROWN_SAVE, thrown_draw_size);
 }
 
-/* 원래: 1922 */
+/* Original: 1922 */
 void erase_thrown(void)
 {
     blit(thrown_scr, THROWN_SAVE, thrown_save_size);
 }
 
-/* 원래: 1AEA  창문 번호 -> 위치 (아래 2비트 = 칸, 다음 2비트 = 줄) */
+/* Original: 1AEA  window number -> position (low 2 bits = column, next 2 bits = row) */
 static uint16_t window_pos(uint8_t n, uint8_t *y)
 {
     *y = window_row_y((n >> 2) & 3);
@@ -95,8 +95,8 @@ static uint16_t window_pos(uint8_t n, uint8_t *y)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1B05  고양이가 창문에 닿았나 (닿으면 1).  열려 있는 창문으로
- *  떨어지는 중이었으면 방으로 들어간다 (exit_room).
+ *  Original: 1B05  did the cat touch a window (1 if so).  If it was falling into
+ *  an open window, it enters the room (exit_room).
  * ------------------------------------------------------------------------- */
 static int window_touches_cat(void)
 {
@@ -109,7 +109,7 @@ static int window_touches_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1B4C  열리는 창문 아래 빨랫줄 쥐가 있나 (있으면 쥐가 빨리 도망간다)
+ *  Original: 1B4C  is there a clothesline mouse below the opening window (if so the mouse flees fast)
  * ------------------------------------------------------------------------- */
 static int window_above_mouse(void)
 {
@@ -129,9 +129,9 @@ static int window_above_mouse(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1936  창문 열고 닫기, 물건 던지기
- *  window_anim: 1D 에서 시작해 줄어든다.  0F 보다 크면 열리는 중(검게 한 줄씩),
- *  0F 에서 window_open_time 만큼 머물며 한 번 던지고, 그 뒤 유리를 한 줄씩 되돌린다.
+ *  Original: 1936  open and close windows, throw objects
+ *  window_anim: starts at 1D and counts down.  Above 0F it is opening (blacked out one line at a time);
+ *  at 0F it stays for window_open_time and throws once, then restores the glass one line at a time.
  * ------------------------------------------------------------------------- */
 void window_thrower(void)
 {
@@ -153,7 +153,7 @@ void window_thrower(void)
             return;
         thrower_aims = 0;
         if (cat_perch == 1 && love_room_next == 0) {
-            /* 담장 위에서 오래 버티면 고양이 쪽 창문에서 노리고 던진다 */
+            /* if the cat lingers on the fence, the window on the cat's side takes aim and throws */
             if ((uint16_t)((uint16_t)sys_ticks() - perch_ticks) >= 0x48)
                 thrower_aims++;
         }
@@ -188,7 +188,7 @@ void window_thrower(void)
         if ((uint16_t)((uint16_t)sys_ticks() - window_ticks) < window_open_time) {
             if (throws_left == 0 || thrown_y || love_room_next)
                 return;
-            /* 던지기 */
+            /* throw */
             throws_left--;
             thrown_is_deadly = 1;
             thrown_y = window_y;
@@ -218,7 +218,7 @@ void window_thrower(void)
     row = window_row - window_y;
     if (window_anim > 0x0E) {
         if (love_room_next) {
-            src = (uint16_t)(row * 8 + WINDOW_SWEETIE_SPR);   /* 암고양이 얼굴 */
+            src = (uint16_t)(row * 8 + WINDOW_SWEETIE_SPR);   /* the female cat's face */
             vram_put(dst, src, 8);
         } else {
             vram_fill_word(dst, 0, 4);
@@ -230,9 +230,9 @@ void window_thrower(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1B7A  던진 물건이 고양이에 맞았나 (맞으면 1)
- *  맞으면 고양이는 떨어지고, 처음 맞은 것이면 "BONK!" 와 함께 목숨을 잃는다.
- *  물건은 반대로 튕겨 나간다.
+ *  Original: 1B7A  did the thrown object hit the cat (1 if hit)
+ *  When hit, the cat falls; if it was the first hit it loses a life with "BONK!".
+ *  The object bounces back the other way.
  * ------------------------------------------------------------------------- */
 int thrown_hits_cat(void)
 {
@@ -256,16 +256,16 @@ int thrown_hits_cat(void)
 }
 
 /* ============================================================================
- *  쓰레기통에서 튀어나오는 놈 - 고양이를 쓰레기통에서 떨어뜨리고 개를 부른다
+ *  Critter popping out of the trash cans - knocks the cat off the trash can and calls the dog
  * ========================================================================== */
 
-/* 원래: 2210 */
+/* Original: 2210 */
 void reset_popper(void)
 {
     popper_anim = 0;
 }
 
-/* 원래: 22DC */
+/* Original: 22DC */
 static void erase_popper(void)
 {
     if (popper_anim == 0x1A)
@@ -274,9 +274,9 @@ static void erase_popper(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2216  쓰레기통 놈 움직이기
- *  popper_anim 1B 에서 줄어들며 0E 까지는 올라오고(보이는 줄이 는다) 그 뒤로
- *  다시 들어간다.  고양이가 쓰레기통 위에 있으면 꼭 나온다.
+ *  Original: 2216  move the trash-can critter
+ *  popper_anim counts down from 1B; down to 0E it rises (more visible lines), after that
+ *  it goes back in.  If the cat is on the trash can it always comes out.
  * ------------------------------------------------------------------------- */
 void move_popper(void)
 {
@@ -323,7 +323,7 @@ void move_popper(void)
     draw_sprite(popper_new_scr, POPPER_SPR, POPPER_SAVE, popper_size);
 }
 
-/* 원래: 22F7  쓰레기통 놈이 고양이에 닿았나 (닿으면 개가 깬다) */
+/* Original: 22F7  did the trash-can critter touch the cat (if so the dog wakes) */
 int popper_hits_cat(void)
 {
     if (popper_anim == 0)
@@ -336,11 +336,11 @@ int popper_hits_cat(void)
 }
 
 /* ============================================================================
- *  빨랫줄 위의 쥐 세 마리 (줄마다 한 마리, y = 00, 20, 40)
- *  잡으면 9, 7, 5 (십의 자리) 점.  잡힌 쥐는 3초쯤 뒤 가장자리에서 다시 나온다.
+ *  Three mice on the clotheslines (one per line, y = 00, 20, 40)
+ *  Catching one scores 9, 7, 5 (tens digit) points.  A caught mouse reappears at the edge about 3 s later.
  * ========================================================================== */
 
-/* 원래: 2330 */
+/* Original: 2330 */
 void reset_line_mice(void)
 {
     uint16_t x = 0;
@@ -360,13 +360,13 @@ void reset_line_mice(void)
     }
 }
 
-/* 원래: 254D */
+/* Original: 254D */
 static void erase_mouse(void)
 {
     blit(mouse_scr(mouse_turn), mouse_save(mouse_turn), 0x0802);
 }
 
-/* 원래: 265E  던진 물건이 이 쥐에 걸쳐 있나 */
+/* Original: 265E  is a thrown object overlapping this mouse */
 static int thrown_over_mouse(void)
 {
     if (thrown_y == 0)
@@ -376,9 +376,9 @@ static int thrown_over_mouse(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2567  고양이와 쥐 (무슨 일이 있었으면 1)
- *  떨어지는 고양이에 닿으면 잡는다.  고양이가 줄 위에 서 있으면 쥐가 "SQUEEK!"
- *  하고 고양이는 떨어진다.
+ *  Original: 2567  cat and mouse (1 if anything happened)
+ *  Touching a falling cat means it is caught.  If the cat is standing on the line the mouse goes "SQUEEK!"
+ *  and the cat falls.
  * ------------------------------------------------------------------------- */
 static int cat_meets_mouse(void)
 {
@@ -407,7 +407,7 @@ static int cat_meets_mouse(void)
         blit(squeek_scr, SCRATCH, 0x0806);
         return 1;
     }
-    /* 잡았다 */
+    /* caught */
     t = (uint16_t)sys_ticks();
     mouse_caught(m) = 1;
     mouse_dir(m) = 1;
@@ -421,7 +421,7 @@ static int cat_meets_mouse(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 237B  쥐 움직이기 (틱마다 한 마리씩 차례로)
+ *  Original: 237B  move the mice (one per tick, in turn)
  * ------------------------------------------------------------------------- */
 void move_line_mice(void)
 {
@@ -473,7 +473,7 @@ void move_line_mice(void)
 near_cat:
     if (cat_standing && mouse_y(m) <= cat_y && (uint8_t)(mouse_y(m) + 0x10) >= cat_y &&
         (uint8_t)random16() <= mouse_flee_chance(level)) {
-        /* 고양이가 같은 줄에 서 있으면 달려든다 */
+        /* if the cat is standing on the same line, rush at it */
         mouse_speed = 0x0C;
         mouse_dir(m) = (mouse_x(m) >= cat_x) ? 0xFF : 1;
         goto move;

@@ -1,14 +1,14 @@
-# 대기 루프 찾기: 뒤로 가는 조건 분기 중 몸통이 메모리 읽기/비교뿐인 것 (쓰기, 호출, 포트 없음)
-#   이런 루프는 인터럽트만이 풀 수 있다 -> 폴 지점 (타이머/자판 IRQ 를 여기서 넣는다)
+# Find wait loops: backward conditional branches whose body only reads/compares memory (no writes, calls or ports)
+#   Only an interrupt can release such loops -> poll points (timer/keyboard IRQs are injected here)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan, image
 from capstone.x86 import *
 
-# 루프 안에서 불러도 되는 함수 (키 상태를 읽기만 하는 짧은 함수): 바이트 무늬로 찾는다
-#   난수(1bc7) 를 부르는 루프는 '다른 값이 나올 때까지' 되돌이라 폴이 아니다 (넣지 않는다)
+# functions that may be called inside the loop (short functions that only read key state): found by byte pattern
+#   loops calling the random number routine (1bc7) loop 'until a different value comes out', so they are not polls (not added)
 PURE_PATTERNS = [
-    bytes.fromhex('ba80008eda8a874400baab038edac3'),       # 키 상태 읽기: mov dx,80; mov ds,dx; mov al,[bx+44]; ...
+    bytes.fromhex('ba80008eda8a874400baab038edac3'),       # read key state: mov dx,80; mov ds,dx; mov al,[bx+44]; ...
 ]
 
 
@@ -22,7 +22,7 @@ def find_pure():
 
 
 PURE = find_pure()
-# 손으로 더하는 폴 지점 (tools/polls_<game>.txt: "SSSS:OOOO 머리SSSS:OOOO")
+# manually added poll points (tools/polls_<game>.txt: "SSSS:OOOO headSSSS:OOOO")
 EXTRA = []
 _pe = os.path.join(scan.HERE, 'polls_%s.txt' % image.GAME)
 if os.path.exists(_pe):
@@ -46,7 +46,7 @@ def find():
         t = s * 16 + ((i.operands[0].imm - s * 16) & 0xffff)
         if t > a or a - t > 40:
             continue
-        # 몸통: t .. a (주소 차례로; 사이 명령이 모두 알려져 있어야)
+        # body: t .. a (in address order; every instruction in between must be known)
         b = t
         ok = True
         reads_mem = False
@@ -66,7 +66,7 @@ def find():
                 break
             if j.mnemonic in JCC:
                 tt = s * 16 + ((j.operands[0].imm - s * 16) & 0xffff)
-                if t < tt <= a:          # 몸통 안으로 가는 가지: 단순 루프가 아님
+                if t < tt <= a:          # branch into the body: not a simple loop
                     ok = False
                     break
             for k, op in enumerate(j.operands):
@@ -82,13 +82,13 @@ def find():
     return res
 
 
-# ---- 규칙 2: 인터럽트(타이머/자판 처리기)가 쓰는 변수로 탈출을 판정하는 되돌이 ----
+# ---- rule 2: loops whose exit is decided by a variable written by an interrupt (timer/keyboard handler) ----
 ISR_ENTRIES = [image.GSEG_SYS * 16 + 0x027E, image.GSEG_SYS * 16 + 0x01D2]
 ISR_CODE = set()
 
 
 def isr_writes():
-    # 처리기에서 닿는 코드의 고정 주소 메모리 쓰기 (세그먼트는 함수의 DS 로 어림: 03ab 코드는 03ab, 101a 는 0080)
+    # fixed-address memory writes in code reachable from the handlers (segment estimated from the function's DS: 03ab code -> 03ab, 101a -> 0080)
     seen = ISR_CODE
     work = list(ISR_ENTRIES)
     W = set()
@@ -114,7 +114,7 @@ def isr_writes():
         elif m == 'lcall' and i.operands[0].type == X86_OP_IMM:
             work.append(scan.w16(a + 3) * 16 + scan.w16(a + 1))
         elif m == 'call':
-            # call [0xd4] (타이머 되부름): 알려진 대상
+            # call [0xd4] (timer callback): known target
             work.append(image.GSEG_SYS * 16 + 0x00D5)
         if m == 'jmp' and i.operands[0].type == X86_OP_IMM:
             work.append(seg * 16 + ((i.operands[0].imm - seg * 16) & 0xffff))
@@ -157,8 +157,8 @@ def find2(have):
         if t > a or a - t > 200:
             continue
         ds = 0x03AB if s == image.GSEG_CODE else 0x0080
-        # 판정하는 명령: 바로 앞 명령이 메모리를 읽으며 플래그를 정하거나 (cmp/test/or/and/dec/inc),
-        # 바로 앞이 레지스터 판정이면 그 앞의 mov reg, [mem]
+        # the deciding instruction: the immediately preceding instruction reads memory and sets flags (cmp/test/or/and/dec/inc),
+        # or if the one just before is a register test, the mov reg, [mem] before it
         hit = False
         pv = prev_insns(a, 2)
 

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""11~20판에 쓸 새 먹이 그림 10장.  (첨부해 주신 과일 그림을 보고 다시 그렸다)
+"""10 new food images for stages 11-20.  (redrawn from the supplied fruit pictures)
 
-  '.' 비침 / '1','2','3' 은 테마의 색 1,2,3.
-  테마는 bongbong_smooth.c 의 theme_rgb 와 같다.
-  크기는 원본과 같은 16x16, 맨 아랫줄은 15번째 줄에 맞춘다(normalize).
+  '.' transparent / '1','2','3' are theme colors 1,2,3.
+  Themes are the same as theme_rgb in bongbong_smooth.c.
+  Size is 16x16 like the original; the bottom row is aligned to the 15th row (normalize).
 """
 
 ART = []
@@ -17,7 +17,7 @@ def add(name, theme, rows):
     ART.append((name, theme, rows))
 
 
-# 3 체리 테마 : 1 초록 / 2 빨강 / 3 흰색
+# 3 cherry theme : 1 green / 2 red / 3 white
 add('딸기', 3, """
 ................
 .......1........
@@ -37,7 +37,7 @@ add('딸기', 3, """
 .......22.......
 """)
 
-# 4 당근 테마 : 1 초록 / 2 주황 / 3 흰색
+# 4 carrot theme : 1 green / 2 orange / 3 white
 add('오렌지', 4, """
 ................
 .......1........
@@ -57,7 +57,7 @@ add('오렌지', 4, """
 ................
 """)
 
-# 12 파인애플 테마 : 1 초록 / 2 그늘 / 3 밝은 노랑
+# 12 pineapple theme : 1 green / 2 shade / 3 bright yellow
 add('레몬', 12, """
 ................
 ................
@@ -77,7 +77,7 @@ add('레몬', 12, """
 ................
 """)
 
-# 6 바나나 테마 : 1 초록 / 2 그늘 / 3 노랑
+# 6 banana theme : 1 green / 2 shade / 3 yellow
 add('배', 6, """
 ................
 ........2.......
@@ -97,7 +97,7 @@ add('배', 6, """
 ......2222......
 """)
 
-# 11 케이크 테마 : 1 초록 / 2 분홍 / 3 크림
+# 11 cake theme : 1 green / 2 pink / 3 cream
 add('복숭아', 11, """
 ................
 .........1......
@@ -116,7 +116,7 @@ add('복숭아', 11, """
 ......2222......
 ................
 """)
-# 10 수박 테마 : 1 초록(속살) / 2 씨 / 3 흰 속
+# 10 watermelon theme : 1 green (flesh) / 2 seeds / 3 white inside
 add('키위', 10, """
 ................
 .....111111.....
@@ -136,7 +136,7 @@ add('키위', 10, """
 ................
 """)
 
-# 5 사과 테마 : 1 초록(몸) / 3 흰 반짝임
+# 5 apple theme : 1 green (body) / 3 white highlight
 add('라임', 5, """
 ................
 .......3........
@@ -154,7 +154,7 @@ add('라임', 5, """
 ....11111111....
 ......1111......
 ................
-""")# 18 보라 테마 : 1 초록(꼭지) / 2 짙은 보라 / 3 밝은 보라
+""")# 18 purple theme : 1 green (stem) / 2 dark purple / 3 light purple
 add('망고스틴', 18, """
 ................
 .......1........
@@ -174,7 +174,7 @@ add('망고스틴', 18, """
 ................
 """)
 
-# 8 아이스크림 테마 : 1 겉껍질(연갈) / 2 분홍(몸) / 3 크림(비늘)
+# 8 ice cream theme : 1 outer skin (light brown) / 2 pink (body) / 3 cream (scales)
 add('사포딜라', 17, """
 ................
 .......1........
@@ -192,7 +192,7 @@ add('사포딜라', 17, """
 ......22222.....
 .......222......
 ................
-""")# 9 핫도그 테마 : 1 주황(속살) / 2 씨 / 3 크림(껍질)
+""")# 9 hot dog theme : 1 orange (flesh) / 2 seeds / 3 cream (skin)
 add('파파야', 9, """
 ................
 ......3333......
@@ -212,13 +212,13 @@ add('파파야', 9, """
 ................
 """)
 def normalize():
-    """원본 먹이 그림처럼 그림의 맨 아랫줄을 15번째 줄(0부터 14)에 맞춘다.
-       안 맞추면 발판 위에 붕 뜬 것처럼 보인다."""
+    """Align the bottom row of the image to the 15th row (0-based 14), like the original food images.
+       Otherwise it looks like it floats above the platform."""
     for i, (name, theme, rows) in enumerate(ART):
         low = max(y for y in range(16) if set(rows[y]) != {'.'})
         top = min(y for y in range(16) if set(rows[y]) != {'.'})
         d = 14 - low
-        if d > 0: d = min(d, top)          # 위로 넘치지 않게
+        if d > 0: d = min(d, top)          # don't overflow at the top
         if d == 0: continue
         blank = '.' * 16
         if d > 0:   nr = [blank] * d + rows[:16-d]

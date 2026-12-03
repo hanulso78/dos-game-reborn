@@ -1,19 +1,19 @@
 /* ============================================================================
- *  hosttest.c  -  C 판을 PC 에서 돌려 원본(tools/emu.py)과 프레임마다 대조한다
+ *  hosttest.c  -  runs the C version on the PC and compares it frame by frame with the original (tools/emu.py)
  * ----------------------------------------------------------------------------
- *  tools/build_host.sh 로 만든다 (게임 소스를 -Dstatic= 으로 같이 컴파일해서
- *  모듈 안의 변수도 여기서 읽는다).
+ *  Built with tools/build_host.sh (the game sources are compiled along with -Dstatic= so that
+ *  variables inside modules can be read here too).
  *
- *      hosttest 기록.his 프레임수 출력.bin [게임 인자...]
+ *      hosttest recording.his frames output.bin [game args...]
  *
- *  규칙 (emu.py 와 같다)
- *      틱은 게임이 틱을 기다릴 때(sys_idle)만 하나씩 넣는다.
- *      자판, 조이스틱은 없다 - 키는 -v 기록에서만 온다.
- *      매 프레임 시작(주 루프가 틱을 다 기다린 뒤)에 상태 한 벌을 적는다.
- *      이 판은 주 루프 끝(sys_present)과 판 준비 직후(setjmp 뒤)에 적는데,
- *      그 사이에 바뀌는 것은 틱이 건드리는 소리 상태뿐이라 그것은 틱 뒤에 적는다.
+ *  Rules (same as emu.py)
+ *      Ticks are injected one at a time only when the game waits for a tick (sys_idle).
+ *      No keyboard or joystick - keys come only from the -v recording.
+ *      One set of state is written at the start of every frame (after the main loop has waited out the ticks).
+ *      This version writes it at the end of the main loop (sys_present) and right after round setup (after setjmp);
+ *      the only thing that changes in between is the sound state touched by ticks, so that is written after the tick.
  *
- *  한 프레임 기록 = 32비트 정수 배열 (tools/state.py 가 원본 쪽을 같은 순서로)
+ *  One frame record = array of 32-bit integers (tools/state.py produces the original side in the same order)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +21,7 @@
 #include "../sw.h"
 #include "../swcomm.h"
 
-/* ---- 모듈 안의 변수 (-Dstatic= 로 밖에서 보인다) ----------------------------- */
+/* ---- variables inside modules (visible from outside via -Dstatic=) --------------- */
 extern struct tone tones[MAX_TONES];
 extern struct tone *toneact, *tonefree;
 extern unsigned short soundtick, curtone, savetone, expltone, titltone;
@@ -42,7 +42,7 @@ static int graph;
 static unsigned char textout[4096];
 static int ntext;
 
-/* ---- 플랫폼 --------------------------------------------------------------- */
+/* ---- platform -------------------------------------------------------------- */
 void intsoff(void) {}
 void intson(void) {}
 void sys_starttimer(void) {}
@@ -63,7 +63,7 @@ void sys_textputc(int c)
         textout[ntext++] = (unsigned char)c;
 }
 const unsigned char *sys_font8x8(void) { return font; }
-/* 시험 키 (SW_KEYS 파일: "프레임 down|up|bios 16진값") - emu.py 와 같은 자리에서 넣는다 */
+/* test keys (SW_KEYS file: "frame down|up|bios hexvalue") - injected at the same points as emu.py */
 static struct { long f; int kind; unsigned v; } keys[4096];
 static int nkeys, kp;
 static unsigned biosq[256];
@@ -116,7 +116,7 @@ static void feedkeys(void)
 void sys_speaker(unsigned short divisor, int start) { (void)divisor; (void)start; }
 void sys_speakeroff(void) {}
 unsigned short sys_readpit(void) { return 0x5A5A; }
-int sys_joyaxis(int axis) { (void)axis; return 0; }   /* emu.py: PIT 가 멈춰 있어 0 */
+int sys_joyaxis(int axis) { (void)axis; return 0; }   /* emu.py: PIT is stopped, so 0 */
 int sys_joybuttons(void) { return 0xF0; }
 
 static void dump(void);
@@ -140,7 +140,7 @@ void sys_present(void)
     dump();
 }
 
-/* ---- 캡처 ----------------------------------------------------------------- */
+/* ---- capture --------------------------------------------------------------- */
 static unsigned rec[40000];
 static int nrec;
 
@@ -217,7 +217,7 @@ static unsigned toneref(const struct tone *t)
 
 #define W(v)    put((unsigned)(unsigned short)(v))
 
-/* 객체 하나 (원본 필드 순서 그대로 53 워드) */
+/* one object (53 words in the original field order) */
 static void putobj(const OBJECTS *ob)
 {
     int i;
@@ -233,7 +233,7 @@ static void putobj(const OBJECTS *ob)
     put(fnref((void *)ob->ob_movef)); put(objref(ob->ob_xnext)); put(objref(ob->ob_xprev));
     W(ob->ob_crashcnt); put(symref(ob->ob_newsym)); W(ob->ob_bdelay); W(ob->ob_home);
     for (i = 0; i < 6; ++i)
-        put(0);                     /* 안 쓰는 자리 - state.py 도 0 으로 */
+        put(0);                     /* unused slot - state.py uses 0 as well */
     W(ob->ob_type); put(0); W(ob->ob_athome); put(toneref(ob->ob_tone));
     put(0);
 }
@@ -257,7 +257,7 @@ static void dump(void)
 
     ++frames;
     nrec = 0;
-    /* 전역 (tools/state.py 의 GLOBALS 와 같은 순서) */
+    /* globals (same order as GLOBALS in tools/state.py) */
     W(playmode); W(gamecount); W(gamenum); W(gmaxspeed); W(gminspeed); W(targrnge);
     W(numtarg[0]); W(numtarg[1]); W(playerkeys); W(soundflg); W(displx); W(disprx);
     W(dispdx); W(dispinit); put(objref(objbot)); put(objref(objtop)); put(objref(objfree));
@@ -276,7 +276,7 @@ static void dump(void)
     }
     W(topobj.ob_x); put(objref(topobj.ob_xnext)); put(objref(topobj.ob_next));
     W(botobj.ob_x); put(objref(botobj.ob_xprev)); put(objref(botobj.ob_prev));
-    /* 소리 */
+    /* sound */
     W(sndtype); W(sndparm); put(objref(sndobj)); W(curtone); put(objref(lastsobj));
     put(fnref((void *)tickfunc)); put(toneref(toneact)); put(toneref(tonefree));
     W(numexpls); W(explpos); W(expline); W(expltone); W(expltick); W(exploct);
@@ -285,17 +285,17 @@ static void dump(void)
         W(tones[i].tn_value); W(tones[i].tn_change);
         put(toneref(tones[i].tn_next)); put(toneref(tones[i].tn_prev));
     }
-    /* 컴퓨터 조종사 */
+    /* computer pilot */
     W(correction); W(homeflg); W(altadj); W(targfirst); W(targlast);
     for (i = 0; i < 3; ++i) {
         W(cdist[i]); W(ccrash[i]); W(calt[i]);
     }
-    /* 객체 */
+    /* objects */
     for (i = 0; i < MAX_PLYR; ++i)
         putobj(&savepl[i]);
     for (i = 0; i < MAX_OBJS; ++i)
         putobj(&objects[i]);
-    /* 메모리 */
+    /* memory */
     put(crc32(ground, MAX_X));
     put(crc32(cgascreen, 0x4000));
     put(crc32(dsimage + 0x2604, 0x2000));
@@ -311,7 +311,7 @@ static void dump(void)
         fclose(f);
     }
     if (getenv("SW_POKE") && frames == atol(getenv("SW_POKE")))
-        numtarg[1] = 1;             /* 시험: 이 프레임 뒤로 표적 하나만 남긴다 */
+        numtarg[1] = 1;             /* test: leave only one target after this frame */
     if (frames >= maxframes_run)
         sys_exit(0);
 }

@@ -1,7 +1,7 @@
-# 무작위 키 대본 만들기: python tools/monkey.py 씨앗 틱수 > 대본.txt
-#   기계 고르기(1-5) -> 안내 두 장 -> 제목 -> 게임 (오른쪽=가속, 왼쪽=감속, 위=점프, 스페이스=쏘기,
-#   가끔 P 멈춤, Ctrl+R 다시 시작, 제목에서 아무 키)
-#   원판은 프레임마다 BIOS 버퍼에서 키 하나를 꺼내므로 '누르고 있기' 는 같은 키를 여러 번 넣는 것.
+# Generate a random key script: python tools/monkey.py seed ticks > script.txt
+#   choose machine (1-5) -> two info screens -> title -> game (right=accelerate, left=brake, up=jump, space=shoot,
+#   occasionally P pause, Ctrl+R restart, any key on the title)
+#   The original takes one key per frame from the BIOS buffer, so 'holding' means queuing the same key several times.
 import random, sys
 
 seed, n = int(sys.argv[1]), int(sys.argv[2])
@@ -30,6 +30,6 @@ while t < n:
         out.append('%d +r' % (t + 2))
         t += 4
     else:
-        t += R.randint(30, 200)       # 손 놓기
+        t += R.randint(30, 200)       # hands off
     t += R.randint(1, 12)
 print('\n'.join(out))

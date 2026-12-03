@@ -1,7 +1,7 @@
 /* ============================================================================
- *  preview.c  -  개선판 화면을 PC 에서 BMP 로 뽑아 보기 (도스박스 없이 모양 다듬기)
- *      preview 기록.his 프레임,프레임,... [게임 인자...]
- *  타이틀(메뉴 두 가지)과 지정한 프레임마다 보간 0 / 0.5 두 장씩 VGA_*.BMP 로 쓴다.
+ *  preview.c  -  renders the remaster screen to BMP on the PC (for shaping the look without DOSBox)
+ *      preview recording.his frame,frame,... [game args...]
+ *  writes the title (both menus) and, for each given frame, two images at interpolation 0 / 0.5 as VGA_*.BMP.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,7 +75,7 @@ void sys_present(void)
     ++frames;
     vga_capture();
     if (getenv("SW_BENCH") && frames == atol(getenv("SW_BENCH"))) {
-        void vga_bench(void);       /* 시험: 부분마다 걸린 시간 (build_host.sh 가 -DSW_BENCH) */
+        void vga_bench(void);       /* test: time spent per part (build_host.sh passes -DSW_BENCH) */
         vga_bench();
         exit(0);
     }
@@ -116,7 +116,7 @@ int main(int argc, char **argv)
         fclose(f);
     }
     font = fontbuf;
-    if (getenv("SW_ANIM")) {         /* 처음-끝:장수 */
+    if (getenv("SW_ANIM")) {         /* first-last:count */
         sscanf(getenv("SW_ANIM"), "%ld-%ld:%d", &animfrom, &animto, &animsubs);
         lastwant = animto;
     }

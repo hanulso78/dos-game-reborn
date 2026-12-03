@@ -1,13 +1,13 @@
-/* monster.c - 몬스터 (노빈, 호빈)  (원본 CS:2BC1..3B31)
+/* monster.c - monsters (Nobbin, Hobbin)  (original CS:2BC1..3B31)
  *
- * 몬스터 6 마리, DS:3B1C 부터 28h 바이트씩.
- * 칸: 가로 15 칸(20 점), 세로 10 칸(18 줄). x = h*20+12, y = v*18+18.
+ * 6 monsters, 28h bytes each from DS:3B1C.
+ * Cells: 15 across (20 dots), 10 down (18 rows).  x = h*20+12, y = v*18+18.
  */
 #include "dig.h"
 #include "game.h"
 
 #define M(n, o)     DW(0x3b1c + 0x28 * (n) + (o))
-#define M_FLAG(n)   M(n, 0x00)     /* 있음 */
+#define M_FLAG(n)   M(n, 0x00)     /* present */
 #define M_X(n)      M(n, 0x02)
 #define M_Y(n)      M(n, 0x04)
 #define M_H(n)      M(n, 0x06)
@@ -15,15 +15,15 @@
 #define M_XR(n)     M(n, 0x0a)
 #define M_YR(n)     M(n, 0x0c)
 #define M_DIR(n)    M(n, 0x0e)
-#define M_HDIR(n)   M(n, 0x10)     /* 그릴 때 쓰는 좌우 방향 */
-#define M_T(n)      M(n, 0x12)     /* 쉬는 틀 수 */
+#define M_HDIR(n)   M(n, 0x10)     /* left/right direction used for drawing */
+#define M_T(n)      M(n, 0x12)     /* frames to rest */
 #define M_ALIVE(n)  M(n, 0x14)
-#define M_NOB(n)    M(n, 0x16)     /* 1 노빈, 0 호빈 */
-#define M_HNT(n)    M(n, 0x18)     /* 호빈이 된 뒤 흐른 틀 / 노빈이 호빈으로 바뀔 때까지 */
-#define M_DEATH(n)  M(n, 0x1a)     /* 1 금자루에 깔림, 4 사라지는 중 */
+#define M_NOB(n)    M(n, 0x16)     /* 1 Nobbin, 0 Hobbin */
+#define M_HNT(n)    M(n, 0x18)     /* frames since becoming a Hobbin / until a Nobbin turns into a Hobbin */
+#define M_DEATH(n)  M(n, 0x1a)     /* 1 crushed by a gold bag, 4 vanishing */
 #define M_BAG(n)    M(n, 0x1c)
 #define M_DTIME(n)  M(n, 0x1e)
-#define M_STIME(n)  M(n, 0x20)     /* 나온 뒤 멈춰 있는 틀 */
+#define M_STIME(n)  M(n, 0x20)     /* frames standing still after appearing */
 
 #define mongotgold    DW(0x3c0c)
 #define nextmonster   DW(0x3c0e)
@@ -94,7 +94,7 @@ static void createmonster(void)
     }
 }
 
-/* 3815: 몬스터가 dir 쪽으로 갈 수 있는가 (파인 굴이 있는가) */
+/* 3815: can the monster go toward dir (is there a dug tunnel) */
 static int fieldclear(i16 dir, i16 x, i16 y)
 {
     switch (dir) {
@@ -138,7 +138,7 @@ static int fieldclear(i16 dir, i16 x, i16 y)
     return 0;
 }
 
-/* 3767: 부딪힌 몬스터마다 일의 양을 센다 */
+/* 3767: count the work for each collided monster */
 static void countcoll(i16 bits)
 {
     i16 m = 0x100;
@@ -150,7 +150,7 @@ static void countcoll(i16 bits)
     }
 }
 
-/* 3795: 같은 방향으로 가다 부딪힌 몬스터는 돌려세운다 */
+/* 3795: turn around monsters that collided while going the same direction */
 static void checkcoll(int n, i16 bits)
 {
     i16 m = 0x100;
@@ -162,19 +162,19 @@ static void checkcoll(int n, i16 bits)
     }
 }
 
-/* 2E75: 몬스터 하나 움직이기 */
+/* 2E75: move one monster */
 static void monai(int n)
 {
     i16 ox = M_X(n), oy = M_Y(n);
     i16 p1, p2, p3, p4, t, dir, coll, push;
 
     if (M_XR(n) == 0 && M_YR(n) == 0) {
-        /* 호빈이 된 지 오래면 노빈으로 */
+        /* if it has been a Hobbin for long, back to Nobbin */
         if (M_HNT(n) > (levof10() << 1) + 30 && M_NOB(n) == 0) {
             M_HNT(n) = 0;
             M_NOB(n) = 1;
         }
-        /* 디거 쪽으로 가는 차례 */
+        /* turn to head toward the digger */
         if (abs16(diggery() - M_Y(n)) > abs16(diggerx() - M_X(n))) {
             if (diggery() < M_Y(n)) { p1 = 2; p4 = 6; } else { p1 = 6; p4 = 2; }
             if (diggerx() < M_X(n)) { p2 = 4; p3 = 0; } else { p2 = 0; p3 = 4; }
@@ -182,17 +182,17 @@ static void monai(int n)
             if (diggerx() < M_X(n)) { p1 = 4; p4 = 0; } else { p1 = 0; p4 = 4; }
             if (diggery() < M_Y(n)) { p2 = 2; p3 = 6; } else { p2 = 6; p3 = 2; }
         }
-        /* 보너스 때는 달아난다 */
+        /* flee during bonus */
         if (bonusmode()) {
             t = p1; p1 = p4; p4 = t;
             t = p2; p2 = p3; p3 = t;
         }
-        /* 되돌아가는 것은 맨 나중에 */
+        /* turning back comes last */
         dir = reversedir(M_DIR(n));
         if (dir == p1) { p1 = p2; p2 = p3; p3 = p4; p4 = dir; }
         if (dir == p2) { p2 = p3; p3 = p4; p4 = dir; }
         if (dir == p3) { p3 = p4; p4 = dir; }
-        /* 쉬운 판에서는 가끔 엉뚱한 쪽으로 */
+        /* on easy levels occasionally go the wrong way */
         if (randno(levof10() + 5) == 1 && levof10() < 6) {
             t = p1; p1 = p3; p3 = t;
         }
@@ -204,7 +204,7 @@ static void monai(int n)
             dir = p3;
         else if (fieldclear(p4, M_H(n), M_V(n)))
             dir = p4;
-        /* 호빈은 흙을 파며 곧장 간다 */
+        /* a Hobbin digs through dirt and goes straight */
         if (M_NOB(n) == 0)
             dir = p1;
         if (M_DIR(n) != dir)
@@ -212,14 +212,14 @@ static void monai(int n)
         M_DIR(n) = dir;
     }
 
-    /* 가장자리에서는 멈춘다 */
+    /* stop at the edge */
     if ((M_X(n) == 292 && M_DIR(n) == 0) || (M_X(n) == 12 && M_DIR(n) == 4) ||
         (M_Y(n) == 180 && M_DIR(n) == 6) || (M_Y(n) == 18 && M_DIR(n) == 2))
         M_DIR(n) = -1;
     if (M_DIR(n) == 4 || M_DIR(n) == 0)
         M_HDIR(n) = M_DIR(n);
 
-    /* 움직이기 (호빈은 흙을 판다) */
+    /* move (a Hobbin digs dirt) */
     if (M_NOB(n) == 0)
         eatfieldat(M_X(n), M_Y(n), M_DIR(n));
     switch (M_DIR(n)) {
@@ -245,22 +245,22 @@ static void monai(int n)
         break;
     }
 
-    /* 호빈은 지나가며 에메랄드를 먹는다 */
+    /* a Hobbin eats emeralds as it passes */
     if (M_NOB(n) == 0)
         hitemerald((M_X(n) - 12) / 20, (M_Y(n) - 18) / 18, (M_X(n) - 12) % 20, (M_Y(n) - 18) % 18, M_DIR(n));
 
-    /* 디거가 죽었으면 움직이지 않는다 */
+    /* don't move if the digger is dead */
     if (!digalive()) {
         M_X(n) = ox;
         M_Y(n) = oy;
     }
-    /* 나온 뒤 잠깐 멈춤 */
+    /* brief pause after appearing */
     if (M_STIME(n) != 0) {
         M_STIME(n)--;
         M_X(n) = ox;
         M_Y(n) = oy;
     }
-    /* 노빈이 호빈으로 바뀔 때를 센다 */
+    /* count toward a Nobbin turning into a Hobbin */
     if (M_NOB(n) == 0 && M_HNT(n) < 100)
         M_HNT(n)++;
 
@@ -268,14 +268,14 @@ static void monai(int n)
     coll = drawmon(n, M_NOB(n), M_HDIR(n), M_X(n), M_Y(n));
     incpenalty();
 
-    /* 몬스터끼리 부딪힘 */
+    /* monsters colliding with each other */
     if (coll & 0x3f00) {
         M_T(n)++;
         checkcoll(n, coll);
         countcoll(coll);
     }
 
-    /* 금자루에 부딪힘 */
+    /* hitting a gold bag */
     if ((coll & 0xfe) & bagbits()) {
         M_T(n)++;
         mongotgold = 0;
@@ -290,11 +290,11 @@ static void monai(int n)
             removebags(coll);
     }
 
-    /* 노빈이 부딪혀 꼼짝 못하면 호빈이 되어 간다 */
+    /* a Nobbin stuck after a collision starts becoming a Hobbin */
     if (M_NOB(n) == 1 && (coll & 0x3f00) && digalive())
         M_HNT(n)++;
 
-    /* 못 가면 제자리 */
+    /* if it can't move, stay in place */
     if (!push) {
         M_X(n) = ox;
         M_Y(n) = oy;
@@ -306,7 +306,7 @@ static void monai(int n)
             M_DIR(n) = reversedir(M_DIR(n));
     }
 
-    /* 디거에 닿음 */
+    /* touched the digger */
     if ((coll & 1) && digalive()) {
         if (bonusmode()) {
             killmon(n);
@@ -322,7 +322,7 @@ static void monai(int n)
     M_YR(n) = (M_Y(n) - 18) % 18;
 }
 
-/* 3682: 금자루에 깔린 몬스터 */
+/* 3682: monster crushed by a gold bag */
 static void mondie(int n)
 {
     switch (M_DEATH(n)) {
@@ -347,7 +347,7 @@ static void mondie(int n)
     }
 }
 
-/* 2C90: 몬스터 모두 */
+/* 2C90: all monsters */
 void monsterupdate(void)
 {
     int i;
@@ -380,7 +380,7 @@ void monsterupdate(void)
     }
 }
 
-/* 3962: 떨어지는 금자루 밑의 같은 칸에서 위로 가던 몬스터는 아래로 */
+/* 3962: a monster moving up in the same cell under a falling gold bag goes down instead */
 void mongold_turn(i16 h)
 {
     int i;
@@ -401,7 +401,7 @@ void killmon(int n)
         totalmonsters++;
 }
 
-/* 39E7: 떨어지는 금자루 bag 에 깔린 몬스터 */
+/* 39E7: monsters crushed by the falling gold bag bag */
 void squashmonsters(i16 bag, i16 bits)
 {
     i16 m = 0x100;
@@ -413,7 +413,7 @@ void squashmonsters(i16 bag, i16 bits)
     }
 }
 
-/* 3A40: 부딪힌 몬스터를 모두 죽이고 수를 돌려준다 */
+/* 3A40: kill all collided monsters and return the count */
 i16 killmonsters(i16 bits)
 {
     i16 m = 0x100, c = 0;
@@ -436,7 +436,7 @@ void squashmonster(int n, i16 death, i16 bag)
     M_BAG(n) = bag;
 }
 
-/* 3AA5: 아직 남은 몬스터 수 */
+/* 3AA5: number of monsters still left */
 i16 monleft(void)
 {
     return nmononscr() + totalmonsters - nextmonster;
@@ -453,7 +453,7 @@ i16 nmononscr(void)
     return c;
 }
 
-/* 3AEF: 너무 빨리 돌아간 틀이면 몬스터를 쉬게 한다 (0 번은 빼고) */
+/* 3AEF: if the frame ran too fast, let the monsters rest (except number 0) */
 void incmont(i16 n)
 {
     i16 m;

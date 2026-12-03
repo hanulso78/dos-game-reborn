@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""만든 B_ST.DAT 을 게임과 똑같은 방식으로 읽어 검사한다."""
+"""Reads the generated B_ST.DAT exactly the way the game does and checks it."""
 import sys
 raw = open(sys.argv[1],'rb').read().decode('latin1')
 pos = 0
@@ -23,7 +23,7 @@ def ReadInt():
     return int(s) if s else 0
 
 NST = int(sys.argv[2])
-tile = {}          # (stage,col,row) -> 값
+tile = {}          # (stage,col,row) -> value
 food_n = {}; param = {}
 for st in range(1, NST+1):
     Readln()

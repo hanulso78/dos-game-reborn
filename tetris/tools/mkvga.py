@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""개선판(TETVGA)이 읽는 그림 묶음 TTVGA.DAT 를 만든다.
+"""Builds TTVGA.DAT, the picture bundle read by the remaster (TETVGA).
 
    python tools/mkvga.py
 
-   짜임새 (모두 작은 끝 방식):
-     "TTVGA1\0\0"            8 바이트
-     u16 그림 수
-     768                     팔레트 (r, g, b 0..63)
-     8 x 64                  조각 칸 8x8 색
-     그림마다: 이름 16 바이트 + 320x200 색 번호 64000  ... 눌러서 (되풀이 눌림)
+   Layout (all little-endian):
+     "TTVGA1\0\0"            8 bytes
+     u16 picture count
+     768                     palette (r, g, b 0..63)
+     8 x 64                  piece cell 8x8 colors
+     per picture: name 16 bytes + 320x200 color indices 64000  ... compressed (run-length)
 """
 import os, sys, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,7 +18,7 @@ ROOT = pics.ROOT
 
 
 def pack(data):
-    """간단한 되풀이 눌림: 0x00..0x7F = 그대로 n+1 바이트, 0x80..0xFF = 다음 한 바이트 (n-126)번"""
+    """simple run-length compression: 0x00..0x7F = n+1 literal bytes, 0x80..0xFF = next byte repeated (n-126) times"""
     out = bytearray()
     i = 0
     n = len(data)

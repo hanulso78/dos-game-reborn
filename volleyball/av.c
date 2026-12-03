@@ -1,12 +1,12 @@
 /* ============================================================================
- *  av.c  -  Arcade Volleyball (1988) : AV.EXE 의 게임 부분 (원본 01A5..2461)
+ *  av.c  -  Arcade Volleyball (1988) : the game part of AV.EXE (original 01A5..2461)
  * ----------------------------------------------------------------------------
- *  함수마다 원본 주소를 적었다.  변수는 원본 DS 자리 그대로 (av.h 의 매크로).
- *  16 비트 셈의 넘침·부호 있는 나눗셈·산술 밀기(sar)는 원본과 같게 i16 로 한다.
+ *  Each function is labeled with its original address.  Variables stay at their original DS offsets (macros in av.h).
+ *  16-bit overflow, signed division and arithmetic shifts (sar) are done in i16, same as the original.
  *
- *  화면 좌표: 320x200 CGA.  코트 테두리 (3,11)-(312,199), 그물 x=9E..,
- *  선수는 왼쪽 x 3..7A, 오른쪽 x 9E..115, 땅 y=AD.  공 위치는 1/64 점 단위로
- *  (ball_xf, ball_yf) 를 셈하고 점 단위 (ball_x, ball_y) 로 그린다.
+ *  Screen coordinates: 320x200 CGA.  Court border (3,11)-(312,199), net x=9E..,
+ *  players: left x 3..7A, right x 9E..115, ground y=AD.  The ball position is computed in 1/64-pixel units
+ *  (ball_xf, ball_yf) and drawn at pixel position (ball_x, ball_y).
  * ========================================================================== */
 #include <string.h>
 #include <stdio.h>
@@ -20,16 +20,16 @@ static i16 iabs(i16 v)
     return v < 0 ? (i16)-v : v;
 }
 
-/* ---- 원본의 어셈블리 도우미 ------------------------------------------------ */
+/* ---- Assembly helpers from the original ------------------------------------- */
 
-/* 22BF: 수직 귀선 기다림 (3DAh 비트 3 이 꺼졌다 켜질 때까지) */
+/* 22BF: wait for vertical retrace (until bit 3 of 3DAh goes off and then on) */
 void vsync(void)
 {
     sys_vsync();
 }
 
-/* 22D0 / 234E / 23E2 : BGI getimage 모양 그림을 B800 에 (x 는 4 점 단위로 내림).
- * 폭 = (머리[0]+4)>>2 바이트, 줄은 두 줄씩 (머리[1]+1)/2 번. */
+/* 22D0 / 234E / 23E2 : draw a BGI getimage-format image into B800 (x rounded down to a multiple of 4 pixels).
+ * Width = (hdr[0]+4)>>2 bytes, rows are done two at a time, (hdr[1]+1)/2 times. */
 enum { OP_PUT, OP_XOR, OP_CLR };
 
 static void blit(int x, int y, const u8 *p, int op)
@@ -43,8 +43,8 @@ static void blit(int x, int y, const u8 *p, int op)
     int tg = op == OP_CLR ? TG_NONE : p == HILITE ? TG_HILITE : TG_SPRITE;
     (void)tg;
     if (op == OP_XOR)
-        bw &= 0xff;                     /* 원본: shr bl,1 (바이트) - 폭은 작아서 같다 */
-    /* 홀수 줄에서 시작하면 홀수 쪽(2000h)부터 */
+        bw &= 0xff;                     /* original: shr bl,1 (byte) - widths are small, so same result */
+    /* when starting on an odd row, begin with the odd bank (2000h) */
     if (y & 1)
         di += 0x2000;
     do {
@@ -58,7 +58,7 @@ static void blit(int x, int y, const u8 *p, int op)
                     cga[di] = 0;
                 TAG(di, tg);
             }
-            if ((y & 1) == first) {     /* 짝수 시작: 첫 줄 뒤 되돌아가 홀수 쪽 / 홀수 시작: 둘째 줄 뒤 */
+            if ((y & 1) == first) {     /* even start: go back to the odd bank after the first row / odd start: after the second row */
                 di -= bw;
                 di ^= 0x2000;
             } else {
@@ -73,9 +73,9 @@ void putimg(int x, int y, const u8 *p) { blit(x, y, p, OP_PUT); }
 void xorimg(int x, int y, const u8 *p) { blit(x, y, p, OP_XOR); }
 void clrimg(int x, int y, const u8 *p) { blit(x, y, p, OP_CLR); }
 
-/* ---- 불러오기 ------------------------------------------------------------- */
+/* ---- Loading -------------------------------------------------------------- */
 
-/* 0300: 쥐가 있나 (int 33h 0, 있으면 커서 숨김) */
+/* 0300: is there a mouse (int 33h 0; if so, hide the cursor) */
 static int mouse_detect(void)
 {
     int bx_, cx_;
@@ -85,8 +85,8 @@ static int mouse_detect(void)
     return 1;
 }
 
-/* 0345: 그림 네 벌 중 첫째를 1 점(2 비트)씩 오른쪽으로 밀어 나머지 셋을 만든다
- *       (오른쪽 끝 점은 떨어져 나간다) */
+/* 0345: shift the first of four image copies right by 1 pixel (2 bits) at a time to make the other three
+ *       (the rightmost pixel falls off) */
 static void mkshift(int o)
 {
     const u8 *s;
@@ -111,7 +111,7 @@ static void mkshift(int o)
     }
 }
 
-/* 041A: AV.DAT 에서 n 바이트를 새 버퍼로 */
+/* 041A: read n bytes from AV.DAT into a new buffer */
 static u8 *loadimg(unsigned n)
 {
     u8 *p = sys_malloc(n);
@@ -119,7 +119,7 @@ static u8 *loadimg(unsigned n)
     return p;
 }
 
-/* 043A: 그림 불러오기 */
+/* 043A: load images */
 static int load_data(void)
 {
     int i;
@@ -130,20 +130,20 @@ static int load_data(void)
     EDGE_L = loadimg(0x46);
     EDGE_R = loadimg(0x46);
     EDGE_TB = loadimg(0x1a);
-    IMG(0x9EE) = loadimg(0x10a);        /* 오른쪽 선수: 걷기 둘, 뛰기 둘 */
+    IMG(0x9EE) = loadimg(0x10a);        /* right player: two walk, two jump */
     IMG(0x9F6) = loadimg(0x10a);
     IMG(0x9FE) = loadimg(0x132);
     IMG(0xA06) = loadimg(0x132);
-    IMG(0x994) = loadimg(0x10a);        /* 왼쪽 선수 */
+    IMG(0x994) = loadimg(0x10a);        /* left player */
     IMG(0x99C) = loadimg(0x10a);
     IMG(0x9A4) = loadimg(0x132);
     IMG(0x9AC) = loadimg(0x132);
     NETIMG = loadimg(0xca);
-    IMG(0xA18) = loadimg(0x146);        /* 큰 공 (둘레가 비어 지나간 자리를 지운다) */
+    IMG(0xA18) = loadimg(0x146);        /* big ball (hollow border erases where it has been) */
     IMG(0xA20) = loadimg(0x146);
     IMG(0xA28) = loadimg(0x146);
     IMG(0xA30) = loadimg(0x146);
-    IMG(0x966) = loadimg(0xb6);         /* 작은 공 (XOR) */
+    IMG(0x966) = loadimg(0xb6);         /* small ball (XOR) */
     IMG(0x96E) = loadimg(0xb6);
     IMG(0x976) = loadimg(0xb6);
     IMG(0x97E) = loadimg(0xb6);
@@ -154,7 +154,7 @@ static int load_data(void)
         mkshift(0xA18 + 8 * i);
         mkshift(0x966 + 8 * i);
     }
-    /* 메뉴 막대: 흰 막대를 그려 떠 둔다 */
+    /* menu bar: draw a white bar and grab it */
     setfillstyle(1, 15);
     HILITE = sys_malloc(imagesize(0, 0, 0x70, 7));
     vsync();
@@ -166,9 +166,9 @@ static int load_data(void)
     return 1;
 }
 
-/* ---- 선수 ----------------------------------------------------------------- */
+/* ---- Players -------------------------------------------------------------- */
 
-/* 0E7A: 입력대로 선수를 옮기고 뛰기를 한 틀 진행 */
+/* 0E7A: move the player according to input and advance the jump by one frame */
 static void players_update(void)
 {
     int si;
@@ -207,9 +207,9 @@ static void players_update(void)
     }
 }
 
-/* ---- 공 ------------------------------------------------------------------- */
+/* ---- Ball ----------------------------------------------------------------- */
 
-/* 1006: 공을 한 틀 옮긴다.  바닥에 닿으면 0 */
+/* 1006: move the ball one frame.  Returns 0 when it hits the floor */
 static int ball_move(void)
 {
     i16 vx = ball_vx, vy = ball_vy;
@@ -222,7 +222,7 @@ static int ball_move(void)
     ball_oy = ball_y;
     ball_xf += vx;
     ball_yf += vy;
-    if (ball_xf < 0x140) {                  /* 왼쪽 벽 */
+    if (ball_xf < 0x140) {                  /* left wall */
         ball_xf = 0x140;
         vx = -vx;
         vx -= vx >> 4;
@@ -232,7 +232,7 @@ static int ball_move(void)
             hits = 0;
         }
     }
-    if (ball_xf > 0x46c0) {                 /* 오른쪽 벽 */
+    if (ball_xf > 0x46c0) {                 /* right wall */
         ball_xf = 0x46c0;
         vx = -vx;
         vx -= vx >> 4;
@@ -242,13 +242,13 @@ static int ball_move(void)
             hits = 0;
         }
     }
-    if (ball_yf < 0x340) {                  /* 천장 */
+    if (ball_yf < 0x340) {                  /* ceiling */
         ball_yf = 0x340;
         vy = -vy;
         vx -= vx >> 4;
         vy -= vy >> 4;
     }
-    if (ball_yf > 0x2c80) {                 /* 바닥 */
+    if (ball_yf > 0x2c80) {                 /* floor */
         ball_yf = 0x2c80;
         vy = -vy;
         ret = 0;
@@ -262,7 +262,7 @@ static int ball_move(void)
     return ret;
 }
 
-/* 1121: 공이 선수·그물에 맞는지 */
+/* 1121: does the ball hit a player or the net */
 static void ball_hit(void)
 {
     int si, hit;
@@ -273,7 +273,7 @@ static void ball_hit(void)
         d = (i16)((di >> 2) * di + t * t);
         if (d < 0x6e) {
             r = 8 - (rnd & 0xf);
-            if (JUMP(si) > -1) {        /* 뛰는 중: 뛰는 힘을 더한다 */
+            if (JUMP(si) > -1) {        /* jumping: add the jump force */
                 int sh = 3 << hitshift;
                 ball_vy = (i16)(-iabs(ball_vy) + (i16)(JUMPTAB(JUMP(si)) << sh));
             } else
@@ -295,7 +295,7 @@ static void ball_hit(void)
             TOUCH(si) = 0;
         }
     }
-    /* 그물 */
+    /* net */
     si = 1;
     if (ball_y > 0x5b) {
         if (ball_ox < 0x80 && ball_x > 0x7f) {
@@ -314,7 +314,7 @@ static void ball_hit(void)
         ball_vx = ball_x < 0x94 ? -iabs(ball_vx) : iabs(ball_vx);
         return;
     }
-    if (ball_x > 0x93)                      /* 그물 꼭대기 모양 */
+    if (ball_x > 0x93)                      /* shape of the net top */
         hit = NETTAB(0x5b - ball_y) <= 0xa1 - ball_x;
     else
         hit = NETTAB(0x5b - ball_y) <= ball_x - 0x85;
@@ -334,9 +334,9 @@ static void ball_hit(void)
         ball_vy >>= 1;
 }
 
-/* ---- 그리기 --------------------------------------------------------------- */
+/* ---- Drawing -------------------------------------------------------------- */
 
-/* 13CA: 공 그림이 덮은 테두리를 다시 */
+/* 13CA: redraw the border covered by the ball image */
 static void fix_edges(i16 x, i16 y)
 {
     i16 si = x - 4, di = y - 5;
@@ -354,7 +354,7 @@ static void fix_edges(i16 x, i16 y)
         putimg(si, 0xc7, EDGE_TB);
 }
 
-/* 1452: 한 틀 그리기.  선수 가까이에서는 작은 공을 XOR 로, 아니면 둘레 빈 큰 공으로 */
+/* 1452: draw one frame.  Near a player the small ball is drawn with XOR, otherwise the big hollow ball */
 static void draw_frame(void)
 {
     i16 x0 = PX(0), x1 = PX(1);
@@ -387,7 +387,7 @@ static void draw_frame(void)
     putimg(0x9e, 0x67, NETIMG);
 }
 
-/* 166F: 공을 지우고 (공이 지운) 선수·테두리·그물을 다시 그린다 */
+/* 166F: erase the ball and redraw the players, border and net (that the ball erased) */
 static void erase_all(void)
 {
     vsync();
@@ -401,7 +401,7 @@ static void erase_all(void)
     putimg(0x9e, 0x67, NETIMG);
 }
 
-/* 0BEE: 코트 */
+/* 0BEE: court */
 static void draw_court(void)
 {
     vsync();
@@ -413,9 +413,9 @@ static void draw_court(void)
     outtextxy(0x10e, 0, "0");
 }
 
-/* ---- 점수 ----------------------------------------------------------------- */
+/* ---- Scoring -------------------------------------------------------------- */
 
-/* 1747: 공이 떨어졌다 (또는 한 쪽이 세 번 넘게 쳤다) */
+/* 1747: the ball dropped (or one side hit it more than three times) */
 static void point_end(void)
 {
     int si;
@@ -424,12 +424,12 @@ static void point_end(void)
     if (hits > 2)
         si = 1 - side;
     else
-        si = ball_x < 0x96 ? 1 : 0;         /* 왼쪽에 떨어지면 오른쪽(1)이 이겼다 */
+        si = ball_x < 0x96 ? 1 : 0;         /* if it lands on the left, the right side (1) wins */
     draw_frame();
     vyl = iabs(ball_vy) >> 3;
     vxl = iabs(ball_vx) >> 3;
     n = 0x14;
-    do {                                /* 공이 느리게 굴러가는 동안 */
+    do {                                /* while the ball rolls slowly */
         IN_J(0) = 0;
         IN_J(1) = 0;
         sys_nosound();
@@ -446,14 +446,14 @@ static void point_end(void)
     } while (n-- > 0 || JUMP(0) != -1 || JUMP(1) != -1);
     sys_nosound();
     x = si * 0xe6 + 0x28;
-    if (si == serve_side) {             /* 서브권 있는 쪽이 이겼다: 점수 */
+    if (si == serve_side) {             /* the serving side won: point */
         bar(x, 0, x + 0xf, 7);
         SCORE(si)++;
         sprintf(buf, "%d", SCORE(si));
         outtextxy(x, 0, buf);
         if (SCORE(si) > 0xe && SCORE(si) - SCORE(1 - si) > 1)
             quit = 1;
-    } else {                            /* 서브권이 넘어간다: 점수 옆 동그라미 */
+    } else {                            /* the serve passes over: circle next to the score */
         setcolor(0);
         circle((1 - si) * 0xe6 + 0x23, 3, 1);
         setcolor(15);
@@ -483,9 +483,9 @@ static void point_end(void)
     ai_state = 0;
 }
 
-/* ---- 컴퓨터 --------------------------------------------------------------- */
+/* ---- Computer ------------------------------------------------------------- */
 
-/* 199B: 선수 p 를 target 쪽으로 (tol 안이면 멈추고 1) */
+/* 199B: move player p toward target (stops and returns 1 when within tol) */
 static int ai_move(int p, i16 target, i16 tol)
 {
     i16 x = PX(p);
@@ -504,7 +504,7 @@ static int ai_move(int p, i16 target, i16 tol)
     return 0;
 }
 
-/* 공이 y=8C 에 닿을 때의 x 어림 (19F4/1CEA 가운데 부분) */
+/* estimate of x where the ball reaches y=8C (middle part of 19F4/1CEA) */
 static i16 ai_guess(void)
 {
     i16 n;
@@ -517,7 +517,7 @@ static i16 ai_guess(void)
     return (i16)((ball_vx >> 6) * n) + ball_x - 4;
 }
 
-/* 19F4: 왼쪽 컴퓨터.  si = 부른 쪽의 si (서브 방식이 틀린 값일 때 그대로 쓰인다) */
+/* 19F4: left computer.  si = the caller's si (used as is when the serve style has an invalid value) */
 static void ai_left(int si)
 {
     i16 r, di, dist;
@@ -550,7 +550,7 @@ static void ai_left(int si)
                 si = 1;
             }
             break;
-        case 5:                         /* 매치 포인트: 벽까지 물러났다가 달려 나온다 */
+        case 5:                         /* match point: back off to the wall, then run forward */
             if (ai_state == 0) {
                 if (ai_move(0, 3, 2))
                     ai_state = 1;
@@ -593,7 +593,7 @@ static void ai_left(int si)
     ai_move(0, 0x38, 8);
 }
 
-/* 1CEA: 오른쪽 컴퓨터 */
+/* 1CEA: right computer */
 static void ai_right(int si)
 {
     i16 r, di, dist;
@@ -669,9 +669,9 @@ static void ai_right(int si)
     ai_move(1, 0xd3, 8);
 }
 
-/* ---- 입력 ----------------------------------------------------------------- */
+/* ---- Input ---------------------------------------------------------------- */
 
-/* 0C5D: 인터럽트 9.  ESC 를 떼면 끝, 키보드로 고른 선수의 키 */
+/* 0C5D: interrupt 9.  Releasing ESC ends; keys of the keyboard-selected player */
 void kbd_isr(u8 sc)
 {
     int i;
@@ -689,7 +689,7 @@ void kbd_isr(u8 sc)
     }
 }
 
-/* 0724: 조이스틱 X 축을 재어 가운데 값을 잡는다 */
+/* 0724: measure the joystick X axis to find the center value */
 static int joy_detect(void)
 {
     i16 si = 0;
@@ -709,7 +709,7 @@ static int joy_detect(void)
     return 1;
 }
 
-/* 0D50: 조이스틱 (단추 1 = 뛰기) */
+/* 0D50: joystick (button 1 = jump) */
 static void joy_read(int p)
 {
     i16 si = 0;
@@ -724,7 +724,7 @@ static void joy_read(int p)
     IN_L(p) = si < joy_max ? -2 : 0;
 }
 
-/* 0DE9: 쥐 (왼쪽 단추 = 뛰기, 가로로 움직인 만큼) */
+/* 0DE9: mouse (left button = jump, horizontal movement amount) */
 static void mouse_read(int p)
 {
     int b, cx_;
@@ -735,9 +735,9 @@ static void mouse_read(int p)
     IN_L(p) = (i16)cx_ < 0 ? -2 : 0;
 }
 
-/* ---- 메뉴 ----------------------------------------------------------------- */
+/* ---- Menu ----------------------------------------------------------------- */
 
-/* 063F: 키를 기다리는 동안 두 선수가 번갈아 뛴다 */
+/* 063F: the two players take turns jumping while waiting for a key */
 static int menu_idle(void)
 {
     i16 x0, x1;
@@ -763,8 +763,8 @@ static int menu_idle(void)
     return sys_getch();
 }
 
-/* 0779: 메뉴.  Enter 로 고를 수 있는 줄은 돌리고, 아닌 줄이면 그 번호를 돌려준다.
- *       '8'/위, '2'/아래 (확장키 두 번째 바이트 'H'/'P') */
+/* 0779: menu.  Lines that can be chosen with Enter are cycled; otherwise returns that line's number.
+ *       '8'/up, '2'/down (extended key second byte 'H'/'P') */
 static int menu(void)
 {
     int si, i;
@@ -804,7 +804,7 @@ static int menu(void)
     return si;
 }
 
-/* 0965: 키 하나 (bioskey) 를 받아 보이고 스캔코드를 돌려준다 */
+/* 0965: read one key (bioskey), display it and return the scan code */
 static int define_key(int y)
 {
     char s[2] = { 0, 0 };
@@ -814,7 +814,7 @@ static int define_key(int y)
     return (i16)k >> 8;
 }
 
-/* 09AF: 메뉴 화면.  0 = 끝내기 */
+/* 09AF: menu screen.  0 = quit */
 static int main_menu(void)
 {
     int si, r;
@@ -863,11 +863,11 @@ static int main_menu(void)
     return 1;
 }
 
-/* ---- 경기 ----------------------------------------------------------------- */
+/* ---- Match ---------------------------------------------------------------- */
 
 static int input_type(char c)
 {
-    switch (c) {                        /* 메뉴 글자 "PL1 Keyboard" 의 다섯째 글자 */
+    switch (c) {                        /* fifth character of the menu text "PL1 Keyboard" */
     case 'J': return 1;
     case ' ': return 2;                 /* " PL1  Mouse " */
     case 'C': return 3;
@@ -875,7 +875,7 @@ static int input_type(char c)
     return 0;
 }
 
-/* 2008: 한 경기 (15 점, 2 점 차) */
+/* 2008: one match (15 points, win by 2) */
 static void play(void)
 {
     int si, t1, t2;
@@ -897,7 +897,7 @@ static void play(void)
         IN_R(si) = 0;
         SCORE(si) = 0;
         TOUCH(si) = 0;
-        /* 사람 대 컴퓨터면 사람이 먼저 서브 */
+        /* human vs computer: the human serves first */
         if (MENU_CUR(si + 1) < MENU_N(si + 1) - 1 && MENU_CUR(2 - si) == MENU_N(2 - si) - 1)
             server = si;
     }
@@ -960,13 +960,13 @@ int av_main(void)
     if (load_data()) {
         sound_on = 0;
         server = 0;
-        if (!mouse_detect())            /* 쥐가 없으면 메뉴에서 뺀다 */
+        if (!mouse_detect())            /* no mouse: remove it from the menu */
             for (j = 1; j < 3; j++) {
                 for (k = 0; k < 14; k++)
                     MENU_STR(j, 2)[k] = MENU_STR(j, 3)[k];
                 MENU_N(j)--;
             }
-        if (!(sys_equip() & 1) || !joy_detect())    /* 조이스틱도 */
+        if (!(sys_equip() & 1) || !joy_detect())    /* joystick too */
             for (j = 1; j < 3; j++) {
                 for (k = 0; k < 14; k++) {
                     MENU_STR(j, 1)[k] = MENU_STR(j, 2)[k];

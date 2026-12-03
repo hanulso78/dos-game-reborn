@@ -1,4 +1,4 @@
-# 키를 기다릴 때마다 화면을 찍는다:  python tools/walk2.py 모드 "키 키 ..." 출력.png
+# Takes a screenshot every time a key is awaited:  python tools/walk2.py mode "key key ..." output.png
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu

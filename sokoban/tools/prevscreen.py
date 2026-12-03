@@ -1,4 +1,4 @@
-# 칠한 화면 그림 미리보기:  python tools/prevscreen.py 화면 [출력]
+# Preview of a painted screen picture:  python tools/prevscreen.py screen [output]
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import art

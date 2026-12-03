@@ -1,4 +1,4 @@
-# 틈새 메우기 찾기: 잘려 없어진(cutdel) 바닥 조각 자리에 같은 조각이 다시 XOR 로 놓이는 사건
+# Find gap filling: events where the same floor piece is XOR-placed again where a cut-away (cutdel) piece was
 import sys
 for fn in sys.argv[1:]:
     gone = {}

@@ -1,4 +1,4 @@
-# 풀린 로더(DIGGER.BIN) 역어셈블:  python tools/da.py SEG:OFF [개수]
+# Disassemble the unpacked loader (DIGGER.BIN):  python tools/da.py SEG:OFF [count]
 import sys, struct
 from capstone import *
 E = open(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'DIGGER.BIN'), 'rb').read()

@@ -1,14 +1,14 @@
 /* ============================================================================
- *  ttmusic.c  -  개선판(TETVGA): 배경음악 (애드립 OPL2, VGM)
+ *  ttmusic.c  -  remaster (TETVGA): background music (AdLib OPL2, VGM)
  * ----------------------------------------------------------------------------
- *  아타리판 테트리스(1988) 음악을 OPL2 로 옮긴 VGM 을 SOUND.DAT 에서 읽어 연주한다
- *  (sokoban/sopwith 의 것을 옮겨 왔다).
- *      TTTITLE   제목, 차례표, 판 고르기 - 코로베이니키 (되풀이)
- *      TTPLAY    놀이 중 (되풀이)
- *      TTOVER    끝났을 때 (한 번)
- *  어느 곡을 틀지는 ttvga.c 가 장면을 보고 정한다 (vga_music).  게임에서 S 로 소리를
- *  끄면(원판 [5CBC]) 음악도 멈춘다.  애드립이나 SOUND.DAT 이 없으면 조용히 넘어간다.
- *  원판 효과음(PC 스피커)은 그대로 둔다 - 애드립과 서로 다른 장치라 같이 난다.
+ *  Plays VGMs converted to OPL2 from the Atari Tetris (1988) music, read from SOUND.DAT
+ *  (carried over from sokoban/sopwith).
+ *      TTTITLE   title, rankings, level select - Korobeiniki (looping)
+ *      TTPLAY    during play (looping)
+ *      TTOVER    game over (once)
+ *  ttvga.c decides which song to play by looking at the scene (vga_music).  When sound is turned off
+ *  in the game with S (original [5CBC]), the music stops too.  Without an AdLib or SOUND.DAT it silently does nothing.
+ *  The original sound effects (PC speaker) are left as is - they are a different device from the AdLib, so both play.
  * ========================================================================== */
 #include <stdlib.h>
 #include <string.h>
@@ -19,19 +19,19 @@
 #include "cpu.h"
 #include "ttvga.h"
 
-#define OPL_ADDR    0x388           /* 뱅크 0 (OPL2 호환) */
+#define OPL_ADDR    0x388           /* bank 0 (OPL2 compatible) */
 #define OPL_DATA    0x389
-#define OPL_ADDR2   0x38A           /* 뱅크 1 (OPL3 만) */
+#define OPL_ADDR2   0x38A           /* bank 1 (OPL3 only) */
 #define OPL_DATA2   0x38B
 #define SOUND_DAT   "sound.dat"
-#define SOUND_MAGIC "SWSND10"      /* sopwith 과 같은 틀 */
+#define SOUND_MAGIC "SWSND10"      /* same format as sopwith */
 
 static const char *const songname[MUS_COUNT] = {
     NULL, "SPLASH", "TITLE", "LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4", "LEVEL5", "LEVEL6",
     "LEVEL7", "LEVEL8", "LEVEL9", "LEVEL10", "ADVANCE", "GAMEOVER", "TOP10", "HIGHSC"
 };
 
-/* 끝까지 가면 처음부터 다시 트는 곡 (짧은 알림 곡은 한 번만) */
+/* songs that restart from the beginning when they reach the end (short jingles play only once) */
 static const char loops[MUS_COUNT] = {
     0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1
 };
@@ -40,14 +40,14 @@ typedef struct {
     unsigned char *buf;
     long len, pos, loop;
     uclock_t next;
-    int loaded;                     /* 0 아직, 1 읽음, -1 없음 */
+    int loaded;                     /* 0 not yet, 1 loaded, -1 missing */
 } vgm_stream;
 
-static int found = -1;              /* 애드립이 있나 (-1 아직 모른다) */
+static int found = -1;              /* is there an AdLib (-1 not known yet) */
 static vgm_stream track[MUS_COUNT];
-static int song = MUS_NONE;         /* 지금 울리는 곡 */
-static int wanted = MUS_NONE;       /* 마지막으로 청한 곡 */
-static int muted;                   /* 소리를 꺼서 멈춤 */
+static int song = MUS_NONE;         /* song currently playing */
+static int wanted = MUS_NONE;       /* last requested song */
+static int muted;                   /* stopped because sound was turned off */
 
 static void wait(int n)
 {
@@ -55,7 +55,7 @@ static void wait(int n)
         (void)inportb(OPL_ADDR);
 }
 
-long music_writes;                  /* 시험용: 칩에 쓴 횟수 */
+long music_writes;                  /* for tests: number of chip writes */
 
 static void wr(int reg, int val)
 {
@@ -66,7 +66,7 @@ static void wr(int reg, int val)
     wait(35);
 }
 
-/* OPL3 의 둘째 뱅크 (없는 카드면 아무 데도 안 간다) */
+/* second bank of the OPL3 (goes nowhere on cards without one) */
 static void wr2(int reg, int val)
 {
     ++music_writes;
@@ -129,7 +129,7 @@ static uclock_t samples(long n)
     return (uclock_t)((double)n * UCLOCKS_PER_SEC / 44100.0);
 }
 
-/* SOUND.DAT 목차에서 이름을 찾아 읽는다 */
+/* find a name in the SOUND.DAT directory and load it */
 static int load(vgm_stream *s, const char *name)
 {
     unsigned char head[10], entry[20];
@@ -180,14 +180,14 @@ static void rewind_(vgm_stream *s)
     s->next = uclock();
 }
 
-/* 시각이 된 명령을 칩에 보낸다.  곡이 끝나면 0 */
+/* send commands whose time has come to the chip.  0 when the song ends */
 static int step(vgm_stream *s)
 {
     uclock_t now = uclock();
     const unsigned char *b = s->buf;
     unsigned char c;
 
-    if (now > s->next + UCLOCKS_PER_SEC / 4)    /* 오래 못 불렸으면 따라잡지 않는다 */
+    if (now > s->next + UCLOCKS_PER_SEC / 4)    /* if not called for a long time, do not catch up */
         s->next = now;
     while (now >= s->next) {
         if (s->pos >= s->len) {
@@ -196,10 +196,10 @@ static int step(vgm_stream *s)
             s->pos = s->loop;
         }
         c = b[s->pos];
-        if (c == 0x5A || c == 0x5E) {           /* OPL2 / OPL3 뱅크 0 */
+        if (c == 0x5A || c == 0x5E) {           /* OPL2 / OPL3 bank 0 */
             wr(b[s->pos + 1], b[s->pos + 2]);
             s->pos += 3;
-        } else if (c == 0x5F) {                 /* OPL3 뱅크 1 */
+        } else if (c == 0x5F) {                 /* OPL3 bank 1 */
             wr2(b[s->pos + 1], b[s->pos + 2]);
             s->pos += 3;
         } else if (c == 0x61) {
@@ -237,7 +237,7 @@ static void play(int which)
     if (!found)
         return;
     if (song != MUS_NONE)
-        reset();                        /* 앞 곡의 4-op/NEW 설정까지 지운다 */
+        reset();                        /* also clears the previous song's 4-op/NEW settings */
     song = MUS_NONE;
     if (which <= MUS_NONE || which >= MUS_COUNT)
         return;
@@ -252,7 +252,7 @@ static void play(int which)
     muted = 0;
 }
 
-/* 곡 청하기 - 같은 곡을 거듭 청하면 그대로 둔다 (끝난 짧은 곡도 다시 틀지 않는다) */
+/* request a song - requesting the same song again leaves it alone (a finished short song is not restarted either) */
 void music_want(int which)
 {
     if (which == wanted)
@@ -261,8 +261,8 @@ void music_want(int which)
     play(which);
 }
 
-/* 기다리는 곳마다 */
-long music_us, music_polls;         /* 시험용: 여기서 보낸 시간과 횟수 */
+/* at every waiting spot */
+long music_us, music_polls;         /* for tests: time spent here and call count */
 
 void music_poll(void)
 {
@@ -278,12 +278,12 @@ void music_poll(void)
         }
         return;
     }
-    if (muted) {                    /* 소리를 다시 켜면 그 곡 처음부터 */
+    if (muted) {                    /* when sound is turned back on, that song from the start */
         play(song);
         return;
     }
     if (!step(&track[song])) {
-        if (loops[song]) {                  /* 되풀이할 곡은 처음부터 다시 */
+        if (loops[song]) {                  /* looping songs start over */
             rewind_(&track[song]);
         } else {
             silence();
@@ -306,7 +306,7 @@ int music_found(void)
     return found == 1;
 }
 
-/* 이 곡이 끝까지 다 울렸나 (끝 곡을 한 번만 틀려고) */
+/* has this song played to the end (so the game-over song plays only once) */
 int music_done(int which)
 {
     return wanted == which && song == MUS_NONE;

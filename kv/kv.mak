@@ -1,66 +1,66 @@
 # ============================================================================
-#  KING'S VALLEY (왕의 계곡)  -  djgpp 빌드
+#  KING'S VALLEY  -  djgpp build
 # ----------------------------------------------------------------------------
-#  djgpp 창(dos-dev-system\djgpp.bat)에서 이 폴더로 와서
+#  In a djgpp window (dos-dev-system\djgpp.bat), go to this folder and run
 #
-#      make -f kv.mak             둘 다 만든다
-#      make -f kv.mak orig        KV.EXE     원판 그대로 (VGA 로 옮김)
-#      make -f kv.mak vga         KVVGA.EXE  개선판
-#      make -f kv.mak test        KVTEST.EXE, KVTESTV.EXE 자동 시험판 (아래)
+#      make -f kv.mak             builds both
+#      make -f kv.mak orig        KV.EXE     faithful to the original (moved to VGA)
+#      make -f kv.mak vga         KVVGA.EXE  enhanced version
+#      make -f kv.mak test        KVTEST.EXE, KVTESTV.EXE automated test builds (below)
 #      make -f kv.mak clean
 #
 #  ---------------------------------------------------------------------------
-#  KV.EXE    - 1989년 원판(B.EXE, 터보 파스칼, PKLITE 압축)을 역어셈블해 C 로
-#       옮긴 것.  게임 규칙, 스테이지, 소리, 속도는 원판 그대로이고, 원판이
-#       CGA 640x200 흑백으로 그리던 화면을 VGA 640x480(모드 12h) 가운데에
-#       한 줄을 두 줄로 늘려 보여 준다.
-#       필요한 파일 : CWSDPMI.EXE, KINGS-V.IFM (타이틀 그림), KINGS-V.DAT (스테이지)
+#  KV.EXE    - the 1989 original (B.EXE, Turbo Pascal, PKLITE-compressed) disassembled and
+#       translated to C.  Game rules, stages, sound and speed are the same as the original; the screen the
+#       original drew in CGA 640x200 monochrome is shown in the middle of VGA 640x480 (mode 12h)
+#       with every line doubled.
+#       Required files : CWSDPMI.EXE, KINGS-V.IFM (title picture), KINGS-V.DAT (stages)
 #
-#  KVVGA.EXE - 개선판.  같은 소스를 -DKVVGA 로 따로 컴파일하고 화면/음악만 바꾼다
-#       (게임 규칙과 속도는 KV.EXE 와 같다).
-#       - 256색: VESA 640x400 (없으면 640x480 가운데, 그것도 없으면 320x200).
-#         원판의 흑백 스프라이트를 모두 색칠했고 세로 해상도가 두 배다.
-#         벽 무늬 7가지는 색도 다르다 (사암, 청금석, 비취, 화강암, 자수정, 금, 흑요석).
-#         색 그림은 KV256.SPR (tools/mkspr256.py 가 원본에서 만든다)
-#       - 배경음악: 애드립(OPL2) VGM, 새로 지은 이집트풍 곡 6개를 SOUND.DAT 에 묶음
-#           타이틀, 게임(F3: 타악기만), 스테이지 깸, 죽음, 게임 끝
-#         (tools/mkmusic.py 가 만든다).  효과음은 원판대로 PC 스피커.
-#       - 게임 중 ESC: 바로 도스로.  방향키를 겹쳐 누르다 앞 키를 떼도 멈추지 않는다.
-#       필요한 파일 : CWSDPMI.EXE, KINGS-V.IFM, KINGS-V.DAT, KV256.SPR, SOUND.DAT
+#  KVVGA.EXE - enhanced version.  The same source compiled separately with -DKVVGA; only screen/music change
+#       (game rules and speed are the same as KV.EXE).
+#       - 256 colors: VESA 640x400 (else centered in 640x480, else 320x200).
+#         All the original monochrome sprites are colored and the vertical resolution is doubled.
+#         The 7 wall patterns also differ in color (sandstone, lapis lazuli, jade, granite, amethyst, gold, obsidian).
+#         Color images are in KV256.SPR (made from the original by tools/mkspr256.py)
+#       - Background music: AdLib (OPL2) VGM, 6 newly composed Egyptian-style tunes bundled in SOUND.DAT
+#           title, game (F3: percussion only), stage clear, death, game over
+#         (made by tools/mkmusic.py).  Sound effects are on the PC speaker as in the original.
+#       - ESC during the game: straight to DOS.  Holding overlapping arrow keys and releasing the first one does not stop you.
+#       Required files : CWSDPMI.EXE, KINGS-V.IFM, KINGS-V.DAT, KV256.SPR, SOUND.DAT
 #
-#  KVTEST.EXE, KVTESTV.EXE - KV.EXE / KVVGA.EXE 를 -DKV_TEST 로 컴파일한 것.  KVTEST.TXT 의 줄을 시간 순서로
-#       실행한다 (키보드 없이 DOSBox 에서 돌려 볼 때).
-#           <ms> down <스캔코드> <ASCII>    키 누름     예) 12000 down 02 31
-#           <ms> up <스캔코드>              키 뗌
-#           <ms> shot <이름>                화면을 <이름>.PBM 으로 저장 (KVTESTV 는 .PPM)
-#           <ms> set player <x> <y>         플레이어를 옮긴다
-#           <ms> set exit                   영혼석을 다 모은 것으로 하고 출구 앞으로 (스테이지 깨기 시험)
-#           <ms> quit                       끝
-#       KVTESTV 는 원판 흑백 화면(graph.c 를 shadow_* 로)도 나란히 그려서, 원판에서는 지워진
-#       움직이는 그림이 색 화면에 남으면(잔상) KVCHECK.LOG 에 적는다.
+#  KVTEST.EXE, KVTESTV.EXE - KV.EXE / KVVGA.EXE compiled with -DKV_TEST.  They run the lines of KVTEST.TXT
+#       in time order (for running in DOSBox without a keyboard).
+#           <ms> down <scancode> <ASCII>    key press   e.g.) 12000 down 02 31
+#           <ms> up <scancode>              key release
+#           <ms> shot <name>                save the screen as <name>.PBM (.PPM for KVTESTV)
+#           <ms> set player <x> <y>         move the player
+#           <ms> set exit                   treat all soul stones as collected and go before the exit (stage clear test)
+#           <ms> quit                       quit
+#       KVTESTV also draws the original monochrome screen (graph.c as shadow_*) alongside, and if a moving
+#       image already erased in the original stays on the color screen (ghost), logs it to KVCHECK.LOG.
 #
-#  소스 (괄호 안은 원본 세그먼트)
-#       kv.h       공용 선언, 원래 주소 대조표
-#       main.c     메인 프로그램 본체, 전역 변수      (0000:3B1F)
-#       title.c    타이틀, 제작진, 첫 메뉴           (0000:34AB)
-#       player.c   걷기, 사다리, 다리, 점프, 죽음    (0000:0020..3311)
-#       gamelib.c  점수판, 방 이동, 단검, 줍기, 출구 (08E2)
-#       mummy.c    미라                              (08E2:0E48)
-#       editor.c   스테이지 편집기                   (0777)
-#       data.c     데이터 세그먼트 초기값            (DS)  - tools/mkdata.py 가 만든다
-#       system.c   Crt/Dos/System 유닛 흉내, 인터럽트 처리기
-#     KV.EXE 만
-#       graph.c    Graph 유닛 + CGA.BGI 흉내 -> VGA 640x480 흑백
-#     KVVGA.EXE 만
-#       graph256.c 화면 목록으로 다시 합성하는 256색 화면
-#       musvgm.c   배경음악 - 애드립 VGM
-#  도구 (파이썬, tools/)
-#       unpklite.py  B.EXE 압축 풀기 -> B_UNP.EXE
-#       mklist.py    역어셈블 목록 -> listing.asm   (names.txt = 런타임 이름표)
-#       mkdata.py    데이터 세그먼트 -> data.c
-#       mkspr256.py  흑백 스프라이트/타이틀 색칠 -> KV256.SPR   (--preview 폴더: PNG 미리보기)
-#       mkmusic.py   애드립 곡 -> SOUND.DAT                     (--vgm: VGM 파일도)
-#       pbm2png.py   KVTEST.EXE 가 저장한 화면들 -> PNG 한 장
+#  Sources (original segment in parentheses)
+#       kv.h       shared declarations, original address table
+#       main.c     main program body, globals         (0000:3B1F)
+#       title.c    title, credits, first menu         (0000:34AB)
+#       player.c   walking, ladders, bridges, jump, death (0000:0020..3311)
+#       gamelib.c  status bar, room moves, dagger, pickups, exit (08E2)
+#       mummy.c    mummies                            (08E2:0E48)
+#       editor.c   stage editor                       (0777)
+#       data.c     data segment initial values        (DS)  - made by tools/mkdata.py
+#       system.c   Crt/Dos/System unit emulation, interrupt handlers
+#     KV.EXE only
+#       graph.c    Graph unit + CGA.BGI emulation -> VGA 640x480 monochrome
+#     KVVGA.EXE only
+#       graph256.c 256-color screen recomposed from the scene list
+#       musvgm.c   background music - AdLib VGM
+#  Tools (Python, tools/)
+#       unpklite.py  decompress B.EXE -> B_UNP.EXE
+#       mklist.py    disassembly listing -> listing.asm   (names.txt = runtime name table)
+#       mkdata.py    data segment -> data.c
+#       mkspr256.py  color monochrome sprites/title -> KV256.SPR   (--preview folder: PNG previews)
+#       mkmusic.py   AdLib tunes -> SOUND.DAT                      (--vgm: VGM files too)
+#       pbm2png.py   screens saved by KVTEST.EXE -> one PNG
 # ============================================================================
 
 CC      = gcc

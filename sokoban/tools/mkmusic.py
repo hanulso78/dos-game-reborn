@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""SOKOVGA.EXE 배경음악 - 애드립(OPL2) VGM 곡 셋을 SOUND.DAT 하나로 묶는다.
+"""SOKOVGA.EXE background music - bundles three AdLib (OPL2) VGM songs into a single SOUND.DAT.
 
-   쓰는 법 :  python tools/mkmusic.py [--vgm]     (--vgm: 들어 보기용 VGM 파일도 남긴다)
+   Usage :  python tools/mkmusic.py [--vgm]     (--vgm: also keeps VGM files for listening)
 
-   곡 (skbopl.c 의 순서와 같다)
-       SKBTITLE  타이틀, 로비, 선수 방, 엘리베이터, 메뉴   보사노바풍 라운지 곡 (되풀이)
-       SKBPLAY   판 안                                   잔잔한 A 단조 퍼즐 곡 (되풀이)
-       SKBWIN    판을 깼을 때                            원판 승리 곡(스피커 악보, DS:9BF7)의 금관 편곡
-   원판 게임에는 배경음악이 없다 (승리 곡과 발소리, 알림음만 PC 스피커로).
+   Songs (same order as in skbopl.c)
+       SKBTITLE  title, lobby, players' room, elevator, menus   bossa nova style lounge tune (loops)
+       SKBPLAY   in a level                                     calm A minor puzzle tune (loops)
+       SKBWIN    level cleared                                  brass arrangement of the original victory tune (speaker score, DS:9BF7)
+   The original game has no background music (only the victory tune, footsteps and alert sounds on the PC speaker).
 """
 import os, sys, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -17,11 +17,11 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 
 def chord(names):
-    """'F3 A3 C4 E4' -> midi 목록"""
+    """'F3 A3 C4 E4' -> list of midi notes"""
     return [midi(n) for n in names.split()]
 
 
-# ---------------------------------------------------------------- 타이틀 ---
+# ---------------------------------------------------------------- Title ---
 def song_title():
     s = Song(bpm=112, div=4)
     s.patch(0, 0, P_VIBES)
@@ -30,7 +30,7 @@ def song_title():
     s.patch(0, 3, P_PIANO)
     s.patch(0, 4, P_UPRIGHT)
     s.patch(0, 5, P_FLUTE)
-    # 한 마디 = 16 틱.  화음 (가운데 음역) 과 베이스 뿌리/5도
+    # one bar = 16 ticks.  Chords (middle register) and bass root/5th
     prog = [('F3 A3 C4 E4', 'F2', 'C3'), ('D3 F3 A3 C4', 'D2', 'A2'), ('G3 Bb3 D4 F4', 'G2', 'D3'),
             ('G3 Bb3 C4 E4', 'C2', 'G2'), ('G3 A3 C4 E4', 'A2', 'E2'), ('F#3 A3 C4 E4', 'D2', 'A2'),
             ('G3 Bb3 D4 F4', 'G2', 'C3'), ('F3 A3 D4 E4', 'F2', 'C3')]
@@ -57,14 +57,14 @@ def song_title():
         for bar, (ch, root, fifth) in enumerate(prog):
             b = t + bar * 16
             notes = chord(ch)
-            # 보사노바 피아노: 1, 2+, 4 에 짧게
+            # bossa nova piano: short hits on 1, 2+, 4
             for st, ln in ((0, 3), (6, 2), (12, 3)):
                 for k, m in enumerate(notes[:3]):
                     s.note(b + st, ln, 1 + k, m, gap=0.3)
-            # 베이스: 뿌리 - 5도 - 뿌리 - 5도
+            # bass: root - 5th - root - 5th
             for st, m in ((0, midi(root)), (6, midi(fifth)), (8, midi(root)), (14, midi(fifth))):
                 s.note(b + st, 2, 4, m, gap=0.4)
-            # 북: 큰북 1, 3+ / 테두리(작은북) 엇박 / 하이햇 8분
+            # drums: bass drum 1, 3+ / rim (snare) offbeats / hi-hat eighths
             for st in range(0, 16, 2):
                 s.drum(b + st, HH)
             s.drum(b, BD)
@@ -76,7 +76,7 @@ def song_title():
     return s
 
 
-# ---------------------------------------------------------------- 판 안 ----
+# ---------------------------------------------------------------- In a level ----
 def song_play():
     s = Song(bpm=88, div=4)
     s.patch(0, 0, P_GLOCK)
@@ -99,7 +99,7 @@ def song_play():
             notes = chord(ch)
             s.note(b, 16, 1, notes[0] + 12, gap=0.2)
             s.note(b, 16, 2, notes[2] + 12, gap=0.2)
-            # 뜯는 소리 8분 아르페지오
+            # plucked eighth-note arpeggio
             arp = [notes[0], notes[1], notes[2], notes[1] + 12 if False else notes[1]]
             for k in range(8):
                 s.note(b + k * 2, 2, 3, [notes[0], notes[1], notes[2], notes[1]][k % 4] + 12, gap=0.3)
@@ -115,9 +115,9 @@ def song_play():
     return s
 
 
-# ---------------------------------------------------------------- 승리 ----
+# ---------------------------------------------------------------- Victory ---
 def song_win():
-    """원판 스피커 악보 (음 번호 + 12 = MIDI, 48 = 8분음표) 를 금관으로"""
+    """Original speaker score (note number + 12 = MIDI, 48 = eighth note) as brass"""
     s = Song(bpm=140, div=4)
     s.patch(0, 0, P_BRASS)
     s.patch(0, 1, P_TROMB)

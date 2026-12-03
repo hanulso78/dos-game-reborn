@@ -1,6 +1,6 @@
 /* ============================================================================
- *  swtext.h  -  개선판(SOPVGA.EXE)이 게임 흐름을 알 수 있게 하는 자리
- *  원판(SOPWITH.EXE)에서는 아무것도 하지 않는다.
+ *  swtext.h  -  hooks that let the remaster (SOPVGA.EXE) follow the game flow
+ *  They do nothing in the original version (SOPWITH.EXE).
  * ========================================================================== */
 #ifndef SWTEXT_H
 #define SWTEXT_H

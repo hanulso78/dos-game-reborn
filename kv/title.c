@@ -1,5 +1,5 @@
 /* ============================================================================
- *  title.c  -  타이틀 그림, 제작진 화면, 첫 메뉴   (원본 0000:34AB)
+ *  title.c  -  title picture, credits screen, first menu   (original 0000:34AB)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,10 +7,10 @@
 #include "kv.h"
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:34AB
- *  kings-v.ifm (16384바이트 = CGA 화면 메모리 덤프) 을 읽어 타이틀을 보여 주고,
- *  kings-v.dat 의 레코드 0(스테이지별 방 수)을 읽고, BIOS 스크롤로 제작진을
- *  올린 뒤 메뉴를 돈다.  '1' 이나 '3'(시작 스테이지 고름) 이면 돌아간다.
+ *  originally 0000:34AB
+ *  Reads kings-v.ifm (16384 bytes = CGA video memory dump) and shows the title,
+ *  reads record 0 of kings-v.dat (room count per stage), scrolls the credits up with BIOS scrolling,
+ *  then runs the menu.  Returns on '1' or '3' (choose starting stage).
  * ------------------------------------------------------------------------- */
 void title_and_menu(void)
 {
@@ -27,9 +27,9 @@ void title_and_menu(void)
     fread(ifm, 1, CGA_MEM_SIZE, f);
     fclose(f);
 
-    /* 351C: 원본은 여기서 DetectGraph 로 CGA/MCGA/EGA/VGA 가 아니면 끝냈다 */
+    /* 351C: here the original quit with DetectGraph if not CGA/MCGA/EGA/VGA */
 
-    f = fopen("kings-v.dat", "rb");             /* {$I-} - 없어도 그냥 간다 */
+    f = fopen("kings-v.dat", "rb");             /* {$I-} - continue even if missing */
     if (f) {
         fread(rooms, 1, ROOM_SIZE, f);
         fclose(f);
@@ -40,11 +40,11 @@ void title_and_menu(void)
     graph_from_cga(ifm, CGA_MEM_SIZE);          /* Move(ifm, Mem[$B800:0], $4000) */
     crt_delay(3000);
 
-    /* 35CC: 한 줄(8픽셀)씩 올리며 제작진 */
+    /* 35CC: credits, scrolling up one line (8 pixels) at a time */
     FOR_TO(scratch, 1, 25) {
         graph_bios_scroll_up(1, 0, 0, 24, 79, 0);
 #ifdef KVVGA
-        /* (KVVGA) 한 줄씩 일찍 올려 위로 당기고, 아래에 256색 판 만든 이를 더한다 */
+        /* (KVVGA) scroll one line earlier to pull it up, and add the 256-color version's author at the bottom */
         switch (scratch) {
         case 5:  draw_text(10, 18, "staff");                          break;
         case 8:  draw_text(0, 18, "art design and main programmer");  break;
@@ -76,7 +76,7 @@ void title_and_menu(void)
         crt_delay(100);
     }
 
-    /* 3718: 메뉴 */
+    /* 3718: menu */
     do {
         graph_clear_device();
         stage = 1;
@@ -97,7 +97,7 @@ void title_and_menu(void)
             draw_text(5, 2, "stage");
             graph_rectangle(0, 0, 0x27F, 0xC7);
             for (;;) {
-                scratch = 11;                   /* 입력 칸 */
+                scratch = 11;                   /* input field */
                 stage = 0;
                 do {
                     c = crt_readkey();
@@ -110,7 +110,7 @@ void title_and_menu(void)
                     if (c == 8 && scratch > 11) {           /* Backspace */
                         scratch--;
                         graph_set_color(0);
-                        /* 3831: 바이트로 잘려서 둘째 자리부터는 한 줄도 안 지운다 (원본 그대로) */
+                        /* 3831: truncated to a byte, so from the second digit on not a single line is cleared (as in the original) */
                         hi = (uint8_t)(scratch * 20 + 20);
                         FOR_TO(loop_j, (uint8_t)(scratch * 20), hi)
                             graph_line(loop_j, 20, loop_j, 30);
@@ -119,7 +119,7 @@ void title_and_menu(void)
                     }
                 } while (c != 13);
 
-                /* 389A: 1 이거나 앞 스테이지가 있으면 된다 */
+                /* 389A: OK if it is 1 or the previous stage exists */
                 if (stage >= 1 && (stage <= 1 ||
                     (STAGE_ROOMS(stage - 1) >= 1 && STAGE_ROOMS(stage - 1) <= 9)))
                     break;

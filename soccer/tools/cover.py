@@ -1,8 +1,8 @@
-# 실행 경로 모으기: 에뮬레이터를 키 대본대로 돌리며 기본 블록 시작점(LOADSEG 기준 선형, 세그먼트)을 모은다
-#   python tools/cover.py 대본.txt 틱수 [결과.txt]
-#   대본: "틱 스캔코드" 줄 (스캔코드 16진, 떼기는 80 더한 값) 또는 "틱 +키이름" (누르고 8틱 뒤 뗌)
-#   결과: tools/_cover_<game>.txt 에 "SSSS:OOOO" 줄을 더한다 (합집합)
-#   덤: 코드로 실행된 바이트에 쓴 적이 있으면 (자기 수정 코드) 알린다
+# Collect execution paths: runs the emulator from a key script and collects basic block starts (linear relative to LOADSEG, segment)
+#   python tools/cover.py script.txt ticks [result.txt]
+#   script: "tick scancode" lines (hex scancode, release is +80) or "tick +keyname" (press, release 8 ticks later)
+#   result: "SSSS:OOOO" lines are added to tools/_cover_<game>.txt (union)
+#   bonus: reports writes to bytes that were executed as code (self-modifying code)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image

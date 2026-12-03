@@ -1,10 +1,10 @@
-/* sound.c - PC 스피커 효과음과 음악  (원본 CS:0339..03F3, 7227..8001)
+/* sound.c - PC speaker sound effects and music  (original CS:0339..03F3, 7227..8001)
  *
- * 스피커는 타이머 2 (포트 42)를 들리지 않는 높은 음(28h)으로 두고,
- * 타이머 인터럽트(0 번 채널, 음악의 높이에 맞춰 속도를 바꾼다)가 포트 61 의
- * 비트 1 을 켜고 끄는 방식(펄스 폭 = 소리 크기)으로 음악을 낸다.
- * 효과음은 타이머 2 의 높이를 바꿔 낸다.
- * 소리 상태는 약 72.8 Hz 로 도는 soundint (7227) 가 바꾼다.
+ * The speaker keeps timer 2 (port 42) at an inaudible high pitch (28h),
+ * and the timer interrupt (channel 0, whose rate changes with the music pitch) produces the music
+ * by toggling bit 1 of port 61 (pulse width = volume).
+ * Sound effects change the pitch of timer 2.
+ * The sound state is changed by soundint (7227), which runs at about 72.8 Hz.
  */
 #include "dig.h"
 #include "game.h"
@@ -12,19 +12,19 @@
 #include "mus.h"
 #endif
 
-#define snd_mode    DW(0x248)      /* 인터럽트 안의 스피커 방식 0 끔 1 펄스 2 뒤집기 */
-#define snd_rate    DU(0x24a)      /* soundint 를 부르는 누적값 */
+#define snd_mode    DW(0x248)      /* speaker mode inside the interrupt: 0 off 1 pulse 2 toggle */
+#define snd_rate    DU(0x24a)      /* accumulator for calling soundint */
 #define snd_acc     DU(0x24c)
 #define snd_tick    DB(0x24e)
-#define snd_pulse   DW(0x24f)      /* 펄스 폭 (loop 횟수) */
+#define snd_pulse   DW(0x24f)      /* pulse width (loop count) */
 #define snd_oldvec  DU(0x251)
 
-#define soundflag   DW(0x4566)     /* 소리 켬 */
+#define soundflag   DW(0x4566)     /* sound on */
 #define timerhooked DW(0x4568)
-#define spkrmode    DW(0x456a)     /* 1 = 인터럽트 방식 */
+#define spkrmode    DW(0x456a)     /* 1 = interrupt mode */
 #define t0mode      DW(0x456c)
-#define t2val       DW(0x456e)     /* 타이머 2 값 (효과음 높이) */
-#define t0val       DW(0x4570)     /* 타이머 0 값 (음악 높이) */
+#define t2val       DW(0x456e)     /* timer 2 value (sound effect pitch) */
+#define t0val       DW(0x4570)     /* timer 0 value (music pitch) */
 #define pulsewidth  DW(0x4572)
 #define soundpause  DW(0x45d2)
 
@@ -34,14 +34,14 @@ static void soundddieoff(void);
 u8 inp_(u16 port) { return sys_in(port); }
 void outp_(u16 port, u8 v) { sys_out(port, v); }
 
-/* 7FD5: 타이머 2 */
+/* 7FD5: timer 2 */
 void sound_setfreq(u16 f)
 {
     outp_(0x42, f & 0xff);
     outp_(0x42, f >> 8);
 }
 
-/* 7FA2: 소리를 켰을 때만 */
+/* 7FA2: only when sound is on */
 void sound_setfreq_on(u16 f)
 {
     if (soundflag) {
@@ -50,7 +50,7 @@ void sound_setfreq_on(u16 f)
     }
 }
 
-/* 7E7C: 인터럽트 방식을 끄고 타이머 2 로 소리 */
+/* 7E7C: turn off interrupt mode and sound via timer 2 */
 void soundoff_(void)
 {
     if (spkrmode == 1) {
@@ -60,7 +60,7 @@ void soundoff_(void)
     }
 }
 
-/* 7EB8: 인터럽트 방식 */
+/* 7EB8: interrupt mode */
 static void soundon_(void)
 {
     snd_mode = t0mode;
@@ -70,7 +70,7 @@ static void soundon_(void)
     }
 }
 
-/* 7DD9: 음악 높이에 맞춰 타이머 0 속도를 바꾼다 */
+/* 7DD9: change the timer 0 rate to match the music pitch */
 static void setsoundmode(void)
 {
     if (!soundflag)
@@ -94,7 +94,7 @@ static void setsoundmode(void)
     soundon_();
 }
 
-/* 0339: 타이머 인터럽트를 게임 처리로 (디스켓 모터도 끈다) */
+/* 0339: timer interrupt to the game handler (also turns off the diskette motor) */
 static void hooktimer(void)
 {
     sys_hook_timer(1);
@@ -136,9 +136,9 @@ void sound_restoretimer(void)
     outp_(0x40, 0x80);
 }
 
-/* 7CC9 (쓰지 않음): 스피커 끄기 */
+/* 7CC9 (unused): speaker off */
 
-/* 7D10: 소리 준비 */
+/* 7D10: sound setup */
 void soundinit(void)
 {
     outp_(0x43, 0xb6);
@@ -164,9 +164,9 @@ void soundinit(void)
     outp_(0x40, 0x40);
 }
 
-/* ---------------- 효과음 (켜기 / 끄기 / 틀마다) ---------------- */
+/* ---------------- sound effects (start / stop / every frame) ---------------- */
 
-/* 7430 / 7441 / 744E: 금자루 떨어짐 */
+/* 7430 / 7441 / 744E: gold bag falling */
 void soundfall(void)       { DW(0x4576) = 1000; DW(0x4578) = 1; }
 void soundfalloff(void)    { DW(0x457c) = 0; DW(0x4578) = 0; }
 static void soundfallupdate(void)
@@ -187,7 +187,7 @@ static void soundfallupdate(void)
     }
 }
 
-/* 7497 / 74BC / 74C7: 금자루 깨짐 */
+/* 7497 / 74BC / 74C7: gold bag breaking */
 void soundbreak(void)
 {
     DW(0x4596) = 3;
@@ -207,7 +207,7 @@ static void soundbreakupdate(void)
         DW(0x4594) = 0;
 }
 
-/* 74EC / 7559 / 7564: 금자루 흔들림 */
+/* 74EC / 7559 / 7564: gold bag wobbling */
 static void soundwobbleupdate(void)
 {
     if (!DW(0x457e))
@@ -224,7 +224,7 @@ static void soundwobbleupdate(void)
 void soundwobble(void)     { DW(0x457e) = 1; }
 void soundwobbleoff(void)  { DW(0x4580) = 0; DW(0x457e) = 0; }
 
-/* 7571 / 7582 / 758F: 총알 */
+/* 7571 / 7582 / 758F: bullet */
 void soundfire(void)       { DW(0x4584) = 500; DW(0x4582) = 1; }
 void soundfireoff(void)    { DW(0x4586) = 0; DW(0x4582) = 0; }
 static void soundfireupdate(void)
@@ -241,7 +241,7 @@ static void soundfireupdate(void)
         DW(0x4586)++;
 }
 
-/* 75E6 / 7600 / 760B: 총알 터짐 */
+/* 75E6 / 7600 / 760B: bullet explosion */
 void soundexplode(void)
 {
     DW(0x4590) = 1500;
@@ -263,7 +263,7 @@ static void soundexplodeupdate(void)
         DW(0x458e) = 0;
 }
 
-/* 7646 / 7651 / 765E: 보너스 */
+/* 7646 / 7651 / 765E: bonus */
 void soundbonus(void)      { DW(0x4588) = 1; }
 void soundbonusoff(void)   { DW(0x458a) = 0; DW(0x4588) = 0; }
 static void soundbonusupdate(void)
@@ -278,7 +278,7 @@ static void soundbonusupdate(void)
         t2val = 0x5e9;
 }
 
-/* 76C1 / 76CC / 76D7: 에메랄드 하나 */
+/* 76C1 / 76CC / 76D7: one emerald */
 static void soundemoff(void) { DW(0x459c) = 0; }
 void soundem(void)           { DW(0x459c) = 1; }
 static void soundemupdate(void)
@@ -289,7 +289,7 @@ static void soundemupdate(void)
     }
 }
 
-/* 76EC / 76F7 / 779B: 에메랄드를 잇달아 먹으면 음이 올라간다 */
+/* 76EC / 76F7 / 779B: eating emeralds in a row raises the pitch */
 static void soundemeraldoff(void) { DW(0x45a0) = 0; }
 void soundemerald(i16 emocttime)
 {
@@ -325,7 +325,7 @@ static void soundemeraldupdate(void)
         soundemeraldoff();
 }
 
-/* 77FC / 7807 / 782A: 금 */
+/* 77FC / 7807 / 782A: gold */
 static void soundgoldoff(void) { DW(0x45be) = 0; }
 void soundgold(void)
 {
@@ -354,7 +354,7 @@ static void soundgoldupdate(void)
     DW(0x45c4) -= DW(0x45c4) >> 4;
 }
 
-/* 7886 / 7891 / 78AE: 몬스터 먹음 */
+/* 7886 / 7891 / 78AE: monster eaten */
 static void soundeatmoff(void) { DW(0x45a6) = 0; }
 void soundeatm(void)
 {
@@ -384,12 +384,12 @@ static void soundeatmupdate(void)
         DW(0x45a6) = 0;
 }
 
-/* 7928 / 7933 / 794A: 디거가 죽음 */
+/* 7928 / 7933 / 794A: digger dies */
 static void soundddieoff(void) { DW(0x45ae) = 0; }
 void soundddie(void)
 {
     DW(0x45b0) = 0;
-    DW(0x45b2) = bonus_imm[3];     /* 원래 1000. 로더가 보너스 점수로 잘못 바꿔 넣는 자리 */
+    DW(0x45b2) = bonus_imm[3];     /* originally 1000.  A spot the loader mistakenly patches with the bonus score */
     DW(0x45ae) = 1;
 }
 static void soundddieupdate(void)
@@ -410,7 +410,7 @@ static void soundddieupdate(void)
     t2val = DW(0x45b2);
 }
 
-/* 7A00 / 7A0B / 7A1C: 목숨 늘어남 */
+/* 7A00 / 7A0B / 7A1C: extra life */
 static void soundlifeoff(void) { DW(0x45b4) = 0; }
 void soundlife(void)           { DW(0x45b6) = 0x60; DW(0x45b4) = 1; }
 static void soundlifeupdate(void)
@@ -423,7 +423,7 @@ static void soundlifeupdate(void)
         DW(0x45b4) = 0;
 }
 
-/* 7A63: 음악 멈춤 */
+/* 7A63: stop music */
 void musicoff(void)
 {
     DW(0x45c8) = 0;
@@ -433,7 +433,7 @@ void musicoff(void)
 #endif
 }
 
-/* 7A70: 음악 (0 보너스, 1 게임, 2 죽음) */
+/* 7A70: music (0 bonus, 1 game, 2 death) */
 void music(i16 tune)
 {
     DW(0x45ca) = tune;
@@ -454,11 +454,11 @@ void music(i16 tune)
     if (tune == 2)
         soundddieoff();
 #ifdef DIGVGA
-    mus_play(tune);                     /* 애드립 편곡 (mus.c) */
+    mus_play(tune);                     /* AdLib arrangement (mus.c) */
 #endif
 }
 
-/* 7B02: 음악 한 걸음 */
+/* 7B02: one music step */
 static void musicupdate(void)
 {
     u16 si;
@@ -505,20 +505,20 @@ static void musicupdate(void)
     if (DW(0x45e2) >= DW(0x45dc))
         DW(0x45e0) = 2;
     switch (DW(0x45e0)) {
-    case 0:                                 /* 올라감 */
+    case 0:                                 /* attack */
         if (pulsewidth + DW(0x45d6) >= DW(0x45d4)) {
             DW(0x45e0) = 1;
             pulsewidth = DW(0x45d4);
         } else
             pulsewidth += DW(0x45d6);
         break;
-    case 1:                                 /* 버팀 */
+    case 1:                                 /* sustain */
         if (pulsewidth - DW(0x45da) <= DW(0x45d8))
             pulsewidth = DW(0x45d8);
         else
             pulsewidth -= DW(0x45da);
         break;
-    case 2:                                 /* 사라짐 */
+    case 2:                                 /* release */
         if (pulsewidth - DW(0x45de) <= 1)
             pulsewidth = 1;
         else
@@ -529,7 +529,7 @@ static void musicupdate(void)
         t0val = 0x7d00;
 }
 
-/* 72D7: 모든 소리 멈춤 */
+/* 72D7: stop all sound */
 void soundstop(void)
 {
     soundfalloff();
@@ -551,7 +551,7 @@ void soundstop(void)
 void soundpauseon(void)  { soundpause = 1; }
 void soundpauseoff(void) { soundpause = 0; }
 
-/* 7227: 소리 한 걸음 (타이머 인터럽트에서 약 72.8 Hz) */
+/* 7227: one sound step (about 72.8 Hz from the timer interrupt) */
 void soundint(void)
 {
     if (g_soundon && !soundflag) {
@@ -571,7 +571,7 @@ void soundint(void)
         musicupdate();
 #ifdef DIGVGA
     if (mus_active())
-        t0val = 0x7d00;                 /* 음악은 애드립이 울린다: 스피커 음악만 끈다 */
+        t0val = 0x7d00;                 /* music is played by AdLib: turn off only the speaker music */
 #endif
     soundemeraldupdate();
     soundwobbleupdate();
@@ -593,7 +593,7 @@ void soundint(void)
     sound_setfreq_on(t2val);
 }
 
-/* 0397: 타이머 인터럽트 */
+/* 0397: timer interrupt */
 void timer_isr(void)
 {
     u32 s;
@@ -614,7 +614,7 @@ void timer_isr(void)
     }
 }
 
-/* 7351: 판을 깬 음악 한 걸음 */
+/* 7351: one step of the level-cleared music */
 static void levdoneupdate(void)
 {
     static const u16 tab[11] = { 0x8e8, 0x712, 0x5f2, 0x7f0, 0x6ac, 0x54c, 0x712, 0x5f2, 0x4b8, 0x474, 0x474 };
@@ -642,7 +642,7 @@ static void levdoneupdate(void)
     }
 }
 
-/* 7310: 판을 깬 음악 (끝날 때까지 기다린다) */
+/* 7310: level-cleared music (waits until it ends) */
 void soundlevdone(void)
 {
     u8 last = 0;
@@ -652,7 +652,7 @@ void soundlevdone(void)
     DW(0x45b8) = 1;
     soundpause = 1;
     for (;;) {
-        sys_idle();                         /* 고리 머리 (732E) 마다 */
+        sys_idle();                         /* at every loop head (732E) */
         if (!DW(0x45b8))
             break;
         if (snd_tick == last)

@@ -1,5 +1,5 @@
-# DLOAD.EXE (PKLITE 압축) 를 unicorn 으로 풀어 DIGGER.BIN (MZ) 을 만든다.
-#   두 세그먼트에 적재해 풀어 본 뒤 달라진 워드 = 재배치 항목.
+# Unpack DLOAD.EXE (PKLITE-compressed) with unicorn to produce DIGGER.BIN (MZ).
+#   Load it at two segments, unpack both, and the words that differ = relocation entries.
 #   python tools/unpklite.py
 import struct, os, sys
 from unicorn import *
@@ -49,11 +49,11 @@ A, B = 0x1000, 0x2000
 ma, sa = run(A)
 mb, sb = run(B)
 print('stop', sa['stop'], 'trans', [(hex(c - A), hex(i)) for c, i in sa['trans']])
-# 마지막 전이 = 원래 진입점
+# last transfer = original entry point
 ecs, eip = sa['trans'][-1]
 ecs -= A
 NT = len(sa['trans'])
-# 원래 진입점에서 멈추도록 다시 (첫 int 전 코드가 메모리를 건드리면 안 되니)
+# run again stopping at the original entry point (code before the first int must not touch memory)
 def run_to(loadseg, target):
     mu = Uc(UC_ARCH_X86, UC_MODE_16)
     mu.mem_map(0, 0x110000)
@@ -98,10 +98,10 @@ for i in range(0, N - 1):
     if wa != wb:
         if (wb - wa) & 0xFFFF == B - A:
             rel.append(i)
-# 풀린 이미지 끝: 0 이 아닌 마지막 바이트
+# end of the unpacked image: last nonzero byte
 last = max(i for i in range(N) if da[i])
 print('last nonzero', hex(last), 'relocs', len(rel))
-# 겹치는 재배치(i, i+1) 걸러내기
+# filter out overlapping relocations (i, i+1)
 out = []
 for r in rel:
     if out and r == out[-1] + 1:

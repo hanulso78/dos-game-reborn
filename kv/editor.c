@@ -1,16 +1,16 @@
 /* ============================================================================
- *  editor.c  -  스테이지 편집기   (원본 편집기 유닛 0777:01A7)
+ *  editor.c  -  stage editor   (original editor unit 0777:01A7)
  * ----------------------------------------------------------------------------
- *  kings-v.dat = 550바이트 레코드 파일
- *      레코드 0          스테이지별 방 수 (STAGE_ROOMS)
- *      레코드 1..        스테이지 1 의 방들, 스테이지 2 의 방들, ... 차례로
- *  스테이지 s 의 첫 방 = 1 + (스테이지 1..s-1 의 방 수 합).
- *  방 1 레코드의 21번 열(room_grid)이 3x3 배치표 'a'..'i' -> 방 번호다.
+ *  kings-v.dat = file of 550-byte records
+ *      record 0          number of rooms per stage (STAGE_ROOMS)
+ *      records 1..       rooms of stage 1, rooms of stage 2, ... in order
+ *  first room of stage s = 1 + (sum of room counts of stages 1..s-1).
+ *  Column 21 of room 1's record (room_grid) is the 3x3 layout 'a'..'i' -> room number.
  *
- *  편집 키
- *      화살표   커서 이동 (F2 켜짐: 떠나는 칸에 타일을 찍음, F5 켜짐: 떠나는 칸을 지움)
- *      F1 타일 놓기, F3/F4 다음/이전 타일, F9 방 전체 지우기, Space 지우기,
- *      a..i 방 바꾸기, ESC 저장하고 끝
+ *  Editor keys
+ *      arrows   move cursor (F2 on: stamp the tile on the cell being left, F5 on: erase the cell being left)
+ *      F1 place tile, F3/F4 next/previous tile, F9 clear whole room, Space erase,
+ *      a..i switch room, ESC save and quit
  * ========================================================================== */
 #include <stdio.h>
 #include <string.h>
@@ -19,7 +19,7 @@
 
 static FILE *dat;
 
-/* 터보 파스칼 {$I+} 파일 입출력 - 실패하면 런타임 오류로 끝난다 */
+/* Turbo Pascal {$I+} file I/O - a failure ends with a runtime error */
 static void dat_reset(void)
 {
     dat = fopen("kings-v.dat", "r+b");
@@ -51,13 +51,13 @@ static void dat_close(void)
     dat = NULL;
 }
 
-/* 커서 = 고른 타일을 XOR 로 그린 것 */
+/* Cursor = the selected tile drawn with XOR */
 static void draw_cursor(int x, int y, int tile)
 {
     graph_put_image(x << 5, y << 3, SPR(editor_tiles[tile]), PUT_XOR);
 }
 
-/* 32픽셀 폭, n 줄을 검정 선으로 지운다 */
+/* Clear 32 pixels wide, n lines, with black lines */
 static void clear_cell_lines(int x, int y, int n)
 {
     int i;
@@ -90,7 +90,7 @@ static void draw_room_title(char letter)
     draw_text(5, 20, line);
 }
 
-/* 스테이지 번호 입력 칸의 숫자 지우기 */
+/* Clear the digits in the stage number input field */
 static void erase_input(int from, int to)
 {
     int x;
@@ -103,7 +103,7 @@ static void erase_input(int from, int to)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 0777:01A7
+ *  originally 0777:01A7
  * ------------------------------------------------------------------------- */
 void stage_editor(void)
 {
@@ -112,7 +112,7 @@ void stage_editor(void)
     uint8_t key, paint, erase;
     char chr[2] = { 0, 0 };
 
-    /* 01AE: 스프라이트를 처음부터 다시 */
+    /* 01AE: sprites from scratch again */
     tune_pos = 0xFFFF;
     for (i = 0x00; i <= 0x32; i++) { SPR(i)[0] = 0x1F; SPR(i)[1] = 0; SPR(i)[2] = 0x0F; SPR(i)[3] = 0;
         for (j = 1; j <= 0x40; j++) { tune_pos++; SPR(i)[3 + j] = sprite_bits[tune_pos]; } }
@@ -129,7 +129,7 @@ void stage_editor(void)
     memmove(SPR(SPR_BRIDGE), SPR(0x33), SPRITE_REC);
     memmove(SPR(0x33), SPR(0x6F), SPRITE_REC);
 
-    /* 0422: 스테이지 목록을 읽는다.  파일이 없으면 만든다 */
+    /* 0422: read the stage list.  Create the file if it does not exist */
     for (i = 0; i <= 21; i++)
         for (j = 0; j <= 24; j++)
             rooms[i * ROOM_ROWS_ALL + j] = 0;
@@ -162,7 +162,7 @@ edit_another:
     graph_rectangle(0, 0, 0x27F, 0xC7);
 
 enter_stage:
-    /* 058A: 스테이지 번호 */
+    /* 058A: stage number */
     col = 11;
     stage = 0;
     do {
@@ -182,17 +182,17 @@ enter_stage:
 
     key = ' ';
     if (stage > 1 && !(STAGE_ROOMS(stage - 1) >= 1 && STAGE_ROOMS(stage - 1) <= 9)) {
-        erase_input(220, 500);                  /* 앞 스테이지가 없으면 다시 */
+        erase_input(220, 500);                  /* ask again if the previous stage does not exist */
         goto enter_stage;
     }
 
-    /* 06D3: 벽 무늬 */
+    /* 06D3: wall pattern */
     col = ((stage - 1) / 10) % 7;
     memmove(SPR(0x33), SPR(col * 4 + 0x6F), SPRITE_REC);
     for (i = 1; i <= 3; i++)
         memmove(SPR(i + 0x34), SPR(col * 4 + 0x6F + i), SPRITE_REC);
 
-    /* 0756: 있는 스테이지면 방들을 읽는다 */
+    /* 0756: for an existing stage, read its rooms */
     col = 1;
     if (STAGE_ROOMS(stage) >= 1 && STAGE_ROOMS(stage) <= 9) {
         if (stage > 1)
@@ -208,7 +208,7 @@ enter_stage:
     }
 
 new_stage:
-    /* 0889: 방 수와 배치 */
+    /* 0889: room count and layout */
     draw_text(5, 4, "number of rooms");
     do {
         key = crt_readkey();
@@ -236,7 +236,7 @@ new_stage:
     col = 3;
     key = ' ';
     n = STAGE_ROOMS(stage);
-    for (k = 1; k <= n; k++) {                  /* 잘못 누른 키도 한 번으로 센다 */
+    for (k = 1; k <= n; k++) {                  /* a wrong key also counts as one */
         key = crt_readkey();
         if (key >= 'a' && key <= 'i') {
             col += 2;
@@ -260,7 +260,7 @@ new_stage:
         goto new_stage;
 
 save_list:
-    /* 0B78: 스테이지 목록을 파일 처음에 쓴다 */
+    /* 0B78: write the stage list at the start of the file */
     dat_reset();
     dat_write(rooms);
     dat_close();
@@ -276,13 +276,13 @@ save_list:
     do
         i++;
     while (!(room_grid[i] >= 1 && room_grid[i] <= 9));
-    cur_room = (uint8_t)i;                      /* 방 번호가 아니라 글자 번호를 넣는다 (원본 그대로) */
+    cur_room = (uint8_t)i;                      /* stores the letter index, not the room number (as in the original) */
     start_room = (uint8_t)i;
     draw_room_title((char)(i + 0x60));
     draw_room();
     draw_cursor(cur_x, cur_y, tile);
 
-    /* 0D3C: 편집 */
+    /* 0D3C: edit */
     do {
         key = crt_readkey();
         if (key == 0) {
@@ -315,7 +315,7 @@ save_list:
                     if (++cur_y > 23) cur_y = 0;
                 }
                 draw_cursor(cur_x, cur_y, tile);
-            } else if (key == SC_F1) {          /* 타일 놓기 */
+            } else if (key == SC_F1) {          /* place tile */
                 graph_put_image(cur_x << 5, cur_y << 3, SPR(editor_tiles[tile]), PUT_COPY);
                 draw_cursor(cur_x, cur_y, tile);
                 ROOM_CELL(cur_x, cur_y) = editor_tiles[tile];
@@ -331,14 +331,14 @@ save_list:
                 draw_cursor(cur_x, cur_y, tile);
             } else if (key == 0x3F) {           /* F5 */
                 erase = !erase;
-            } else if (key == 0x43) {           /* F9: 방 지우기 (뷰포트는 되돌리지 않는다) */
+            } else if (key == 0x43) {           /* F9: clear room (viewport is not restored) */
                 graph_set_viewport(0, 0, 0x27F, 0xC0, 1);
                 graph_clear_viewport();
                 for (i = 0; i < ROOM_COLS; i++)
                     for (j = 0; j < ROOM_ROWS; j++)
                         ROOM_CELL(i, j) = T_EMPTY;
             }
-        } else if (key == ' ') {                /* 지우기 */
+        } else if (key == ' ') {                /* erase */
             if (IN(editor_tiles[tile], 51, 52, 53, 54, 175)) {
                 clear_cell_lines(cur_x, cur_y, 7);
                 ROOM_CELL(cur_x, cur_y) = T_EMPTY;
@@ -348,7 +348,7 @@ save_list:
                 ROOM_CELL(cur_x, cur_y + 1) = T_EMPTY;
             }
             draw_cursor(cur_x, cur_y, tile);
-        } else if (key >= 'a' && key <= 'i') {  /* 방 바꾸기 */
+        } else if (key >= 'a' && key <= 'i') {  /* switch room */
             if (room_grid[key - 0x60] >= 1 && room_grid[key - 0x60] <= 9) {
                 graph_clear_device();
                 start_room = (uint8_t)(key - 0x60);
@@ -364,7 +364,7 @@ save_list:
         }
     } while (key != 0x1B);
 
-    /* 150E: ESC - 방들을 제자리에 쓴다 */
+    /* 150E: ESC - write the rooms back in place */
     dat_reset();
     dat_read(rooms);
     col = 1;

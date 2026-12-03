@@ -1,14 +1,14 @@
 # ============================================================================
-#  MICROPROSE SOCCER (Designer Software 1989 IBM 판) - djgpp 빌드
+#  MICROPROSE SOCCER (Designer Software 1989 IBM version) - djgpp build
 # ----------------------------------------------------------------------------
-#      make -f soc.mak            SOCCER.EXE (원판을 옮긴 것 그대로, EGA 색)
-#      make -f soc.mak vga        SOCVGA.EXE (256색 개선판, SOCVGA.DAT 필요)
+#      make -f soc.mak            SOCCER.EXE (straight port of the original, EGA colors)
+#      make -f soc.mak vga        SOCVGA.EXE (256-color remaster, needs SOCVGA.DAT)
 #      make -f soc.mak clean
 # ============================================================================
 
 CC      = gcc
 CFLAGS  = -O2 -march=i386 -mtune=i486 -Wall -Wno-unused-label -Wno-unused-variable -Wno-unused-but-set-variable -fno-strict-aliasing
-# 옮긴 코드는 함수 하나가 커서 -O1 (hhmack: -O2 가 오히려 느렸다)
+# The translated code is one huge function, so -O1 (hhmack: -O2 was actually slower)
 CODEFLAGS = -O1 -march=i386 -mtune=i486 -w -fno-strict-aliasing
 
 ORIG    = soc_in.o soc_out.o socimg_in.o socimg_out.o socrt.o vga.o socfast.o sys_dos.o

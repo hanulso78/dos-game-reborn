@@ -1,8 +1,8 @@
-/* hosttest.c - C 판을 윈도에서 돌려 tools/emu.py 와 대조하는 플랫폼
+/* hosttest.c - platform that runs the C version on Windows for comparison with tools/emu.py
  *
- *   hosttest [-k 키파일] [-t 기록파일] [-n 폴수] [-s 그림접두 -S 폴,폴..]
- *     키 파일: 줄마다 "폴번호 스캔코드(16진)"  (emu.py 와 같다)
- *     기록: 폴마다 "번호 주소 AX BX CX DX SI DI BP SP crc(1000:0000 64K) crc(B800 16K)"
+ *   hosttest [-k keyfile] [-t logfile] [-n polls] [-s imageprefix -S poll,poll..]
+ *     key file: per line "pollno scancode(hex)"  (same as emu.py)
+ *     log: per poll "number address AX BX CX DX SI DI BP SP crc(1000:0000 64K) crc(B800 16K)"
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,7 +30,7 @@ static uint32_t crc32(const uint8_t *p, long n)
 
 static void shot(const char *fn)
 {
-    /* 320x200 BMP (CGA 4색, 밝은 팔레트 1) */
+    /* 320x200 BMP (CGA 4 colors, bright palette 1) */
     static const uint8_t pal[4][3] = {{0, 0, 0}, {85, 255, 255}, {255, 85, 255}, {255, 255, 255}};
     FILE *f = fopen(fn, "wb");
     int x, y;
@@ -51,8 +51,8 @@ static void shot(const char *fn)
 
 #ifdef HHVGA
 #include "../vga.h"
-/* 합성한 VGA 화면을 BMP 로 + CGA 화면과 다른 화소 수 (--plain 그림일 때 검증) */
-static uint8_t vfb[64000];          /* 화면 버퍼 하나를 모두 같이 쓴다 */
+/* composited VGA screen to BMP + number of pixels differing from the CGA screen (check with --plain pictures) */
+static uint8_t vfb[64000];          /* one screen buffer shared by everything */
 
 static void vshot(const char *fn)
 {
@@ -146,13 +146,13 @@ int kbd_poll(uint16_t at)
     }
 #endif
 #ifdef HHVGA
-    {   /* HHSTALE=1: 폴마다 "조금씩 고쳐 그린 화면" 과 "처음부터 다시 그린 화면" 을 견준다
-           (부분 갱신이 빠뜨린 자리 = 화면에 남는 찌꺼기를 잡는다) */
+    {   /* HHSTALE=1: at every poll, compare the "incrementally patched screen" with a "screen redrawn from scratch"
+           (catches spots partial updates missed = leftovers on screen) */
         static int stale = -1;
         static uint8_t keep[64000];
         if (stale < 0)
             stale = getenv("HHSTALE") != 0;
-        {   /* HHBUDGET=n: 도스판처럼 한 장에 다시 그릴 줄 수를 묶는다 */
+        {   /* HHBUDGET=n: limit rows redrawn per frame like the DOS build */
             static int budget = -1;
             if (budget < 0)
                 budget = getenv("HHBUDGET") ? atoi(getenv("HHBUDGET")) : 0;
@@ -166,17 +166,17 @@ int kbd_poll(uint16_t at)
             static uint8_t ref[64000];
             static long run_len, run_max;
             int save = vga_budget;
-            vga_compose(vfb);                   /* 평소처럼 (바뀐 곳만) */
+            vga_compose(vfb);                   /* as usual (changed parts only) */
             memcpy(keep, vfb, sizeof keep);
-            vga_budget = 200;                   /* 기준: 예산 없이 온 화면을 처음부터 (딴 버퍼에) */
-            vga_dirty_push();                   /* 미뤄 둔 줄 표시를 잃지 않게 */
+            vga_budget = 200;                   /* reference: whole screen from scratch with no budget (into another buffer) */
+            vga_dirty_push();                   /* so deferred row marks are not lost */
             vga_dirty_all();
             vga_compose(ref);
             vga_dirty_all();
             vga_compose(ref);
             vga_dirty_push();
             vga_budget = save;
-            memcpy(vfb, keep, sizeof keep);     /* 조금씩 고쳐 그린 화면을 그대로 이어간다 */
+            memcpy(vfb, keep, sizeof keep);     /* continue with the incrementally patched screen */
             {
                 int q, dd = 0;
                 for (q = 0; q < 64000; q++)
@@ -206,7 +206,7 @@ int kbd_poll(uint16_t at)
             }
         }
     }
-    {   /* HHBENCH=1: 게임이 실제로 하듯 폴마다 합성 (속도 재기) */
+    {   /* HHBENCH=1: composite at every poll as the game really does (speed measurement) */
         static int bench = -1;
         extern long bench_rows, bench_n;
         if (bench < 0)
@@ -238,7 +238,7 @@ int kbd_poll(uint16_t at)
                 fclose(f);
             }
         }
-    if (rseed) {                    /* -r 씨앗: 무작위 키 (폴마다 2%) */
+    if (rseed) {                    /* -r seed: random keys (2% per poll) */
         static const uint8_t RK[] = {0x48, 0x50, 0x4B, 0x4D, 0x39, 0x4B, 0x4D, 0x4B, 0x4D, 0x39, 0x48, 0x50, 0x02};
         rseed = rseed * 1103515245u + 12345u;
         if (((rseed >> 16) % 100) < 3) {
@@ -249,7 +249,7 @@ int kbd_poll(uint16_t at)
     while (ki < nk && kp[ki] < npoll) ki++;
     while (ki < nk && kp[ki] == npoll) {
         int x;
-        if (ks[ki] == 0x1FF || ks[ki] == 0x1FE) {   /* 키 파일의 1ff / 1fe = 단계 +1 / -1 */
+        if (ks[ki] == 0x1FF || ks[ki] == 0x1FE) {   /* 1ff / 1fe in the key file = level +1 / -1 */
             x = hh_stage_move(ks[ki++] == 0x1FF ? 1 : -1);
             if (x) return x;
             continue;

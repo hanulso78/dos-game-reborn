@@ -1,16 +1,16 @@
 /* ============================================================================
- *  cpu.h  -  옮긴 코드(sc_code.c)가 쓰는 8086 상태와 메모리
+ *  cpu.h  -  8086 state and memory used by the translated code (sc_code.c)
  * ----------------------------------------------------------------------------
- *  원본은 Space Commanders (Data Products 1983, IBM CGA) 의 SPACECOM.EXE (손 어셈블리).
- *  옮긴 C 는 함수 하나이고, 레지스터는 전역 변수, 메모리는 실모드 주소 그대로인 평면
- *  배열 M[] (1MB + 64KB) 이다.  세그먼트:오프셋 계산, 16비트 넘침, 스택 내용까지 원본과
- *  같아서 에뮬레이터(tools/emu.py)와 메모리를 통째로 대조할 수 있다.
+ *  The original is SPACECOM.EXE (hand-written assembly) of Space Commanders (Data Products 1983, IBM CGA).
+ *  The translated C is a single function; registers are global variables and memory is a flat array
+ *  M[] (1MB + 64KB) using real-mode addresses as is.  Segment:offset arithmetic, 16-bit overflow and even stack
+ *  contents match the original, so the whole memory can be compared with the emulator (tools/emu.py).
  *
- *  B8000-BBFFF : CGA 화면 메모리 (M[] 그대로).  256색판(SCVGA)은 쓰기를 trk_wb 로 받아
- *                점마다 '무엇이 그렸나' 꼬리표를 함께 적는다.
+ *  B8000-BBFFF : CGA video memory (M[] as is).  The 256-color build (SCVGA) receives writes through trk_wb and
+ *                records with each pixel a tag of 'what drew it'.
  *
- *  인터럽트: 원판은 PIT 0 을 910Hz 로 돌려 자기 int 8 로 시간을 센다.  옮긴 C 는 타이머와
- *  자판(int 9) 을 폴 지점에서만 넣는다 (POLL_POINT).  에뮬레이터도 같은 자리, 같은 규칙.
+ *  Interrupts: the original runs PIT 0 at 910Hz and counts time in its own int 8.  The translated C injects the timer and
+ *  keyboard (int 9) only at poll points (POLL_POINT).  The emulator uses the same spots and the same rules.
  * ========================================================================== */
 #ifndef CPU_H
 #define CPU_H
@@ -23,7 +23,7 @@
 #define BIOSSEG 0xF000
 #define SEG(x) ((uint16_t)(LOADSEG + (x)))
 #define MEMSIZE 0x110000
-/* dispatch 열쇠: LOADSEG 기준 선형 주소 */
+/* dispatch key: linear address relative to LOADSEG */
 #define KEY(s, o) ((((uint32_t)(uint16_t)((s) - LOADSEG)) << 4) + (uint16_t)(o))
 
 extern uint8_t M[MEMSIZE];
@@ -54,12 +54,12 @@ extern int CF, ZF, SF, OF, DF, IF_;
 
 #define LIN(s, o) (((uint32_t)(uint16_t)(s) << 4) + (uint16_t)(o))
 
-/* 플래그 낱말 (pushf): C Z S O I D 만 (에뮬레이터도 pushf 뒤 같은 가면을 씌운다) */
+/* Flags word (pushf): only C Z S O I D (the emulator applies the same mask after pushf) */
 #define GETFLAGS() ((uint16_t)(0x0002 | CF | (ZF << 6) | (SF << 7) | (IF_ << 9) | (DF << 10) | (OF << 11)))
 #define SETFLAGS(f) do { uint16_t f_ = (f); CF = f_ & 1; ZF = (f_ >> 6) & 1; SF = (f_ >> 7) & 1; \
         IF_ = (f_ >> 9) & 1; DF = (f_ >> 10) & 1; OF = (f_ >> 11) & 1; } while (0)
 
-/* 런타임 (scrt.c) */
+/* Runtime (scrt.c) */
 void io_out(uint16_t port, uint8_t v);
 void io_outw(uint16_t port, uint16_t v);
 uint8_t io_in(uint16_t port);
@@ -67,17 +67,17 @@ void do_int(int n);
 void sc_fault(uint32_t at, int why);
 uint32_t sc_unknown(uint32_t key);
 int sc_poll(void);
-int sc_int16_poll(void);                  /* int 16h 자리: 먼저 폴해야 하나 */
-void sc_delay(uint32_t cycles);          /* CPU 속도 빈 되돌이 (8088 클럭) */
-uint16_t irq_enter(int n, uint16_t ret_off);   /* 스택에 FLAGS/CS/IP, CS_ = 처리기, 처리기 오프셋 */
+int sc_int16_poll(void);                  /* int 16h spot: poll first? */
+void sc_delay(uint32_t cycles);          /* CPU-speed busy loop (8088 clocks) */
+uint16_t irq_enter(int n, uint16_t ret_off);   /* FLAGS/CS/IP onto the stack, CS_ = handler, handler offset */
 void irq_leave(void);
 
-/* 폴 지점: 대기 루프가 다시 돌 때.  IRQ 가 있으면 처리기로 (돌아올 곳 = 루프 머리) */
+/* Poll point: when a wait loop goes around again.  If an IRQ is pending, go to the handler (return to = loop head) */
 #define POLL_POINT(off) do { if (IF_) { int n_ = sc_poll(); \
         if (n_) { uint16_t ip_ = irq_enter(n_, (off)); jkey = KEY(CS_, ip_); goto dispatch; } } } while (0)
 
 #ifdef SCVGA
-/* 256색판: 그리는 명령 앞 갈고리 (tools/vhooks.txt -> VH) 와 CGA 화면 쓰기 가로채기 (scvga.c) */
+/* 256-color build: hook before drawing instructions (tools/vhooks.txt -> VH) and interception of CGA screen writes (scvga.c) */
 void scvga_hook(uint32_t at);
 #define VH(a) scvga_hook(a)
 void trk_wb(uint32_t a, uint8_t v);
@@ -85,7 +85,7 @@ void trk_wb(uint32_t a, uint8_t v);
 #define MWB(a, v) do { uint32_t a__ = (a); if (IS_TRK(a__)) trk_wb(a__, (v)); else M[a__] = (v); } while (0)
 #else
 #define VH(a) ((void)0)
-/* CGA 판: 화면 메모리 80 바이트 줄마다 '바뀜' 표시 (도스판이 바뀐 줄만 옮긴다) */
+/* CGA build: 'changed' mark per 80-byte line of video memory (the DOS build copies only changed lines) */
 extern uint8_t cga_dirty[208];
 #define MWB(a, v) do { uint32_t a__ = (a); M[a__] = (v);         if ((uint32_t)(a__ - 0xB8000u) < 0x4000u) cga_dirty[(a__ - 0xB8000u) / 80] = 1; } while (0)
 #endif
@@ -127,7 +127,7 @@ static inline __attribute__((always_inline)) uint16_t POP(void)
 #define STEP(w) (DF ? (uint16_t)-(w) : (uint16_t)(w))
 
 #ifdef SCVGA
-extern uint32_t vga_src;        /* 256색판: movs 로 옮기는 값이 온 곳 (선형, 0 = 없음) */
+extern uint32_t vga_src;        /* 256-color build: where the value moved by movs came from (linear, 0 = none) */
 #define MOVS_ON(a) (vga_src = (a))
 #define MOVS_OFF() (vga_src = 0)
 #else
@@ -185,7 +185,7 @@ static inline __attribute__((always_inline)) void LODSW(uint16_t sseg)
     SI += STEP(2);
 }
 
-/* 명령마다 추적 (-DSCTRACE: 시험판 대조용) */
+/* Per-instruction trace (-DSCTRACE: for test-build comparison) */
 #ifdef SCTRACE
 void sc_trace(uint32_t a);
 #define TR(a) sc_trace(a)

@@ -1,8 +1,8 @@
-# SKB.EXE (소코반) 를 unicorn(8086 실모드)으로 돌리는 기준 에뮬레이터
-#   - BIOS/DOS 는 필요한 만큼만 흉내 낸다.
-#   - 시계(int 1Ah)는 읽을 때마다 한 틱씩 간다 -> 결정적이다.
-#   - 자판(int 16h)은 미리 준 키 목록을 차례로 낸다.  키가 없으면 "없음"을 N 번 돌려준 뒤
-#     다음 키를 낸다 (keys 의 원소: (기다릴 폴 수, 스캔<<8|아스키)).
+# Reference emulator running SKB.EXE (Sokoban) on unicorn (8086 real mode)
+#   - BIOS/DOS are emulated only as far as needed.
+#   - The clock (int 1Ah) advances one tick per read -> deterministic.
+#   - The keyboard (int 16h) hands out a preset key list in order.  For each key it first returns "none" N times,
+#     then the key (elements of keys: (polls to wait, scan<<8|ascii)).
 import struct, sys, os
 from unicorn import *
 from unicorn.x86_const import *
@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..'))
 EXE = os.path.join(ROOT, 'SKB.EXE')
 
-LOADSEG = 0x1000                # 적재 세그먼트 (PSP = LOADSEG - 0x10)
+LOADSEG = 0x1000                # load segment (PSP = LOADSEG - 0x10)
 PSP = LOADSEG - 0x10
 BIOSSEG = 0xF000
 DSEG = LOADSEG + 0xA39
@@ -41,10 +41,10 @@ class Machine:
         for n in range(256):
             mu.mem_write(n * 4, struct.pack('<HH', n * 4, BIOSSEG))
             mu.mem_write(BIOSSEG * 16 + n * 4, bytes([0xCD, n, 0xCF, 0x90]))
-        # BIOS 자료: 자판 버퍼 머리/꼬리 (게임이 직접 비운다)
+        # BIOS data: keyboard buffer head/tail (the game empties it directly)
         mu.mem_write(0x41A, struct.pack('<HH', 0x1E, 0x1E))
         mu.mem_write(0x413, struct.pack('<H', 640))
-        mu.mem_write(0xFFFFE, bytes([0xFC]))          # 기계 종류: AT (시간 끌기를 BIOS 시계로 한다)
+        mu.mem_write(0xFFFFE, bytes([0xFC]))          # machine type: AT (stalls use the BIOS clock)
         mu.hook_add(UC_HOOK_MEM_WRITE, self.on_flush, None, 0x41C, 0x41D)
         mu.reg_write(UC_X86_REG_CS, LOADSEG + h[11])
         mu.reg_write(UC_X86_REG_IP, h[10])
@@ -56,8 +56,8 @@ class Machine:
         mu.hook_add(UC_HOOK_INSN, self.on_in, None, 1, 0, UC_X86_INS_IN)
         mu.hook_add(UC_HOOK_INSN, self.on_out, None, 1, 0, UC_X86_INS_OUT)
         self.keys = list(keys or [])
-        self.wait = 0               # 현재 키 앞에서 "없음"을 돌려준 횟수
-        self.answers = [mode, 'k']  # 시스템 선택(c/t), 입력 장치(k/j)
+        self.wait = 0               # times "none" has been returned before the current key
+        self.answers = [mode, 'k']  # system choice (c/t), input device (k/j)
         self.files_dir = files_dir
         self.handles = {}
         self.ticks = 0
@@ -65,19 +65,19 @@ class Machine:
         self.text = []
         self.row = self.col = 0
         self.log = []
-        self.hooks = {}             # 코드 주소(선형) -> 함수
+        self.hooks = {}             # code address (linear) -> function
         self.polls = 0
         self.port61 = 0
         self.tone = 0
         self.pit_lo = True
         self.nint16 = 0
-        self.on_block = None        # 키를 기다리며 막힐 때 부르는 함수
+        self.on_block = None        # function called when blocking for a key
         self.peeked = False
-        self.trace = None           # 대조용 기록 파일
+        self.trace = None           # log file for comparison
         self.nint = 0
         self.dumpat = int(os.environ.get('SKBDUMPAT', '0'))
         self.dumpfile = os.environ.get('SKBDUMP', '')
-        self.ext = None             # int 21h 07: 확장 키의 두 번째 바이트
+        self.ext = None             # int 21h 07: second byte of an extended key
 
     def lin(self, seg, off):
         return seg * 16 + off
@@ -112,12 +112,12 @@ class Machine:
         f = self.mu.reg_read(UC_X86_REG_EFLAGS)
         self.mu.reg_write(UC_X86_REG_EFLAGS, (f | 0x40) if on else (f & ~0x40))
 
-    # ---- 자판 ----
+    # ---- Keyboard ----
     def peek_key(self, blocking=False):
         if not self.keys:
             return None
         n, k = self.keys[0]
-        if n < 0:                           # 막고 읽을 때만 내는 키
+        if n < 0:                           # key given only on a blocking read
             return k if blocking else None
         if self.wait < n:
             self.wait += 1
@@ -131,7 +131,7 @@ class Machine:
         return k
 
     def on_flush(self, mu, access, addr, size, value, ud):
-        # 게임이 BIOS 자판 버퍼를 비운다: 들여다본(int 16h AH=1) 키를 버린다
+        # the game empties the BIOS keyboard buffer: discard the peeked (int 16h AH=1) key
         if self.peeked and self.keys:
             self.pop_key()
             self.ext = None
@@ -260,7 +260,7 @@ class Machine:
         elif ah == 0x3D or ah == 0x3C:
             name = self.cstr(r(UC_X86_REG_DS), r(UC_X86_REG_DX))
             base, dot, ext = name.upper().partition('.')
-            path = os.path.join(self.files_dir, base[:8] + (dot + ext[:3] if dot else ''))   # 도스 8.3
+            path = os.path.join(self.files_dir, base[:8] + (dot + ext[:3] if dot else ''))   # DOS 8.3
             if ah == 0x3D and not os.path.exists(path):
                 mu.reg_write(UC_X86_REG_AX, 2)
                 ok = False
@@ -349,7 +349,7 @@ class Machine:
         self.stop_now = True
         self.mu.emu_stop()
 
-    # ---- 화면 ----
+    # ---- Screen ----
     def screen_png(self, fn):
         from PIL import Image
         vram = self.rb(0xB8000, 0x8000)

@@ -1,14 +1,14 @@
 /* ============================================================================
- *  socfast.c  -  드라이버의 뜨거운 반복 덩어리를 C 로 한꺼번에 (486 에서 제 빠르기로)
+ *  socfast.c  -  the driver's hot loops done in C in one go (to reach full speed on a 486)
  * ----------------------------------------------------------------------------
- *  번역기(tools/asm2c.py)가 덩어리 첫 명령에서 fast_xxx() 를 부른다.  조건이 맞으면
- *  원판과 똑같은 결과(레지스터, 메모리, EGA 평면, 래치, 플래그)를 내고 덩어리 다음 주소
- *  (dispatch 열쇠)를 돌려준다.  안 맞으면 0 -> 원래 번역 코드가 한 명령씩 돈다.
- *  에뮬레이터 대조(tools/difftest.py)로 바이트 단위로 같은지 확인한다.
+ *  The translator (tools/asm2c.py) calls fast_xxx() at the first instruction of a block.  If the conditions hold it
+ *  produces exactly the original's results (registers, memory, EGA planes, latches, flags) and returns the address after
+ *  the block (dispatch key).  Otherwise 0 -> the regular translated code runs instruction by instruction.
+ *  Byte-for-byte equality is checked by comparing against the emulator (tools/difftest.py).
  *
- *  fast_tile   경기장 타일 한 칸: mov si,[bx] / add bx,2 / 평면 1,2,4,8 마다 movsb 8 줄
- *  fast_scroll 스크롤 래치 복사 (1209:082c, jmp bx 로 movsb 목록 한가운데로 뛰는 되돌이)
- *  fast_spr3   스프라이트 줄 (mov al,es:[di] / movsb 세 번 / add di,cx) 21 줄
+ *  fast_tile   one pitch tile: mov si,[bx] / add bx,2 / 8 rows of movsb for each plane 1,2,4,8
+ *  fast_scroll scroll latch copy (1209:082c, a loop that jumps via jmp bx into the middle of a movsb list)
+ *  fast_spr3   sprite rows (mov al,es:[di] / three movsb / add di,cx) 21 rows
  * ========================================================================== */
 #include <string.h>
 #include "cpu.h"
@@ -22,7 +22,7 @@ static int video(uint16_t seg)
     return seg >= 0xA000 && seg < 0xB000;
 }
 
-/* sub r16, imm 의 플래그 */
+/* flags of sub r16, imm */
 static void flags_sub16(uint16_t a, uint16_t b)
 {
     unsigned r = (unsigned)a - b;
@@ -43,7 +43,7 @@ static void flags_add16(uint16_t a, uint16_t b)
 
 extern void vga_seq_mapmask(uint8_t v);
 
-/* 경기장 타일 한 칸 (after = 덩어리 다음 선형 주소) */
+/* one pitch tile (after = linear address after the block) */
 uint32_t fast_tile(uint32_t after)
 {
     uint32_t src, dst0;
@@ -73,12 +73,12 @@ uint32_t fast_tile(uint32_t after)
     SI = (uint16_t)(si + 32);
     AL = 8;
     vga_seq_mapmask(8);
-    flags_sub16((uint16_t)(DI + 0x119), 0x118);        /* 마지막 sub di, 0x118 */
+    flags_sub16((uint16_t)(DI + 0x119), 0x118);        /* the last sub di, 0x118 */
     DI = (uint16_t)(DI + 1);
     return after;
 }
 
-/* 스크롤 래치 복사: 1209:082c jmp bx.  bx = 082e + (28 - bp) -> movsb bp 번, add si,ax, add di,ax, loop */
+/* scroll latch copy: 1209:082c jmp bx.  bx = 082e + (28 - bp) -> movsb bp times, add si,ax, add di,ax, loop */
 uint32_t fast_scroll(uint32_t after)
 {
     unsigned n = BP, rows = CX, k;
@@ -88,7 +88,7 @@ uint32_t fast_scroll(uint32_t after)
     for (; rows; rows--) {
         uint32_t s = LIN(DS_, SI) - 0xA0000u, d = LIN(ES_, DI) - 0xA0000u;
         if ((uint32_t)SI + n > 0x10000u || (uint32_t)DI + n > 0x10000u)
-            return 0;           /* (처음 줄에서만 일어날 수 있다: 그때는 아직 아무것도 안 했다) */
+            return 0;           /* (can only happen on the first row: nothing has been done yet then) */
         for (k = 0; k < n; k++) {
             uint32_t la = V.vp[s + k];
             V.vp[d + k] = (V.vp[d + k] & ~mm) | (la & mm);
@@ -118,8 +118,8 @@ uint32_t fast_scroll(uint32_t after)
     return after;
 }
 
-/* 스프라이트 21 줄: (mov al,es:[di] / movsb) x3 / add di,cx  ... 마지막 줄 뒤 sub di,0x323 / ret
- *  after = ret 의 자리 (그대로 돌아가게) */
+/* sprite 21 rows: (mov al,es:[di] / movsb) x3 / add di,cx  ... after the last row sub di,0x323 / ret
+ *  after = location of the ret (so it returns normally) */
 #ifdef SOCDBG
 unsigned long fspr_n[4];
 #endif
@@ -130,9 +130,9 @@ uint32_t fast_spr3(uint32_t after)
         return 0;
     if ((uint32_t)DI + 20 * 40 + 3 > 0x10000u || (uint32_t)SI + 63 > 0x10000u)
         return 0;
-    /* 486 속도: 쓰기 방식 0, set-reset 없음이면 줄 21 x 3 바이트를 함수 부름 없이.  드라이버는 회전 (점 단위
-     * 밀기) 과 비트마스크 (반 바이트씩), 읽기 방식 1 (색 비교: 래치만 채우고 AL 은 마지막 것) 을 쓴다.
-     * 결과는 vga_rb / vga_wb 를 부른 것과 같다 (tools/difftest.py 로 대조) */
+    /* 486 speed: with write mode 0 and no set-reset, 21 rows x 3 bytes without function calls.  The driver uses rotate (per-pixel
+     * shifting) and bit mask (half a byte at a time), read mode 1 (color compare: only fills the latches, AL is the last one).
+     * Results are the same as calling vga_rb / vga_wb (compared with tools/difftest.py) */
 #ifdef SOCDBG
     {
         extern unsigned long fspr_n[4];
@@ -185,7 +185,7 @@ uint32_t fast_spr3(uint32_t after)
 #ifdef SOCVGA
         V.latch_off = off;
 #endif
-        if (V.rmode) {          /* 읽기 방식 1: 색 비교 (vga_rb 와 같게) */
+        if (V.rmode) {          /* read mode 1: color compare (same as vga_rb) */
             uint8_t cc = V.gc[2], dc = V.gc[7], rr = 0xFF;
             int p;
             for (p = 0; p < 4; p++)

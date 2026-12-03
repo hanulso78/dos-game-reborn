@@ -1,5 +1,5 @@
-# 여러 장면을 CGA / VGA 로 나란히 (맥 둘레 확대)
-#   python tools/scenes_cmp.py 결과.png 키파일:폴[:x,y] ...
+# Several scenes in CGA / VGA side by side (zoomed around Mack)
+#   python tools/scenes_cmp.py result.png keyfile:poll[:x,y] ...
 import sys, os, subprocess
 from PIL import Image, ImageDraw
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))

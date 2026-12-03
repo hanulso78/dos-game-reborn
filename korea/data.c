@@ -1,13 +1,13 @@
 /* ============================================================================
- *  data.c  -  원본 데이터 세그먼트(DGROUP)에 들어 있던 초기값들
+ *  data.c  -  initial values from the original data segment (DGROUP)
  * ----------------------------------------------------------------------------
- *  KOREA.EXE 의 DS:오프셋에서 그대로 뽑아 왔다.  각 표 위에 원래 심볼 이름과
- *  DS 오프셋을 적어 두었다.  글자 코드는 KOREA.PTN 글꼴(16x16) 번호이므로
- *  0x80 이상은 8진 이스케이프로 적었다.
+ *  Extracted as-is from DS:offsets in KOREA.EXE.  Above each table the original symbol
+ *  name and DS offset are noted.  Character codes are glyph numbers in the KOREA.PTN font
+ *  (16x16), so values 0x80 and above are written as octal escapes.
  * ========================================================================== */
 #include "korea.h"
 
-/* _oct_data (DS:0224)  음 번호 -> 주파수(Hz).  0 은 쉼표 */
+/* _oct_data (DS:0224)  note number -> frequency (Hz).  0 is a rest */
 const int note_freq[44] = {
        0,  164,  175,  185,  196,  208,  220,  233,  247,    0,  262,
      277,  294,  311,  330,    0,  349,  370,  392,  415,  440,  466,
@@ -15,7 +15,7 @@ const int note_freq[44] = {
      830,  880,  932,  988,    0, 1047, 1109, 1175, 1245, 1319,    0,
 };
 
-/* _play (DS:0094)  배경음악 악보 [곡][200] = (음 번호, 길이) 쌍, 길이 0 이면 처음으로 */
+/* _play (DS:0094)  music score [song][200] = (note number, length) pairs; length 0 restarts */
 const signed char bgm_score[2][200] = {
     {
         18,  4, 16,  6, 10,  2, 13,  4, 13,  6,  9,  2, 18,  6, 16,  4, 10,  2, 13,  4,
@@ -35,9 +35,9 @@ const signed char bgm_score[2][200] = {
     },
 };
 
-/* _PTN (DS:1056)  블록 모양 [종류 12][회전 4][4x4]
-   0..6 : 보통 블록 (칸 값 = 블록 글자 1..7)
-   7..11: 아이템 (회전0 은 NEXT 창 그림, 회전1 의 첫 칸이 판 위의 글자) */
+/* _PTN (DS:1056)  block shapes [kind 12][rotation 4][4x4]
+   0..6 : normal blocks (cell value = block glyph 1..7)
+   7..11: items (rotation 0 is the NEXT window picture, first cell of rotation 1 is the glyph on the board) */
 const unsigned char piece_shape[PIECE_KINDS][4][16] = {
     {   /* 0 */
         { 0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
@@ -113,8 +113,8 @@ const unsigned char piece_shape[PIECE_KINDS][4][16] = {
     },
 };
 
-/* 만든 사람 표시 - KOREA.EXE 는 원판 그대로, KOREAVGA.EXE 는 바꾼다
-   (korea.mak 이 256색판 data.c 를 -DKOREAVGA 로 따로 컴파일한다) */
+/* Author credit - KOREA.EXE as in the original, KOREAVGA.EXE changes it
+   (korea.mak compiles data.c separately with -DKOREAVGA for the 256-color version) */
 #ifdef KOREAVGA
 #define CREDIT_CAPTION  "BY  HANULSO  "
 #define CREDIT_PANEL    "BY  HANULSO  "
@@ -123,8 +123,8 @@ const unsigned char piece_shape[PIECE_KINDS][4][16] = {
 #define CREDIT_PANEL    "BY PARK S.G. "
 #endif
 
-/* 첫 메뉴 3, 4번 - 원판은 만들다 만 "EDIT GAME START" / "INPUT PASSWORD",
-   KOREAVGA.EXE 는 그 자리에 QUIT 하나 */
+/* Title menu items 3, 4 - the original has the unfinished "EDIT GAME START" / "INPUT PASSWORD",
+   KOREAVGA.EXE has a single QUIT in their place */
 #ifdef KOREAVGA
 #define MENU_ROW_21     "    QUIT                                "
 #define MENU_ROW_23     "                                        "
@@ -133,7 +133,7 @@ const unsigned char piece_shape[PIECE_KINDS][4][16] = {
 #define MENU_ROW_23     "    INPUT  PASSWORD                     "
 #endif
 
-/* 편집기 화면 왼쪽 아래 "PROGRAMMER / P.S.G." - KOREAVGA.EXE 는 지운다 */
+/* "PROGRAMMER / P.S.G." at the bottom left of the editor screen - removed in KOREAVGA.EXE */
 #ifdef KOREAVGA
 #define EDIT_ROW_21     "              q          q              "
 #define EDIT_ROW_23     "              q          q              "
@@ -142,8 +142,8 @@ const unsigned char piece_shape[PIECE_KINDS][4][16] = {
 #define EDIT_ROW_23     "   P.S.G.     q          q              "
 #endif
 
-/* 게임 화면 왼쪽 아래 다음 스테이지 미리보기 창 (행 13, 14, 23, 24 의 왼쪽 7칸).
-   원판은 행 14..24, KOREAVGA.EXE 는 한 줄 위 행 13..23 (vid256.c PREVIEW_Y 도 같이) */
+/* Next-stage preview window at the bottom left of the game screen (left 7 cells of rows 13, 14, 23, 24).
+   The original uses rows 14..24, KOREAVGA.EXE one row higher, rows 13..23 (vid256.c PREVIEW_Y matches) */
 #ifdef KOREAVGA
 #define PREVIEW_13      "w     x"
 #define PREVIEW_14      "y     z"
@@ -156,14 +156,14 @@ const unsigned char piece_shape[PIECE_KINDS][4][16] = {
 #define PREVIEW_24      "{|||||}"
 #endif
 
-/* 원판과 다르게 고친 규칙을 켤까 (KOREAVGA.EXE 만 1) */
+/* Whether to enable the rules changed from the original (1 only in KOREAVGA.EXE) */
 #ifdef KOREAVGA
 const int enhanced_rules = 1;
 #else
 const int enhanced_rules = 0;
 #endif
 
-/* _power_msg (DS:1002)  떨어지는 블록 이름 (아이템이 아니면 [0] 을 보여 준다) */
+/* _power_msg (DS:1002)  names of the falling block (shows [0] if it is not an item) */
 const char piece_caption[6][14] = {
     CREDIT_CAPTION,
     "MAKE   ROCKET",
@@ -173,7 +173,7 @@ const char piece_caption[6][14] = {
     "   TURBO     ",
 };
 
-/* op_msg (put_option 안의 static, DS:0B9E)  OPTION 칸에 보여 줄 그림 글자 6가지 */
+/* op_msg (static in put_option, DS:0B9E)  6 picture glyphs shown in the OPTION box */
 const char gimmick_icon[6][7] = {
     "!\364!!\365",
     "\366!\367!\370",
@@ -183,7 +183,7 @@ const char gimmick_icon[6][7] = {
     "\377!\367!\370",
 };
 
-/* msg (stage_put_option / stage_put_power 안의 static, DS:0680, DS:069E) */
+/* msg (statics in stage_put_option / stage_put_power, DS:0680, DS:069E) */
 const char editor_digit3[6][5] = {
     "000",
     "111",
@@ -193,19 +193,19 @@ const char editor_digit3[6][5] = {
     "555",
 };
 
-/* next_img (next_stage_put 안의 초기화된 지역 배열, DS:0BC8)  미리보기 8x8 무늬
-   [0] 보통 벽돌, [1] 구해야 할 사람(0x6F), [2] 빈칸 */
+/* next_img (initialized local array in next_stage_put, DS:0BC8)  8x8 preview patterns
+   [0] normal brick, [1] person to rescue (0x6F), [2] empty */
 const unsigned char preview_pattern[3][8] = {
     { 0xfe, 0xd6, 0xaa, 0xd6, 0xaa, 0xd6, 0xfe, 0x00 },
     { 0xfe, 0x82, 0x92, 0xba, 0x92, 0x82, 0xfe, 0x00 },
     { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
 };
 
-/* game_title 이 찍는 첫 화면 (DS:027E, 40x25) */
+/* first screen drawn by game_title (DS:027E, 40x25) */
 const char menu_screen[25][41] = {
     "                                        ",
 #ifdef KOREAVGA
-    "                                        ",   /* KOREAVGA.EXE: 로고 위 빈 줄 하나 더 */
+    "                                        ",   /* KOREAVGA.EXE: one more blank line above the logo */
 #endif
     " e  e  eeee  eee   eeee   ee   e  e     ",
     " e e   e  e  e  e  e     e  e  ee e     ",
@@ -223,7 +223,7 @@ const char menu_screen[25][41] = {
     "                                        ",
     "                                        ",
 #ifndef KOREAVGA
-    "                                        ",   /* (위에서 한 줄 늘린 만큼 뺀다) */
+    "                                        ",   /* (removed to make up for the line added above) */
 #endif
     "    GAME   START                        ",
     "                                        ",
@@ -235,7 +235,7 @@ const char menu_screen[25][41] = {
     "                                        ",
 };
 
-/* user_stage_title 이 찍는 편집기 화면 (DS:06BC, 40x25) */
+/* editor screen drawn by user_stage_title (DS:06BC, 40x25) */
 const char editor_screen[25][41] = {
     "        STAGE  EDIT  VERSION 1.5        ",
     "                                        ",
@@ -264,7 +264,7 @@ const char editor_screen[25][41] = {
     "              rsssssssssst              ",
 };
 
-/* title 이 찍는 게임 화면 틀 (DS:0BE0, 40x25) */
+/* game screen frame drawn by title (DS:0BE0, 40x25) */
 const char play_screen[25][41] = {
     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
     "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",

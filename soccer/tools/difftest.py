@@ -1,6 +1,6 @@
-# 에뮬레이터(원판) 와 hosttest.exe(옮긴 C) 를 같은 키 대본으로 돌려 폴마다 상태를 견준다
-#   python tools/difftest.py 대본.txt 틱수 [이름]
-#   -> tools/_<이름>_emu.txt, tools/_<이름>_host.txt, 첫 차이
+# Run the emulator (original) and hosttest.exe (translated C) with the same key script and compare state at every poll
+#   python tools/difftest.py script.txt ticks [name]
+#   -> tools/_<name>_emu.txt, tools/_<name>_host.txt, first difference
 import sys, os, subprocess, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image, emu, cover
@@ -20,7 +20,7 @@ t0 = time.time()
 blocks = set()
 m = emu.Machine(keys=cover.load_script(script))
 print('emu :', m.run_poll(nt, fe, blocks=blocks, every=every), '(%.1fs)' % (time.time() - t0))
-# 실행된 블록은 커버리지 파일에 더한다
+# executed blocks are added to the coverage file
 cv = os.path.join(H, '_cover_%s.txt' % image.GAME)
 old = set(open(cv).read().split()) if os.path.exists(cv) else set()
 new = set('%04x:%04x' % (s, o) for s, o in blocks if s >= 0)

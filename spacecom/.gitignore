@@ -1,4 +1,4 @@
-# 빌드 결과물
+# Build output
 *.o
 *.vo
 /obj_host/
@@ -7,10 +7,10 @@
 /hosttest.exe
 /hostvga.exe
 /hosttrc.exe
-# 원판 실행 파일 (저작권: 저장소에 넣지 않음 - 직접 구해서 orig/ 에 둔다)
+# Original executable (copyright: not in the repository - obtain it yourself and put it in orig/)
 /SPACECOM.EXE
 /orig/
-# 시험/작업 찌꺼기
+# Test/work leftovers
 _*
 !tools/_cover.txt
 __pycache__/

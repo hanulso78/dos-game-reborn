@@ -1,6 +1,6 @@
-# 원본을 "IBM PC 속도"로 돌린다: 가상 시간을 명령어마다의 8088 클럭 수로 흘린다.
-# (emu.py 는 사건마다 정해진 만큼 흘려서 C 판과 맞춰 보는 용도, 이것은 속도 기준용)
-#   python tools/pcspeed.py script.txt     -> log 줄마다 cat_x 등을 찍는다
+# Runs the original at "IBM PC speed": virtual time advances by the 8088 clock count of each instruction.
+# (emu.py advances a fixed amount per event, for comparing with the C version; this one is the speed reference)
+#   python tools/pcspeed.py script.txt     -> prints cat_x etc. on each log line
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, cpucost

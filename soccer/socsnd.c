@@ -1,26 +1,26 @@
 /* ============================================================================
- *  socsnd.c  -  개선판(SOCVGA): PC 스피커 소리를 애드립(OPL2) 으로
+ *  socsnd.c  -  remaster (SOCVGA): PC speaker sound on AdLib (OPL2)
  * ----------------------------------------------------------------------------
- *  원판 소리는 순서기다.  게임이 101a:02f0 (AX = 채널, SI = 곡) 으로 곡을 올리면 원판은 스피커로
- *  내는데, 여기서는 tools/mksound.py 가 원판 순서기를 돌려 뽑은 멜로디에 코러스, 베이스, 리듬 모드
- *  드럼을 입혀 만든 OPL2 VGM (SOUND.DAT 의 S00..S15) 을 연주한다.
- *  게임은 늘 채널 0 에 곡을 하나씩만 올리므로 VGM 하나가 애드립을 통째로 쓴다 (새 곡이 오면 바꿔 낌).
- *  원판이 소리를 끈 동안([0080:00E5] = FF) 은 건반과 드럼을 누르지 않는다.
- *  덧붙인 효과음 (원판에는 없다):
- *    공 차기  공이 발을 떠나는 코드 (실내 03ab:23f3 / 실외 03ab:234a) 에서 socsnd_kick -> 사운드 블래스터가
- *             있으면 P01 (크게 합성한 "퍽"), 함성이 나오는 중이거나 없으면 애드립 목소리 5 (곡이 안 쓰는 목소리).
- *             한 번 찰 때 몇 프레임 이어 불리므로 10 틱 안은 한 번.
- *    골 함성  골 곡 (S14) 이 오르면 SOUND.DAT 의 P00 (합성한 휘슬 + 관중 함성 PCM) 을 사운드 블래스터 DMA 로
- *             곡과 함께 (BLASTER 환경 변수가 있을 때만).
- *    휘슬     킥오프 곡 (S06, 또는 줄 서기 S07 다음에 오는 S10) 이면 P02 한 번, 쿼터 끝 곡 (S09) 이면 P03 세 번,
- *             실내 판정 문구 (아웃 / 라인 위반 / 골키퍼 시간, 03ab:2fb1) 때 P02.
- *             킥오프는 곡과 첫 차기가 같은 틱이라, 휘슬이 먼저 들리게 socsnd_hold 로 화면을 0.45 초 세운다.
- *             실외 재개 (03ab:25ad, 종류 [253c]): 0..9 코너킥/골킥이면 휘슬, 12 이상은 스로인 -> 휘슬 없이
- *             다음 번 공이 손을 떠날 때 차기 소리를 내지 않는다.
- *    골 곡은 실내 S14, 실외 S08 (socsnd_game).
- *             사운드 블래스터가 없으면 애드립 목소리 5 로 높은 떨림 음.
- *    PCM 은 한 번에 하나: 휘슬/함성이 나오는 동안 차기는 애드립으로.
- *  애드립이 있고 SOUND.DAT 을 읽었으면 PC 스피커 쪽은 내지 않는다 (sys_dos.c plat_sound).
+ *  The original sound is a sequencer.  When the game starts a song via 101a:02f0 (AX = channel, SI = song) the original plays
+ *  it on the speaker; here we play OPL2 VGMs (S00..S15 in SOUND.DAT) made by tools/mksound.py, which runs the original
+ *  sequencer to extract the melodies and adds chorus, bass and rhythm-mode drums.
+ *  The game always puts only one song at a time on channel 0, so one VGM uses the whole AdLib (swapped when a new song arrives).
+ *  While the original has sound muted ([0080:00E5] = FF), no notes or drums are keyed.
+ *  Added sound effects (not in the original):
+ *    kick     at the code where the ball leaves the foot (indoor 03ab:23f3 / outdoor 03ab:234a), socsnd_kick -> with a Sound Blaster
+ *             P01 (a loud synthesized "thump"); while the cheer is playing or without one, AdLib voice 5 (a voice the songs do not use).
+ *             A single kick calls it for several frames, so only once within 10 ticks.
+ *    goal cheer  when the goal song (S14) starts, P00 in SOUND.DAT (synthesized whistle + crowd cheer PCM) via Sound Blaster DMA
+ *             together with the song (only when the BLASTER environment variable is set).
+ *    whistle  kickoff song (S06, or S10 following the line-up S07): P02 once; end-of-quarter song (S09): P03 three times;
+ *             indoor referee calls (out / line violation / goalkeeper time, 03ab:2fb1): P02.
+ *             At kickoff the song and the first kick fall on the same tick, so socsnd_hold freezes the screen 0.45 s for the whistle to sound first.
+ *             outdoor restart (03ab:25ad, kind [253c]): 0..9 corner/goal kick -> whistle, 12 and up is a throw-in -> no whistle,
+ *             and no kick sound the next time the ball leaves the hands.
+ *    goal song is S14 indoors, S08 outdoors (socsnd_game).
+ *             Without a Sound Blaster, a high trill on AdLib voice 5.
+ *    One PCM at a time: while whistle/cheer plays, kicks go to the AdLib.
+ *  With an AdLib present and SOUND.DAT loaded, the PC speaker side stays silent (sys_dos.c plat_sound).
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,29 +34,29 @@
 
 #define NSONG 16
 
-int socsnd_on;                  /* 애드립 + SOUND.DAT 이 있어 소리를 이쪽에서 낸다 */
+int socsnd_on;                  /* AdLib + SOUND.DAT present, sound is produced here */
 static uint8_t *songs[NSONG];
 static uint32_t songlen[NSONG];
 
-static const uint8_t *vgm;      /* 연주 중인 곡 (0 = 없음) */
+static const uint8_t *vgm;      /* song being played (0 = none) */
 static uint32_t vlen, vpos, vloop;
-static long vwait;              /* 남은 기다림 (샘플 * 2) */
-static uint8_t regb0[9];        /* B0..B8 에 쓴 값 (키 끄기, 소리 끔 풀 때) */
+static long vwait;              /* remaining wait (samples * 2) */
+static uint8_t regb0[9];        /* values written to B0..B8 (for key off and for unmuting) */
 static int muted;
-static uint32_t nt;             /* 1/120 초 세기 */
-static uint32_t kick_last, kick_off;    /* 마지막 차기 부름, 목소리 5 떼는 때 */
+static uint32_t nt;             /* 1/120 s counter */
+static uint32_t kick_last, kick_off;    /* last kick call, when voice 5 is released */
 
-/* ---- 사운드 블래스터 PCM (골 함성) ---- */
+/* ---- Sound Blaster PCM (goal cheer) ---- */
 static int sb_base, sb_dma = -1, sb_found = -1;
 #define NPCM 4
-static uint32_t sb_phys[NPCM];  /* P00 함성, P01 차기, P02/P03 휘슬: DMA 버퍼 (64KB 경계를 넘지 않게) */
+static uint32_t sb_phys[NPCM];  /* P00 cheer, P01 kick, P02/P03 whistle: DMA buffers (not crossing a 64KB boundary) */
 static uint32_t sb_len[NPCM];
 static int sb_sel[NPCM];
-static uint32_t pcm_end;        /* 나오는 PCM 이 끝나는 때 (nt) */
+static uint32_t pcm_end;        /* when the playing PCM ends (nt) */
 static int last_song = -1;
-static int goal_song = 14;      /* 실내 14, 실외 8 */
-int socsnd_hold;                /* 킥오프 휘슬: 플랫폼이 이만큼 (1/120 초) 세운다 */
-static int throw_in;            /* 스로인 대기: 다음 차기는 던지기라 소리 없음 */
+static int goal_song = 14;      /* indoor 14, outdoor 8 */
+int socsnd_hold;                /* kickoff whistle: the platform freezes for this long (1/120 s units) */
+static int throw_in;            /* throw-in pending: the next kick is a throw, so no sound */
 
 static void opl(uint8_t reg, uint8_t val)
 {
@@ -142,7 +142,7 @@ static int sb_detect(void)
     return 0;
 }
 
-/* SOUND.DAT 의 PCM 을 도스 메모리로 (DMA 는 1MB 아래, 64KB 경계 안) */
+/* PCM from SOUND.DAT into DOS memory (DMA needs below 1MB, within a 64KB boundary) */
 static void pcm_load(FILE *f, int k, uint32_t off, uint32_t len)
 {
     static uint8_t buf[0x10000];
@@ -162,7 +162,7 @@ static void pcm_load(FILE *f, int k, uint32_t off, uint32_t len)
     if (fread(buf, 1, len, f) == len) {
         dosmemput(buf, len, sb_phys[k]);
         sb_len[k] = len;
-        dsp_write(0xD1);        /* 스피커 켜기 */
+        dsp_write(0xD1);        /* speaker on */
     }
     fseek(f, here, SEEK_SET);
 }
@@ -173,11 +173,11 @@ static void pcm_play(int k)
     uint32_t n = sb_len[k] - 1, ph = sb_phys[k];
     if (!sb_len[k])
         return;
-    dsp_write(0xD0);            /* 앞 소리 멈춤 */
-    inportb(sb_base + 0xE);     /* 끝난 인터럽트 받기 */
+    dsp_write(0xD0);            /* stop the previous sound */
+    inportb(sb_base + 0xE);     /* acknowledge the completion interrupt */
     outportb(0x0A, (uint8_t)(4 | sb_dma));
     outportb(0x0C, 0);
-    outportb(0x0B, (uint8_t)(0x48 | sb_dma));   /* 한 번, 메모리 -> 장치 */
+    outportb(0x0B, (uint8_t)(0x48 | sb_dma));   /* single, memory -> device */
     outportb((uint16_t)(sb_dma * 2), (uint8_t)ph);
     outportb((uint16_t)(sb_dma * 2), (uint8_t)(ph >> 8));
     outportb(page_port[sb_dma], (uint8_t)(ph >> 16));
@@ -192,11 +192,11 @@ static void pcm_play(int k)
     pcm_end = nt + sb_len[k] * 120u / 11025u + 1;
 }
 
-/* 공 차기 "퍽": 목소리 5 (곡들은 0..4 와 리듬 6..8 만 쓴다) */
+/* kick "thump": voice 5 (songs only use 0..4 and rhythm 6..8) */
 static const uint8_t kick_patch[][2] = {
-    {0x2A, 0x02}, {0x4A, 0x00}, {0x6A, 0xF7}, {0x8A, 0xF6}, {0xEA, 0x00},   /* 앞 연산자 (0Ah): 딸깍 (되먹임 7, 그대로 들림) */
-    {0x2D, 0x01}, {0x4D, 0x00}, {0x6D, 0xF5}, {0x8D, 0xF5}, {0xED, 0x00},   /* 뒤 연산자 (0Dh): 쿵 */
-    {0xC5, 0x0F},               /* 되먹임 7, 더하기 (두 연산자 다 소리) */
+    {0x2A, 0x02}, {0x4A, 0x00}, {0x6A, 0xF7}, {0x8A, 0xF6}, {0xEA, 0x00},   /* first operator (0Ah): click (feedback 7, heard directly) */
+    {0x2D, 0x01}, {0x4D, 0x00}, {0x6D, 0xF5}, {0x8D, 0xF5}, {0xED, 0x00},   /* second operator (0Dh): thud */
+    {0xC5, 0x0F},               /* feedback 7, additive (both operators sound) */
 };
 
 static void kick_setup(void)
@@ -213,28 +213,28 @@ void socsnd_kick(void)
         return;
     kick_last = nt + 1;
     if (last && nt + 1 - last < 10)
-        return;                 /* 같은 차기가 이어 불림 */
+        return;                 /* the same kick called again */
     if (throw_in) {
-        throw_in = 0;           /* 스로인: 손으로 던짐 */
+        throw_in = 0;           /* throw-in: thrown by hand */
         return;
     }
     if (muted)
         return;
     if (sb_len[1] && nt >= pcm_end) {
-        pcm_play(1);            /* 사운드 블래스터: 크게 */
+        pcm_play(1);            /* Sound Blaster: loud */
         return;
     }
     kick_setup();
     opl(0xB5, 0x00);
     opl(0xA5, 0x60);
-    opl(0xB5, 0x20 | (3 << 2) | 0x01);     /* 블록 3, fnum 0x160: 약 130 Hz */
+    opl(0xB5, 0x20 | (3 << 2) | 0x01);     /* block 3, fnum 0x160: about 130 Hz */
     kick_off = nt + 14;
 }
 
-/* 휘슬: 사운드 블래스터면 P02/P03, 없으면 애드립 목소리 5 로 높은 떨림 음 (길이만 맞춰) */
+/* whistle: P02/P03 with a Sound Blaster, otherwise a high trill on AdLib voice 5 (length matched only) */
 static const uint8_t whistle_patch[][2] = {
-    {0x2A, 0xE4}, {0x4A, 0x3F}, {0x6A, 0xF0}, {0x8A, 0x0F}, {0xEA, 0x00},   /* 앞: 쓰지 않음 (더하기라 조용히) */
-    {0x2D, 0xE4}, {0x4D, 0x04}, {0x6D, 0xF0}, {0x8D, 0x06}, {0xED, 0x00},   /* 뒤: 트레몰로+비브라토, 곱 4 */
+    {0x2A, 0xE4}, {0x4A, 0x3F}, {0x6A, 0xF0}, {0x8A, 0x0F}, {0xEA, 0x00},   /* first: unused (silent, since additive) */
+    {0x2D, 0xE4}, {0x4D, 0x04}, {0x6D, 0xF0}, {0x8D, 0x06}, {0xED, 0x00},   /* second: tremolo+vibrato, multiplier 4 */
     {0xC5, 0x01},
 };
 
@@ -249,7 +249,7 @@ static void whistle(int k)
         opl(whistle_patch[i][0], whistle_patch[i][1]);
     opl(0xB5, 0x00);
     opl(0xA5, 0xAC);
-    opl(0xB5, 0x20 | (5 << 2) | 0x01);     /* 블록 5, fnum 0x1AC (약 650 Hz) x 곱 4: 약 2.6 kHz */
+    opl(0xB5, 0x20 | (5 << 2) | 0x01);     /* block 5, fnum 0x1AC (about 650 Hz) x multiplier 4: about 2.6 kHz */
     kick_off = nt + (k == 3 ? 150 : 80);
 }
 
@@ -261,7 +261,7 @@ void socsnd_game(int out)
     throw_in = 0;
 }
 
-/* 실외 재개 공 놓기: 종류 0..9 코너킥/골킥, 10/11 킥오프 (곡에서), 12.. 스로인 */
+/* outdoor restart ball placement: kind 0..9 corner/goal kick, 10/11 kickoff (from the song), 12.. throw-in */
 void socsnd_restart(int type)
 {
     if (!socsnd_on)
@@ -275,7 +275,7 @@ void socsnd_restart(int type)
         whistle(2);
 }
 
-/* 심판 판정 문구 (실내: 아웃 / 라인 위반 / 골키퍼 시간) */
+/* referee call text (indoor: out / line violation / goalkeeper time) */
 void socsnd_foul(void)
 {
     if (!socsnd_on || muted)
@@ -347,7 +347,7 @@ static uint32_t le32(const uint8_t *p)
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-/* 게임이 곡을 올릴 때 (101a:02f0): AX = 채널 (0..9: 곡 시작, 10: 모두 멈춤), SI = 곡 번호 */
+/* when the game starts a song (101a:02f0): AX = channel (0..9: start song, 10: stop all), SI = song number */
 void socsnd_trigger(int ax, int si)
 {
     if (!socsnd_on)
@@ -360,13 +360,13 @@ void socsnd_trigger(int ax, int si)
         return;
     if (!muted) {
         if (si == goal_song)
-            pcm_play(0);        /* 골: 휘슬 + 관중 함성 */
+            pcm_play(0);        /* goal: whistle + crowd cheer */
         else if (si == 6 || (si == 10 && last_song == 7)) {
-            whistle(2);         /* 킥오프: 휘슬 먼저, 공은 그 다음 */
+            whistle(2);         /* kickoff: whistle first, then the ball */
             socsnd_hold = 54;
         }
         else if (si == 9)
-            whistle(3);         /* 쿼터 끝 */
+            whistle(3);         /* end of quarter */
     }
     last_song = si;
     all_off();
@@ -377,7 +377,7 @@ void socsnd_trigger(int ax, int si)
     vwait = 0;
 }
 
-/* 1/120 초마다 (플랫폼 틱): VGM 을 367.5 샘플만큼 */
+/* every 1/120 s (platform tick): 367.5 samples of VGM */
 void socsnd_tick(void)
 {
     int m, k;
@@ -388,7 +388,7 @@ void socsnd_tick(void)
         opl(0xB5, 0x00);
         kick_off = 0;
     }
-    m = M[(LOADSEG + 0x80) * 16 + 0xE5] == 0xFF;       /* 원판이 소리를 끈 동안 */
+    m = M[(LOADSEG + 0x80) * 16 + 0xE5] == 0xFF;       /* while the original has sound muted */
     if (m != muted) {
         muted = m;
         for (k = 0; k < 9; k++)
@@ -398,7 +398,7 @@ void socsnd_tick(void)
     }
     if (!vgm)
         return;
-    vwait -= 735;               /* 샘플 * 2 : 44100 / 120 = 367.5 */
+    vwait -= 735;               /* samples * 2 : 44100 / 120 = 367.5 */
     while (vgm && vwait <= 0) {
         uint8_t c;
         if (vpos >= vlen) {
@@ -427,7 +427,7 @@ void socsnd_tick(void)
             else
                 socsnd_stop();
         } else
-            vpos++;             /* 모르는 명령은 건너뛴다 */
+            vpos++;             /* skip unknown commands */
     }
 }
 
@@ -440,7 +440,7 @@ void socsnd_shutdown(void)
     opl(0x01, 0x00);
     if (sb_found > 0) {
         int k;
-        dsp_write(0xD3);        /* 스피커 끄기 */
+        dsp_write(0xD3);        /* speaker off */
         for (k = 0; k < NPCM; k++)
             if (sb_len[k]) {
                 __dpmi_free_dos_memory(sb_sel[k]);

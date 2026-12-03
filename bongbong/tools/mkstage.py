@@ -1,46 +1,46 @@
 # -*- coding: utf-8 -*-
-"""B_ST.DAT 스테이지 11~20 만들기.  원본 1~10 의 규칙을 따르되,
-   "한 층에 오리 두 마리" 를 고려해서 사람이 실제로 깰 수 있게 만든다.
+"""Builds stages 11-20 of B_ST.DAT.  Follows the rules of original stages 1-10, but
+   accounts for "two ducks per floor" so that a person can actually clear them.
 
-  줄 1     사다리칸(위에 층이 없으므로 전부 '.')
-  줄 2,5,8,11   걸어다니는 줄 (아이템/사다리)
-  줄 3,6,9      발판 줄 ( 2 왼끝 / 3 오른끝 / 4 가운데 / 5 한 칸 / 6 사다리 )
-  줄 4,7,10     사다리칸
-  줄 12         코드가 항상 바닥(3)으로 채운다
+  row 1     ladder cells (no floor above, so all '.')
+  rows 2,5,8,11   walking rows (items/ladders)
+  rows 3,6,9      platform rows ( 2 left end / 3 right end / 4 middle / 5 single / 6 ladder )
+  rows 4,7,10     ladder cells
+  row 12         the code always fills it with floor (3)
 
-[게임에서 확인한 움직임]
-  - 걷기      : 한 칸.  단, 보고 있지 않은 쪽으로는 먼저 몸을 돌린다.
-  - 점프      : 두 칸 건너뛰기(가운데 칸은 건너뛴다).  세 칸 이상은 못 넘는다.
-                => 발판 구멍은 폭 1 만 건널 수 있다.  폭 2 부터는 못 넘는다.
-  - 사다리    : 위/아래.  사다리 중간칸(줄 4,7,10)에는 오리가 못 온다.
-  - 오리      : 자기 층의 1~19 칸을 왕복한다.  구멍/압정/아이템을 무시하고 걷는다.
-                같은 칸에 겹치면 죽는다.  점프로 뛰어넘을 수도 없다(지나는 두 칸
-                을 검사한다).  => 오리를 피하는 방법은 "사다리로 층을 벗어나는 것"
-                뿐이다.  맨 아랫층 20칸은 오리가 못 오므로 그 자체가 피난처다.
+[Movement confirmed in the game]
+  - walk      : one cell.  But it first turns to face a side it isn't facing.
+  - jump      : skips two cells (jumps over the middle cell).  Cannot clear three or more.
+                => only platform gaps of width 1 can be crossed.  Width 2 and up cannot.
+  - ladder    : up/down.  Ducks cannot reach mid-ladder cells (rows 4,7,10).
+  - duck      : walks back and forth over cells 1-19 of its floor, ignoring gaps/spikes/items.
+                Overlapping on the same cell kills.  Cannot be jumped over either (both cells
+                passed are checked).  => the only way to avoid a duck is "leaving the floor by ladder".
+                Ducks cannot reach cell 20 of the bottom floor, so it is itself a refuge.
 
-[그래서 지킨 규칙]
-  1. 오리가 나오는 줄에서는 어느 칸에 서 있든 3수 안에 피난처(사다리/20칸)에
-     닿을 수 있어야 한다.
-  2. 오리가 나오는 줄의 발판은 폭 1 구멍만 둬서 줄이 토막나지 않게 한다.
-  3. 압정은 놓은 뒤 1번 조건을 다시 검사해서, 도망길을 막으면 물린다.
-  4. 오리 속도는 원본보다 낮춘다(두 마리씩이므로 게임 쪽에서 다시 2/3 로 준다).
+[Rules therefore enforced]
+  1. On a row with ducks, from any cell a refuge (ladder/cell 20) must be reachable
+     within 3 moves.
+  2. Platforms on duck rows only get width-1 gaps so the row is not cut into pieces.
+  3. After placing spikes, condition 1 is rechecked; if they block an escape route they are removed.
+  4. Duck speed is lower than in the original (two at a time, so the game scales it by 2/3 again).
 """
 import random
 
-WALK = [11, 8, 5, 2]          # 아래층 -> 위층
+WALK = [11, 8, 5, 2]          # bottom floor -> top floor
 PLAT = {11: 12, 8: 9, 5: 6, 2: 3}
-LGROUP = (11, 8, 5)           # 사다리 무리 : 아래 줄 w 에서 위 줄 w-3 으로
+LGROUP = (11, 8, 5)           # ladder groups : from lower row w to upper row w-3
 
-ESCAPE_MAX = 2                # 피난처까지 허용하는 수(걷기 1, 점프 2)
+ESCAPE_MAX = 2                # moves allowed to a refuge (walk 1, jump 2)
 
 
 def new_grid():
-    return [['.'] * 21 for _ in range(13)]     # [row][col], 1..20 사용
+    return [['.'] * 21 for _ in range(13)]     # [row][col], 1..20 used
 
 
 def make_platform(rng, safe):
-    """cols 1..19 중 구멍을 뚫은 solid 마스크.
-       safe=True(오리가 다니는 줄) 면 폭 1 구멍만 뚫어 줄이 토막나지 않게 한다."""
+    """solid mask for cols 1..19 with gaps punched in.
+       If safe=True (a row ducks walk on), only width-1 gaps are punched so the row is not cut apart."""
     solid = [False] * 21
     for c in range(1, 20):
         solid[c] = True
@@ -50,7 +50,7 @@ def make_platform(rng, safe):
         return all(abs(c - u) > 2 and abs(c + w - 1 - u) > 2 for u in used)
 
     if not safe:
-        for _ in range(rng.randint(1, 2)):        # 못 건너는 넓은 구멍
+        for _ in range(rng.randint(1, 2)):        # wide gap that can't be crossed
             for _try in range(40):
                 w = rng.choice([2, 2, 3])
                 c = rng.randint(3, 17 - w)
@@ -60,7 +60,7 @@ def make_platform(rng, safe):
                         solid[k] = False
                     break
 
-    for _ in range(rng.randint(3, 5)):            # 점프로 건너는 한 칸 구멍
+    for _ in range(rng.randint(3, 5)):            # one-cell gap crossed by jumping
         for _try in range(40):
             c = rng.randint(2, 18)
             if solid[c] and solid[c-1] and solid[c+1] and far(c, 1):
@@ -96,7 +96,7 @@ def can_stand(g, solid, w, c):
 
 
 def reachable(g, solid):
-    """플레이어가 (20,11) 에서 갈 수 있는 (col,row) 집합"""
+    """set of (col,row) the player can reach from (20,11)"""
     start = (20, 11)
     seen = set([start]); stack = [start]
     while stack:
@@ -105,8 +105,8 @@ def reachable(g, solid):
         if c > 1 and can_stand(g, solid, w, c - 1): nxt.append((c - 1, w))
         if ((c < 20 and w == 11) or c < 19) and can_stand(g, solid, w, c + 1):
             nxt.append((c + 1, w))
-        if c > 2 and can_stand(g, solid, w, c - 2): nxt.append((c - 2, w))      # 왼쪽 점프
-        if c <= 17 and can_stand(g, solid, w, c + 2): nxt.append((c + 2, w))    # 오른쪽 점프
+        if c > 2 and can_stand(g, solid, w, c - 2): nxt.append((c - 2, w))      # jump left
+        if c <= 17 and can_stand(g, solid, w, c + 2): nxt.append((c + 2, w))    # jump right
         if g[w][c] == '6' and w - 3 >= 2 and can_stand(g, solid, w - 3, c):
             nxt.append((c, w - 3))
         if w + 3 <= 11 and g[w+1][c] == '6' and can_stand(g, solid, w + 3, c):
@@ -118,20 +118,20 @@ def reachable(g, solid):
 
 
 def refuges(g, w):
-    """줄 w 에서 오리를 피해 빠져나갈 수 있는 칸들"""
+    """cells on row w from which one can escape the ducks"""
     r = set()
     for c in range(1, 21):
-        if g[w][c] == '6':                       # 위로 오르는 사다리
+        if g[w][c] == '6':                       # ladder going up
             r.add(c)
-        if w + 1 <= 11 and g[w+1][c] == '6':     # 아래로 내려가는 사다리
+        if w + 1 <= 11 and g[w+1][c] == '6':     # ladder going down
             r.add(c)
     if w == 11:
-        r.add(20)                                # 오리는 19칸까지만 온다
+        r.add(20)                                # ducks only come as far as cell 19
     return r
 
 
 def escape_cost(g, solid, w, c, ref):
-    """칸 c 에서 피난처까지 몇 수인가 (걷기 1, 점프 2).  못 가면 큰 수."""
+    """how many moves from cell c to a refuge (walk 1, jump 2).  A large number if unreachable."""
     if c in ref: return 0
     best = 99
     dist = {c: 0}
@@ -156,7 +156,7 @@ def escape_cost(g, solid, w, c, ref):
 
 
 def row_safe(g, solid, w, reach):
-    """오리가 나오는 줄 w 가 사람이 살아남을 만한가"""
+    """is duck row w survivable for a person"""
     ref = refuges(g, w)
     if not ref: return False
     for c in range(1, 21):
@@ -193,11 +193,11 @@ def build(rng, enemy_rows):
     for c in range(1, 21):
         g[12][c] = '3'
 
-    # ---- 사다리 놓기 -------------------------------------------------------
-    # 무리 w 는 줄 w(올라감) 와 줄 w-3(내려옴) 에 피난처를 만들어 준다.
+    # ---- place ladders ------------------------------------------------------
+    # group w provides refuges on row w (going up) and row w-3 (coming down).
     cand = {}
     for w in LGROUP:
-        hi = 16 if w == 11 else 20    # 맨 아래층 사다리는 출발 자리에서 멀리
+        hi = 16 if w == 11 else 20    # bottom floor ladders kept away from the start position
         cand[w] = [c for c in range(2, hi)
                    if solid[PLAT[w]][c] and solid[w-2][c]]
         if len(cand[w]) < 2:
@@ -212,7 +212,7 @@ def build(rng, enemy_rows):
         chosen[w].append(c); put_ladder(g, w, c)
         return True
 
-    for w in LGROUP:                            # 기본 2~3 개
+    for w in LGROUP:                            # 2-3 by default
         pool = cand[w][:]; rng.shuffle(pool)
         want = rng.randint(2, 3)
         for c in pool:
@@ -220,7 +220,7 @@ def build(rng, enemy_rows):
             place(w, c)
         if not chosen[w]: return None
 
-    # 오리 줄의 빈 구석을 메울 때까지 사다리를 더 놓는다
+    # keep adding ladders until the empty corners of duck rows are covered
     for _round in range(16):
         reach = reachable(g, solid)
         need = {}
@@ -230,7 +230,7 @@ def build(rng, enemy_rows):
         if not need: break
         best = None
         for w, bad in need.items():
-            for grp in (w, w + 3):              # 줄 w 에 피난처를 주는 두 무리
+            for grp in (w, w + 3):              # the two groups that give row w refuges
                 if grp not in LGROUP: continue
                 for c in cand[grp]:
                     if any(abs(c - p) < 3 for p in chosen[grp]): continue
@@ -257,7 +257,7 @@ def place_items(g, solid, rng, n_food, nospike, enemy_rows):
     cells = []
     for w in WALK:
         for c in range(1, 21):
-            if w == 11 and c == 20: continue          # 플레이어 출발 자리
+            if w == 11 and c == 20: continue          # player start position
             if g[w][c] != '.': continue
             if not solid[PLAT[w]][c]: continue
             cells.append((c, w))
@@ -269,36 +269,36 @@ def place_items(g, solid, rng, n_food, nospike, enemy_rows):
     for i in range(n_food):
         c, w = good[i]; g[w][c] = '#'
     rest = good[n_food:]
-    for i in range(rng.randint(2, 3)):                # 보너스 항아리
+    for i in range(rng.randint(2, 3)):                # bonus pots
         c, w = rest.pop(); g[w][c] = rng.choice('ab')
-    for _ in range(rng.randint(1, 2)):                # 움직이는 발판 발생 타일
-        for i in range(len(rest)):                    # 오리 줄에는 두지 않는다
+    for _ in range(rng.randint(1, 2)):                # moving platform spawn tiles
+        for i in range(len(rest)):                    # not placed on duck rows
             c, w = rest.pop()
             if w in enemy_rows: continue
             g[w][c] = 'c'; break
 
-    for i in range(rng.randint(4, 7)):                # 즉사 기둥
+    for i in range(rng.randint(4, 7)):                # instant-death pillars
         for _ in range(len(rest)):
             c, w = rest.pop()
             if not spike_ok(g, solid, c, w, nospike, enemy_rows): continue
             g[w][c] = '7'
             if w in enemy_rows and not row_safe(g, solid, w, reachable(g, solid)):
-                g[w][c] = '.'                         # 도망길을 막으면 물린다
+                g[w][c] = '.'                         # removed if it blocks an escape route
                 continue
             break
     return True
 
 
 def spike_ok(g, solid, c, w, nospike, enemy_rows):
-    # 출발 자리 바로 옆(맨 아래층 오른쪽 끝)에는 두지 않는다
+    # not placed right next to the start position (right end of the bottom floor)
     if w == 11 and c >= 17: return False
-    # 사다리를 타고 올라가 서는 칸에는 두지 않는다 (피할 수 없이 죽는다)
+    # not placed on the cell you stand on after climbing a ladder (unavoidable death)
     if (c, w) in nospike: return False
-    # 옆칸에 이미 압정이 있으면 두지 않는다 - 두 개가 붙으면
-    # 점프(두 칸 건너뛰기)로도 넘을 수 없다
+    # not placed if the adjacent cell already has spikes - two in a row
+    # cannot be cleared even by a jump (two-cell skip)
     if c > 1 and g[w][c-1] == '7': return False
     if c < 20 and g[w][c+1] == '7': return False
-    # 피난처 바로 옆은 비워 둔다 - 도망쳐 들어갈 입구를 막으면 안 된다
+    # keep the cells right next to a refuge clear - the entrance to escape into must not be blocked
     if w in enemy_rows:
         ref = refuges(g, w)
         if any(abs(c - r) <= 1 for r in ref): return False
@@ -306,8 +306,8 @@ def spike_ok(g, solid, c, w, nospike, enemy_rows):
 
 
 def break_runs(g, solid, rng, nospike, enemy_rows):
-    """아이템이 셋 이상 줄줄이 붙어 있으면 가운데를 즉사 기둥으로 바꿔 끊는다.
-       (점프는 두 칸 건너뛰기라 기둥 하나는 넘어갈 수 있다)"""
+    """If three or more items are lined up in a row, break them by turning the middle one into a death pillar.
+       (a jump skips two cells, so a single pillar can be jumped over)"""
     for w in WALK:
         c = 1
         while c <= 20:
@@ -320,7 +320,7 @@ def break_runs(g, solid, rng, nospike, enemy_rows):
             if L >= 3:
                 spots = [c + L // 2] if L < 6 else [c + L // 3, c + 2 * L // 3]
                 for p in spots:
-                    # 가운데부터 찾고, 안 되면 줄 안 어디든 (셋 연속만 끊으면 된다)
+                    # try the middle first, otherwise anywhere in the run (only runs of three need breaking)
                     order = [p, p - 1, p + 1] + list(range(c, e + 1))
                     for q in order:
                         if not (c <= q <= e): continue
@@ -330,14 +330,14 @@ def break_runs(g, solid, rng, nospike, enemy_rows):
                         g[w][q] = '7'
                         if w in enemy_rows and not row_safe(g, solid, w,
                                                            reachable(g, solid)):
-                            g[w][q] = keep       # 도망길을 막으면 물린다
+                            g[w][q] = keep       # restored if it blocks an escape route
                             continue
                         break
             c = e + 1
 
 
 def tour_cost(g, solid, foods):
-    """(20,11) 에서 출발해 가까운 먹이부터 주워 먹을 때 드는 수 - 시간 가늠용"""
+    """moves needed starting from (20,11) to pick up food nearest-first - for estimating time"""
     nodes = [(20, 11)] + list(foods)
     def bfs(src):
         d = {src: 0}; st = [src]
@@ -375,26 +375,26 @@ def make_stage(seed, n_food, enemy_rows):
         nospike = set()
         for w, cols in lad.items():
             for c in cols:
-                nospike.add((c, w - 3))       # 사다리를 타고 올라가 서는 칸
-                nospike.add((c, w))           # 사다리 밑칸 (내려와 서는 칸)
+                nospike.add((c, w - 3))       # cell you stand on after climbing the ladder
+                nospike.add((c, w))           # cell below the ladder (where you stand after coming down)
         if not place_items(g, solid, rng, n_food, nospike, enemy_rows): continue
         break_runs(g, solid, rng, nospike, enemy_rows)
-        # 먹이가 전부 닿는지 다시 확인 (즉사 기둥이 길을 막았을 수도 있다)
+        # recheck that all food is reachable (a death pillar may have blocked the way)
         reach = reachable(g, solid)
         foods = [(c, w) for w in WALK for c in range(1, 21) if g[w][c] == '#']
         if len(foods) < n_food - 3: continue
         if not all(p in reach for p in foods): continue
-        if len(reach) < 45: continue        # 너무 좁은 판은 버린다
+        if len(reach) < 45: continue        # discard stages that are too cramped
         if any(not row_safe(g, solid, w, reach) for w in enemy_rows): continue
-        # 100초 안에 다 주울 수 있는가 (한 수 약 0.15초, 오리 피하는 여유 절반)
+        # can it all be collected within 100 s (about 0.15 s per move, half extra to dodge ducks)
         if tour_cost(g, solid, foods) > 260: continue
         return g
     return None
 
 
-# 오리 속도.  줄 차례는 11, 8, 5, 2.  0 이면 그 줄에는 오리가 없다.
-# 11판부터는 한 줄에 두 마리가 나오고 게임이 다시 2/3 로 늦추므로
-# 실제 속도는 4->2, 5->3, 6->4, 7->4 칸/초 (사람은 약 7칸/초).
+# duck speeds.  Row order is 11, 8, 5, 2.  0 means no duck on that row.
+# From stage 11 two appear per row and the game slows them again by 2/3, so
+# actual speeds are 4->2, 5->3, 6->4, 7->4 cells/s (a person is about 7 cells/s).
 SPEED = {
     11: (4, 0, 4, 0), 12: (4, 0, 5, 0), 13: (5, 0, 4, 4), 14: (5, 0, 5, 0),
     15: (5, 4, 0, 5), 16: (5, 0, 5, 4), 17: (6, 0, 5, 0), 18: (6, 5, 0, 5),

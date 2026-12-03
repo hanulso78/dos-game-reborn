@@ -1,4 +1,4 @@
-# 원본 게임 그림(DS 안의 CGA 2비트 그림)을 PNG 로 뽑는다 (참고용)
+# Extract the original game images (CGA 2-bit images inside DS) as PNG (for reference)
 #   python tools/origsprites.py  -> tools/orig_sprites.png
 import os
 from PIL import Image, ImageDraw
@@ -6,9 +6,9 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 G = open(os.path.join(HERE, '..', 'GAME.BIN'), 'rb').read()
 D = G[0x8E70:]
-PAL = [(0, 0, 0), (0, 170, 0), (170, 0, 0), (170, 85, 0)]      # 팔레트 0 어두운색
+PAL = [(0, 0, 0), (0, 170, 0), (170, 0, 0), (170, 85, 0)]      # palette 0 dark colors
 
-# (이름, 그림, 가림, 폭 바이트, 높이)
+# (name, image, mask, width bytes, height)
 SPR = []
 def add(name, img, mask, w, h):
     SPR.append((name, img, mask, w, h))
@@ -77,12 +77,12 @@ if __name__ == '__main__':
         for y in range(h):
             for x in range(w * 4):
                 if m[y][x] == 3 and p[y][x] == 0:
-                    continue            # 투명
+                    continue            # transparent
                 c = PAL[p[y][x]]
                 dr.rectangle([cx + x * S, cy + y * S, cx + x * S + S - 1, cy + y * S + S - 1], fill=c)
         dr.text((cx, cy + h * S + 2), name, fill=(255, 255, 255))
     W.save(os.path.join(HERE, 'orig_sprites.png'))
-    # 글꼴
+    # font
     F = Image.new('RGB', (40 * 14 * 3, 2 * 16 * 3), (60, 60, 90))
     dr = ImageDraw.Draw(F)
     chars = [chr(c) for c in range(ord('A'), ord('Z') + 1)] + [chr(c) for c in range(ord('0'), ord('9') + 1)] + ['.', '_', ' ']

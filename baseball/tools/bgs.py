@@ -1,6 +1,6 @@
-# 배경 그림 (RLE 풀기) 모으기: 큰 창 (114e:4812, 0c72:SI -> 208x152 @ 0,48) / 작은 창 (114e:47b1, DS:SI -> 104x152 @ 216,48)
-#   BBGAME=ball python tools/bgs.py 대본 틱수 [대본 틱수 ...]
-#   -> tools/_bgs.txt (종류 SI 처음틱 횟수), bg/<종류>_<SI>.png (CGA 값 0..3 그대로, 팔레트 달림)
+# Collect background pictures (RLE unpack): large window (114e:4812, 0c72:SI -> 208x152 @ 0,48) / small window (114e:47b1, DS:SI -> 104x152 @ 216,48)
+#   BBGAME=ball python tools/bgs.py script ticks [script ticks ...]
+#   -> tools/_bgs.txt (kind SI firsttick count), bg/<kind>_<SI>.png (raw CGA values 0..3, with palette)
 import sys, os, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image, emu

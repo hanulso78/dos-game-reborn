@@ -1,4 +1,4 @@
-/* digger.c - 디거, 총알, 보너스, 에메랄드  (원본 CS:48A0..5B3F)
+/* digger.c - digger, bullet, bonus, emeralds  (original CS:48A0..5B3F)
  */
 #include "dig.h"
 #include "game.h"
@@ -9,10 +9,10 @@
 #define digv        DW(0x3fe4)
 #define digrx       DW(0x3fe6)
 #define digry       DW(0x3fe8)
-#define digmdir     DW(0x3fea)     /* 움직이는 방향 (-1 멈춤) */
-#define digkeydir   DW(0x3fec)     /* 누른 방향 */
-#define digddir     DW(0x3fee)     /* 보는 방향 (그림, 총알) */
-#define digwait     DW(0x3ff0)     /* 금자루를 밀어 쉬는 틀 */
+#define digmdir     DW(0x3fea)     /* moving direction (-1 stopped) */
+#define digkeydir   DW(0x3fec)     /* direction pressed */
+#define digddir     DW(0x3fee)     /* facing direction (image, bullet) */
+#define digwait     DW(0x3ff0)     /* frames resting after pushing a gold bag */
 #define digalive_   DW(0x3ff2)
 #define digvisible  DW(0x3ff4)
 #define notfiring   DW(0x3ff6)
@@ -20,7 +20,7 @@
 #define firex       DW(0x3ffa)
 #define firey       DW(0x3ffc)
 #define firedir     DW(0x3ffe)
-#define expsn       DW(0x4000)     /* 총알 터지는 단계 */
+#define expsn       DW(0x4000)     /* bullet explosion stage */
 #define deathstage  DW(0x4002)
 #define deathbag    DW(0x4004)
 #define deathani    DW(0x4006)
@@ -29,9 +29,9 @@
 #define bonustime   DW(0x400e)
 #define bonusvisible DW(0x4010)
 #define bonusmode_  DW(0x4012)
-#define eatmsc      DW(0x4014)     /* 보너스 때 몬스터 먹은 점수 배수 */
+#define eatmsc      DW(0x4014)     /* score multiplier for monsters eaten during bonus */
 #define emocttime   DW(0x4016)
-#define EMFIELD(i)  DB(0x4018 + (i)) /* 에메랄드 (칸마다 사람별 비트) */
+#define EMFIELD(i)  DB(0x4018 + (i)) /* emeralds (per-player bits per cell) */
 #define emmask      DW(0x40ae)
 
 /* 48A0 */
@@ -68,7 +68,7 @@ void erasedigger(void)
     digvisible = 0;
 }
 
-/* 56A6: 화면의 바이트 (x 는 점, y 는 줄) */
+/* 56A6: screen byte (x in dots, y in rows) */
 static i16 getpix(i16 x, i16 y)
 {
     u16 a = (y & 0xfe) * 0x28;
@@ -79,7 +79,7 @@ static i16 getpix(i16 x, i16 y)
     return peekb(a);
 }
 
-/* 4A3E: 총알 */
+/* 4A3E: bullet */
 static void updatefire(void)
 {
     i16 pix = 0, coll, m, i;
@@ -217,7 +217,7 @@ static void drawexplosion(void)
     }
 }
 
-/* 4F07: 디거 움직이기 */
+/* 4F07: move the digger */
 static void updatedigger(void)
 {
     i16 dir, ox, oy, coll, push, n;
@@ -260,7 +260,7 @@ static void updatedigger(void)
     coll = drawdigger(digddir, digx, digy, notfiring && !rechargetime);
     incpenalty();
     if ((coll & 0xfe) & bagbits()) {
-        /* 원본의 push 는 위아래일 때 초기화되지 않지만 그 자리의 스택 값은 늘 0 이 아니다 */
+        /* The original's push is not initialized for up/down, but the stack value there is never 0 */
         push = 1;
         if (digmdir == 0 || digmdir == 4) {
             push = pushbags(digmdir, coll);
@@ -290,12 +290,12 @@ static void updatedigger(void)
     digry = (digy - 18) % 18;
 }
 
-/* 5218: 디거가 죽는 모습 */
+/* 5218: digger death animation */
 static void diggerdie(void)
 {
     i16 coll;
     switch (deathstage) {
-    case 1:                                 /* 금자루에 깔림 */
+    case 1:                                 /* crushed by a gold bag */
         if (bagy(deathbag) + 6 > digy)
             digy = bagy(deathbag) + 6;
         drawdigger(15, digx, digy, 0);
@@ -349,7 +349,7 @@ static void diggerdie(void)
             break;
         }
         break;
-    case 3:                                 /* 몬스터에 잡힘 */
+    case 3:                                 /* caught by a monster */
         deathstage = 5;
         deathani = 0;
         deathtime = 0;
@@ -360,7 +360,7 @@ static void diggerdie(void)
         else
             setdead(1);
         break;
-    case 5:                                 /* 튀어 오르기 */
+    case 5:                                 /* bounce up */
         switch (deathani) {
         case 0:
             drawdigger(15, digx, digy - 3, 0);
@@ -406,7 +406,7 @@ static void diggerdie(void)
     }
 }
 
-/* 4939: 디거 (틀마다) */
+/* 4939: digger (every frame) */
 void dodigger(void)
 {
     if (expsn)
@@ -430,7 +430,7 @@ void dodigger(void)
             if (bonusflash || bonustime < 20) {
                 bonusflash--;
                 if (bonustime & 1) {
-                    ld_intf1();             /* 원본은 xor ax,ax 자리를 int f1 로 바꿨다 */
+                    ld_intf1();             /* the original had xor ax,ax replaced with int f1 here */
                     gfx_setintens(0);
                     soundbonus();
                 } else {
@@ -493,7 +493,7 @@ void erasebonus(void)
     gfx_setintens(0);
 }
 
-/* 5598: 보너스 때 몬스터 먹은 점수 (200, 400, 800 ...) */
+/* 5598: score for monsters eaten during bonus (200, 400, 800 ...) */
 void scoreeatm(void)
 {
     addscore(eatmsc * 200);
@@ -518,7 +518,7 @@ i16 reversedir(i16 d)
     return d;
 }
 
-/* 5602: 디거가 (h,v) 또는 그 위 칸에서 위아래로 가는 중인가 */
+/* 5602: is the digger moving vertically at (h,v) or the cell above */
 i16 checkdiggerunderbag(i16 h, i16 v)
 {
     if (digmdir == 2 || digmdir == 6)
@@ -548,7 +548,7 @@ void digresetwait(void)
     digwait = 0;
 }
 
-/* 56E8: 에메랄드 자리 (판 글자 'C') */
+/* 56E8: emerald positions (level character 'C') */
 void makeemfield(void)
 {
     i16 x, y;
@@ -572,7 +572,7 @@ void drawemeralds(void)
                 drawemerald(x * 20 + 12, y * 18 + 21);
 }
 
-/* 57F1: 에메랄드를 지나감. 먹었으면 1 */
+/* 57F1: passing over an emerald.  1 if eaten */
 i16 hitemerald(i16 x, i16 y, i16 rx, i16 ry, i16 dir)
 {
     i16 hit = 0, r;
@@ -630,7 +630,7 @@ i16 hitemerald(i16 x, i16 y, i16 rx, i16 ry, i16 dir)
     return hit;
 }
 
-/* 5A94: 남은 에메랄드 수 */
+/* 5A94: number of emeralds left */
 i16 countem(void)
 {
     i16 x, y, n = 0;
@@ -641,7 +641,7 @@ i16 countem(void)
     return n;
 }
 
-/* 5AE0: 떨어지는 금자루 밑의 에메랄드 */
+/* 5AE0: emeralds under a falling gold bag */
 void killemerald(i16 x, i16 y)
 {
     if (EMFIELD((y + 1) * 15 + x) & emmask) {

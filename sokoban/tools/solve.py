@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""소코반 풀이기 (시험 입력 만들기용): 원판 판 파일에서 판을 읽어 이동 순서(u/d/l/r)를 찾는다
-   python tools/solve.py 판번호        -> 한 줄에 이동 글자들
-   상자 위치 집합을 상태로 하는 밀기 단위 너비 우선 탐색 + 막다른 구석 가지치기."""
+"""Sokoban solver (for making test input): reads a level from the original level files and finds a move sequence (u/d/l/r)
+   python tools/solve.py level_number        -> the move letters on one line
+   Push-level breadth-first search with the set of box positions as state + dead-corner pruning."""
 import os, sys
 from collections import deque
 
@@ -24,7 +24,7 @@ def solve(level):
     goals = {i for i, c in enumerate(m) if c == 3 or c == 0x17}
     boxes = frozenset(i for i, c in enumerate(m) if c >= 10)
     D = {'u': -W, 'd': W, 'l': -1, 'r': 1}
-    # 막다른 칸: 목표가 아닌 구석
+    # dead cells: corners that are not goals
     dead = set()
     for i in range(304):
         if i in walls or i in goals:
@@ -55,7 +55,7 @@ def solve(level):
     while q:
         p, bx = q.popleft()
         if bx <= goals:
-            # 되짚기
+            # backtrack
             path = []
             key = (norm(p, bx), bx)
             while prev[key]:

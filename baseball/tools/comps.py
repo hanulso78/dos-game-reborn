@@ -1,4 +1,4 @@
-# 연결 성분 (8 이웃) : 그림(2차원 값 배열) -> [(값, [점...], bbox)]
+# Connected components (8-neighbour): picture (2-D value array) -> [(value, [points...], bbox)]
 def components(a, vals=(0, 2, 3)):
     h, w = len(a), len(a[0])
     seen = [[False] * w for _ in range(h)]
@@ -27,7 +27,7 @@ def components(a, vals=(0, 2, 3)):
 
 
 def blobs(a, vals):
-    """vals 에 드는 값들을 한 덩어리로 (예: 빨강+검정 점묘 = 흙더미)"""
+    """treat the values in vals as one blob (e.g. red+black stipple = dirt mound)"""
     h, w = len(a), len(a[0])
     b = [[1 if a[y][x] in vals else 0 for x in range(w)] for y in range(h)]
     return [c for c in components(b, (1,))]

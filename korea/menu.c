@@ -1,19 +1,19 @@
 /* ============================================================================
- *  menu.c  -  첫 화면 메뉴  (원래 KOR-TIT.C)
+ *  menu.c  -  title screen menu  (original KOR-TIT.C)
  * ========================================================================== */
 #include <stdlib.h>
 #include <string.h>
 
 #include "korea.h"
 
-#define MENU_X        2         /* 화살표 위치 */
-#define MENU_Y0       17        /* 첫 항목 행, 항목마다 2행씩 */
-#define GLYPH_ARROW   0xFD      /* 0xFD..0xFF 움직이는 화살표 */
+#define MENU_X        2         /* arrow position */
+#define MENU_Y0       17        /* first item row, 2 rows per item */
+#define GLYPH_ARROW   0xFD      /* 0xFD..0xFF animated arrow */
 
 /* ---------------------------------------------------------------------------
- *  (새로 넣음) 256색판: 로고("KOREAN" / "TETRIS")를 글자마다 다른 색으로.
- *  로고는 'e' 벽돌로 그려져 있다.  'e' 가 있는 줄 묶음마다, 'e' 가 하나도 없는
- *  열을 경계로 글자를 나눠 무지개 색 벽돌로 다시 찍는다.
+ *  (newly added) 256-color version: the logo ("KOREAN" / "TETRIS") with a different color per letter.
+ *  The logo is drawn with 'e' bricks.  For each group of rows containing 'e', letters are split
+ *  at columns with no 'e' at all and redrawn with rainbow-colored bricks.
  * ------------------------------------------------------------------------- */
 #define LOGO_BRICK   'e'
 
@@ -24,7 +24,7 @@ static void color_logo(void)
     for (row = 0; row < 25; row++) {
         if (!strchr(menu_screen[row], LOGO_BRICK))
             continue;
-        top = row;                                  /* 한 묶음 = 'e' 가 있는 이어진 줄들 */
+        top = row;                                  /* one group = consecutive rows containing 'e' */
         while (row + 1 < 25 && strchr(menu_screen[row + 1], LOGO_BRICK))
             row++;
         bottom = row;
@@ -37,7 +37,7 @@ static void color_logo(void)
                 if (menu_screen[r][col] == LOGO_BRICK)
                     used = 1;
             if (used && !prev_used)
-                letter++;                           /* 새 글자가 시작됐다 */
+                letter++;                           /* a new letter has started */
             if (used)
                 for (r = top; r <= bottom; r++)
                     if (menu_screen[r][col] == LOGO_BRICK)
@@ -48,17 +48,17 @@ static void color_logo(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: select_subrutine  (KOR-TIT.C:12, 023D)
- *  메뉴 항목 번호(1부터) -> 게임 상태.
- *  3 "EDIT GAME START" 와 4 "INPUT PASSWORD" 는 만들다 만 것이라 아무 일도 없다.
- *  KOREAVGA.EXE 는 그 자리에 3 "QUIT" 을 넣었다.
+ *  original: select_subrutine  (KOR-TIT.C:12, 023D)
+ *  Menu item number (from 1) -> game state.
+ *  3 "EDIT GAME START" and 4 "INPUT PASSWORD" were left unfinished, so they do nothing.
+ *  KOREAVGA.EXE puts 3 "QUIT" in their place.
  * ------------------------------------------------------------------------- */
 void menu_select(int item)
 {
     switch (item) {
     case 1: game_state = ST_NEW_GAME; break;
     case 2: game_state = ST_EDITOR;   break;
-    case 3:                                     /* (새로 넣음) KOREAVGA.EXE 의 QUIT */
+    case 3:                                     /* (newly added) QUIT in KOREAVGA.EXE */
         if (enhanced_rules) {
             video_shutdown();
             exit(0);
@@ -68,22 +68,22 @@ void menu_select(int item)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: game_title  (KOR-TIT.C:21, 0261)
- *  KOREA 로고와 메뉴 네 줄을 찍고 화살표를 움직이며 고를 때까지 기다린다.
- *      지역변수  key, ry(이전 줄), j/i(화살표 애니메이션), y(현재 줄), ss(고른 항목)
+ *  original: game_title  (KOR-TIT.C:21, 0261)
+ *  Draws the KOREA logo and four menu lines, then moves the arrow and waits for a choice.
+ *      locals  key, ry(previous line), j/i(arrow animation), y(current line), ss(chosen item)
  * ------------------------------------------------------------------------- */
 void main_menu(void)
 {
     int key, prev_sel, sub_tick, frame;
     int sel, chosen;
-    int items = enhanced_rules ? 3 : 4;         /* 메뉴 줄 수 (KOREAVGA.EXE 는 QUIT 까지 3) */
+    int items = enhanced_rules ? 3 : 4;         /* number of menu lines (3 up to QUIT in KOREAVGA.EXE) */
     int r;
 
     sel = 0;
     cur_x = cur_y = 0;
     sub_tick = frame = 0;
     sound_off();
-    music_play(SONG_TITLE);                 /* (새로 넣음) */
+    music_play(SONG_TITLE);                 /* (newly added) */
     for (r = 0; r < 25; r++)
         print_text(menu_screen[r]);
     if (video_has_color())
@@ -104,7 +104,7 @@ void main_menu(void)
         case SC_ESC:    video_shutdown(); exit(1);
         }
 
-        sub_tick = (sub_tick + 1) % 3;          /* 3틱마다 화살표 한 장 */
+        sub_tick = (sub_tick + 1) % 3;          /* one arrow frame every 3 ticks */
         if (sub_tick == 0)
             frame = (frame + 1) % 3;
         wait_tick();

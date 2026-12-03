@@ -1,7 +1,7 @@
-# 코드 흐름 따라가기 (HHMACK.COM, 오프셋 0100 기준 = CS:IP)
-#   python tools/scan.py   -> 함수 수, 코드 바이트, 간접 분기, 덮지 못한 구간
-#   - 돌아오지 않는 함수(RET 이 닿지 않는 함수)를 부른 뒤는 코드로 보지 않는다.
-#   - tools/roots.txt : 손으로 찾은 진입점 (점프 표의 목적지)
+# Follow code flow (HHMACK.COM, offset 0100 based = CS:IP)
+#   python tools/scan.py   -> function count, code bytes, indirect branches, uncovered ranges
+#   - what follows a call to a non-returning function (one whose RET is unreachable) is not treated as code.
+#   - tools/roots.txt : entry points found by hand (jump table targets)
 import os, sys
 from capstone import *
 from capstone.x86 import *
@@ -13,14 +13,14 @@ IMG = bytes(0x100) + COM            # IMG[a] = CS:a
 END = len(IMG)
 md = Cs(CS_ARCH_X86, CS_MODE_16); md.detail = True
 
-# 간접 분기의 목적지 (주소 -> 목적지 목록)
+# indirect branch targets (address -> list of targets)
 IND = {
-    0x0BD4: [0x0BDB, 0x5FFB, 0x0CB6, 0x0D72],     # jmp [0bd9]  (표 620b / 62b5)
-    0x6268: [0x0BDB, 0x5FFB, 0x0CB6, 0x0D72],     # jmp [6daa]  (표 620b)
-    0x0A1B: [0x09FA],                             # call bx (조이스틱 맞추기 안내 글)
+    0x0BD4: [0x0BDB, 0x5FFB, 0x0CB6, 0x0D72],     # jmp [0bd9]  (tables 620b / 62b5)
+    0x6268: [0x0BDB, 0x5FFB, 0x0CB6, 0x0D72],     # jmp [6daa]  (table 620b)
+    0x0A1B: [0x09FA],                             # call bx (joystick calibration message)
     0x0A24: [0x09FF],
 }
-ISR = (0x0171, 0x01DF)          # 자판 인터럽트 처리기 + 도스로 돌아가기 (플랫폼 C 가 대신한다)
+ISR = (0x0171, 0x01DF)          # keyboard interrupt handler + return to DOS (the platform C replaces them)
 
 EXTRA = []
 try:
@@ -45,7 +45,7 @@ def is_jump(i):
 
 
 def walk(roots, returns):
-    """roots 에서 닿는 명령 모두. returns = 돌아오는 함수 진입점 집합"""
+    """all instructions reachable from roots. returns = set of returning function entries"""
     code = {}; funcs = set(roots); labels = set(); indirect = []; calls = {}
     work = list(roots)
     while work:
@@ -80,7 +80,7 @@ def walk(roots, returns):
 
 
 def reach_ret(entry, code, returns):
-    """entry 에서 (돌아오는 호출은 넘어가며) ret 에 닿는가"""
+    """does a ret get reached from entry (stepping over returning calls)"""
     seen = set(); work = [entry]
     while work:
         a = work.pop()
@@ -110,7 +110,7 @@ def reach_ret(entry, code, returns):
 
 
 roots = [0x100, 0x104] + EXTRA
-# 돌아오는 함수 집합을 고정점까지 넓힌다
+# grow the set of returning functions to a fixed point
 returns = set()
 while True:
     code, funcs, labels, indirect, calls = walk(roots, returns)
@@ -119,7 +119,7 @@ while True:
         break
     returns = nr
 NORETURN = funcs - returns
-# ISR 구간은 번역하지 않는다
+# the ISR range is not translated
 code = {a: i for a, i in code.items() if not (ISR[0] <= a < ISR[1])}
 RETSITES = sorted(a + code[a].size for a in calls if calls[a] in returns) + \
            sorted(a + code[a].size for a in IND if a in code and code[a].mnemonic == 'call')
@@ -138,7 +138,7 @@ if __name__ == '__main__':
           ' '.join('%04x' % f for f in sorted(NORETURN)))
     for a in sorted(set(indirect)):
         print('indirect %04x: %s %s' % (a, code[a].mnemonic, code[a].op_str))
-    # 겹치는 명령 (잘못 읽은 곳)
+    # overlapping instructions (misread spots)
     own = {}
     for a, i in sorted(code.items()):
         for k in range(i.size):

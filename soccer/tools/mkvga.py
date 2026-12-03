@@ -1,10 +1,10 @@
-# 256색 개선판 자료 SOCVGA.DAT 만들기
-#   python tools/mkvga.py [미리보기 폴더]
-#   두 게임(실내/실외)을 에뮬레이터로 잠깐 돌려 (그림 파일을 드라이버가 읽은 뒤) 메모리에서
-#   스프라이트 뱅크와 경기장 타일 지도를 읽는다.
-#     스프라이트: 마스크 모양의 거리장으로 높이를 만들고, 왼쪽 위에서 비추는 빛으로 음영 (0..15, 8=원래)
-#     경기장: 원래 색을 보고 잔디는 깎은 줄무늬 + 결 + 가장자리 어둡게, 흰 선은 가운데 밝게
-#   덩어리: "PIT0"/"PIT1" (704x1112), "SPR0"/"SPR1" (작은 프레임 24x21), "BIG0"/"BIG1" (큰 프레임)
+# Build the 256-color remaster data SOCVGA.DAT
+#   python tools/mkvga.py [preview folder]
+#   Runs both games (indoor/outdoor) briefly in the emulator (after the driver has read the picture files) and reads
+#   the sprite banks and pitch tile maps from memory.
+#     sprites: height from the distance field of the mask shape, shaded with light from the top left (0..15, 8=original)
+#     pitch: by original color, grass gets mowed stripes + texture + darkened edges, white lines lighter in the middle
+#   chunks: "PIT0"/"PIT1" (704x1112), "SPR0"/"SPR1" (small frames 24x21), "BIG0"/"BIG1" (large frames)
 import sys, os, struct, math, random, importlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -28,7 +28,7 @@ def w16(M, a):
     return M[a] | M[a + 1] << 8
 
 
-# ---- 스프라이트 ----
+# ---- sprites ----
 def frame_info(M, n, big):
     base = w16(M, DRV + 0x1193) * 16
     amap, body, maskb = w16(M, DRV + 0x9ee), w16(M, DRV + 0x9f0), w16(M, DRV + 0x9f2)
@@ -43,7 +43,7 @@ def frame_info(M, n, big):
     mask = [[not (M[mk + y * wb + (x >> 3)] >> (7 - (x & 7)) & 1) for x in range(wb * 8)] for y in range(h)]
     col = [[sum((M[pl + p * wb * h + y * wb + (x >> 3)] >> (7 - (x & 7)) & 1) << p for p in range(4))
             for x in range(wb * 8)] for y in range(h)]
-    # 유니폼 마스크: 불투명 마스크 바로 뒤 (드라이버가 두 번째로 OR 하며 팀 색 평면에 칠한다)
+    # uniform mask: right after the opaque mask (the driver ORs it second, painting onto the team color planes)
     km = mk + wb * h
     kit = [[bool(M[km + y * wb + (x >> 3)] >> (7 - (x & 7)) & 1) and mask[y][x] for x in range(wb * 8)] for y in range(h)]
     frame_info.kit = kit
@@ -53,7 +53,7 @@ def frame_info(M, n, big):
 def shade_sprite(w, h, mask, col=None, kit=None, big=False):
     INF = 99
     d = [[0 if not mask[y][x] else INF for x in range(w)] for y in range(h)]
-    # 거리장 (8 이웃, 두 번 훑기)
+    # distance field (8-neighbour, two passes)
     for y in range(h):
         for x in range(w):
             if d[y][x]:
@@ -70,7 +70,7 @@ def shade_sprite(w, h, mask, col=None, kit=None, big=False):
                     yy, xx = y + dy, x + dx
                     v = min(v, (d[yy][xx] if 0 <= yy < h and 0 <= xx < w else 0) + 1)
                 d[y][x] = v
-    # 높이: 둥글게 (반지름 3 까지)
+    # height: rounded (up to radius 3)
     H = [[math.sqrt(max(0.0, 1.0 - (1.0 - min(d[y][x], 3.5) / 3.5) ** 2)) * 3.0 if mask[y][x] else 0.0
           for x in range(w)] for y in range(h)]
     L = (-0.55, -0.7, 0.9)
@@ -87,17 +87,17 @@ def shade_sprite(w, h, mask, col=None, kit=None, big=False):
             n = (-hx, -hy, 1.0)
             nl = math.sqrt(sum(c * c for c in n))
             lam = sum(a * b for a, b in zip(n, L)) / nl
-            # 스프라이트 칸: 유니폼/검정 0..3 (그늘 -> 빛), 피부 4..6
+            # sprite slots: uniform/black 0..3 (shadow -> light), skin 4..6
             v = 1.7 + (lam - 0.62) * 3.6
             if d[y][x] == 1:
                 v -= 0.5
-            out[y * w + x] = 100 + max(0, min(30, int(round(v * 10))))     # 임시: 빛 (x10)
+            out[y * w + x] = 100 + max(0, min(30, int(round(v * 10))))     # temporary: light (x10)
     if col is not None:
         finish_sprite(w, h, mask, col, kit, out, big)
     return out
 
 
-SKIN = {12: 0.0, 6: -0.8, 4: -1.1}      # 원판은 피부(12)에 갈색/빨강을 체크로 섞어 그늘을 냈다
+SKIN = {12: 0.0, 6: -0.8, 4: -1.1}      # the original shaded skin (12) by checkering in brown/red
 
 
 def finish_sprite(w, h, mask, col, kit, out, big=False):
@@ -114,8 +114,8 @@ def finish_sprite(w, h, mask, col, kit, out, big=False):
             v = light[y][x]
             bn = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if at(x + dx, y + dy) and black[y + dy][x + dx])
             sn = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if at(x + dx, y + dy) and skin[y + dy][x + dx])
-            # 머리카락 (경기장의 작은 선수만; 큰 초상화는 눈/무릎이 검정 옆 피부라 건드리지 않는다):
-            # 원판은 피부색(갈색)과 검정을 체크로 섞었다 -> 두 쪽 다 짙은 갈색 한 가지로
+            # hair (only the small players on the pitch; large portraits have eyes/knees as skin next to black, so they are left alone):
+            # the original checkered skin color (brown) with black -> both become one dark brown
             if not big and skin[y][x] and bn >= 2:
                 out[y * w + x] = 4
                 continue
@@ -123,7 +123,7 @@ def finish_sprite(w, h, mask, col, kit, out, big=False):
                 out[y * w + x] = 3
                 continue
             if skin[y][x]:
-                # 3x3 안 피부 점들의 어둡기 평균 -> 체크무늬가 풀린 부드러운 그늘
+                # average darkness of skin pixels in 3x3 -> smooth shading with the checkerboard resolved
                 acc, n = 0.0, 0
                 for dy in (-1, 0, 1):
                     for dx in (-1, 0, 1):
@@ -131,19 +131,19 @@ def finish_sprite(w, h, mask, col, kit, out, big=False):
                             acc += SKIN[col[y + dy][x + dx]]
                             n += 1
                 sv = v * 0.6 + 1.0 + acc / max(1, n)
-                out[y * w + x] = 5 if sv < (1.0 if big else 1.5) else 6     # 얼굴은 5..6 (4 는 머리카락); 초상화는 얼룩이 덜 지게
+                out[y * w + x] = 5 if sv < (1.0 if big else 1.5) else 6     # faces use 5..6 (4 is hair); portraits get fewer blotches
                 continue
             kn = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if at(x + dx, y + dy) and kit[y + dy][x + dx])
             if black[y][x] and kn >= 2:
-                v = 2                   # 유니폼 속 검은 체크 (옷 주름): 짙은 그늘 (회색으로 뜨지 않게)
+                v = 2                   # black checker inside the uniform (clothing folds): deep shadow (so it does not turn gray)
             elif kit[y][x] and bn >= 2:
-                v = min(v, 1)           # 주름 둘레 유니폼은 조금 어둡게
+                v = min(v, 1)           # uniform around folds slightly darker
             out[y * w + x] = max(0, min(3, int(round(v))))
 
 
 def mark_shadow(w, h, mask, col, sh):
-    """공 프레임 0..11: 공 (검정이 아닌 점) 의 가장 아랫줄보다 아래의 검은 점 = 그림자 -> 8
-       (socvga.c 가 그 아래 잔디를 어둡게 한 색으로 칠한다: 잔디가 비쳐 보이는 그림자)"""
+    """ball frames 0..11: black pixels below the lowest row of the ball (non-black pixels) = shadow -> 8
+       (socvga.c paints it with a darkened version of the grass below: a see-through shadow)"""
     yb = -1
     for y in range(h):
         if any(mask[y][x] and col[y][x] != 0 for x in range(w)):
@@ -154,7 +154,7 @@ def mark_shadow(w, h, mask, col, sh):
                 sh[y * w + x] = 8
 
 
-# ---- 경기장 ----
+# ---- pitch ----
 def pitch_colors(M):
     base = w16(M, DRV + 0x1177) * 16
     img = bytearray(PW * PH)
@@ -169,7 +169,7 @@ def pitch_colors(M):
     return img
 
 
-# ---- socvga.c 와 같은 팔레트 램프 ----
+# ---- palette ramps same as socvga.c ----
 ATC_D = [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23]
 
 
@@ -217,7 +217,7 @@ def best_shade(c, target, lo=2, hi=14):
     return bs
 
 
-PIT = 7     # 경기장 칸 7..11 (socvga.c PIT_BASE): 5 단계, 잔디 색(2, 10, 14)은 모두 같은 녹색 계열
+PIT = 7     # pitch slots 7..11 (socvga.c PIT_BASE): 5 steps, grass colors (2, 10, 14) all in the same green family
 
 
 def shade_pitch(img, game):
@@ -230,14 +230,14 @@ def shade_pitch(img, game):
     xs = [x for x in range(PW) if img[((y0 + y1) // 2) * PW + x] in GRASS]
     x0, x1 = (min(xs), max(xs)) if xs else (0, 320)
     for y in range(PH):
-        band = ((y - y0) // 24) & 1          # 가로로 깎은 줄무늬
+        band = ((y - y0) // 24) & 1          # horizontally mowed stripes
         for x in range(PW):
             c = img[y * PW + x]
             if c in GRASS:
                 v = 2.7 if band else 1.6
                 dx = (x - (x0 + x1) / 2) / max(1, (x1 - x0) / 2)
                 dy = (y - (y0 + y1) / 2) / max(1, (y1 - y0) / 2)
-                v -= 1.4 * max(0.0, (dx * dx + dy * dy) ** 0.5 - 0.65)     # 가장자리 그늘
+                v -= 1.4 * max(0.0, (dx * dx + dy * dy) ** 0.5 - 0.65)     # edge shading
                 r = rnd.random()
                 if r < 0.10:
                     v -= 0.9

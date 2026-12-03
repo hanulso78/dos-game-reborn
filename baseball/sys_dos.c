@@ -1,18 +1,18 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 옮긴 Street Sports Baseball 을 진짜 PC 에서 돌린다
+ *  sys_dos.c  -  DOS (djgpp) platform: runs the translated Street Sports Baseball on a real PC
  * ----------------------------------------------------------------------------
- *  흐름    SSBB.BAT 처럼 SELECT (팀/구장 고르기) 를 돌리고, 끝나면 BALL (경기).
- *          인자 "ball" 이면 SELECT 를 건너뛴다 (있는 BALL.GAM 으로).
- *  화면    원판은 CGA 모드 4 (320x200 4색).  원판판(BASEBALL.EXE)은 진짜 모드 4 로 M[B8000] 을
- *          옮겨 보이고, 256색판(BBVGA.EXE)은 모드 13h 에 bbvga.c 가 그린 것을 보인다.
- *  시계    BALL 은 int 1Ch (18.2Hz) 로 돈다.  옮긴 코드는 폴 지점에서 틱을 하나씩 흘리는데,
- *          여기서 그 틱이 실제 1/18.2 초에 맞도록 기다린다 (uclock).  SELECT 는 BIOS 시계
- *          읽기가 틱이다 (bbrt.c).
- *  자판    IRQ1 을 직접 받아 스캔 코드(누름/뗌)를 모아 두었다가 BALL 은 폴 지점에서 게임의
- *          int 9 로, SELECT 는 BIOS 자판 버퍼로.  Ctrl+Q : 바로 끝.
- *  소리    SELECT 의 음악은 스피커 (포트 42h/43h/61h 채널 2).  시험 모드이거나 BBNOSND=1 이면 끈다.
- *  시험    BBTEST=대본 : "틱 +키 [누름틱]" / "틱 스캔16진" / "틱 shot 이름" / "틱 quit"
- *          (시간을 맞추지 않고 빨리 돈다 -> 호스트 시험판과 같은 결과.  틱은 SELECT 부터 이어 센다)
+ *  Flow    Like SSBB.BAT: runs SELECT (pick teams/stadium), then BALL (the game) when it ends.
+ *          With argument "ball", SELECT is skipped (uses the existing BALL.GAM).
+ *  Video   The original uses CGA mode 4 (320x200 4 colors).  The original build (BASEBALL.EXE) copies M[B8000] to
+ *          a real mode 4; the 256-color build (BBVGA.EXE) shows what bbvga.c drew in mode 13h.
+ *  Clock   BALL runs on int 1Ch (18.2Hz).  The translated code lets ticks elapse one at a time at poll points,
+ *          and here we wait so each tick matches a real 1/18.2 s (uclock).  For SELECT, BIOS clock
+ *          reads are the ticks (bbrt.c).
+ *  Keys    IRQ1 is taken directly and scan codes (press/release) are queued; BALL gets them at poll points via
+ *          the game's int 9, SELECT via the BIOS keyboard buffer.  Ctrl+Q : quit immediately.
+ *  Sound   SELECT's music uses the speaker (ports 42h/43h/61h, channel 2).  Off in test mode or with BBNOSND=1.
+ *  Test    BBTEST=script : "tick +key [presstick]" / "tick hexscan" / "tick shot name" / "tick quit"
+ *          (runs fast without real-time sync -> same results as the host test build.  Ticks count on from SELECT)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,7 +34,7 @@
 
 char plat_datadir[260];
 char plat_savedir[260];
-static int gfx;                 /* 0 글자, 4 CGA 모드 4, 0x13 VGA */
+static int gfx;                 /* 0 text, 4 CGA mode 4, 0x13 VGA */
 static uint8_t vbuf[64000];
 static uclock_t t0;
 static uclock_t last_present;
@@ -43,12 +43,12 @@ static uclock_t st_prest;
 static volatile int quit_req;
 static uclock_t t_run0;
 static int no_sound;
-static uint32_t tick0;          /* SELECT 에서 흐른 틱 (시험 대본은 이어 센다) */
+static uint32_t tick0;          /* ticks elapsed in SELECT (the test script counts on from there) */
 static uint8_t shown_cga[0x4000];
 static int shown_valid;
 static uint8_t shown_color = 0xFF;
 
-/* ---- 자판 IRQ1 ---------------------------------------------------------------- */
+/* ---- keyboard IRQ1 ---------------------------------------------------------------- */
 #define KQ 256
 static volatile uint8_t kq[KQ];
 static volatile unsigned kq_head, kq_tail;
@@ -103,11 +103,11 @@ static void kb_remove(void)
     _farpokew(_dos_ds, 0x41A, _farpeekw(_dos_ds, 0x41C));
 }
 
-/* ---- 시험 대본 ------------------------------------------------------------------ */
+/* ---- test script ------------------------------------------------------------------ */
 static int test_on;
 static struct {
     uint32_t t;
-    int what;           /* 'k' 키, 's' 찍기, 'q' 끝 */
+    int what;           /* 'k' key, 's' shot, 'q' quit */
     int sc;
     char name[16];
 } tev[8192];
@@ -170,7 +170,7 @@ static void test_init(const char *fn)
         }
     }
     fclose(f);
-    /* 틱 차례로 (같은 틱은 적은 차례대로) */
+    /* in tick order (same tick: in the order written) */
     for (i = 1; i < ntev; i++)
         for (j = i; j > 0 && tev[j - 1].t > tev[j].t; j--) {
             tev[8191] = tev[j];
@@ -180,7 +180,7 @@ static void test_init(const char *fn)
     test_on = 1;
 }
 
-/* ---- 화면 ----------------------------------------------------------------------- */
+/* ---- screen ----------------------------------------------------------------------- */
 static void bios_mode(int m)
 {
     __dpmi_regs r;
@@ -252,7 +252,7 @@ static void present(void)
         goto done;
     }
 #endif
-    /* CGA: 색 레지스터와 바뀐 바이트만 */
+    /* CGA: only color registers and changed bytes */
     if (shown_color != bb_cga_color) {
         __dpmi_regs r;
         memset(&r, 0, sizeof r);
@@ -312,7 +312,7 @@ static void save_bmp(const char *name)
         }
         dosmemget(0xA0000, 64000, vbuf);
     } else {
-        /* CGA 네 색 (모드 4 의 기본 팔레트 규칙) */
+        /* the four CGA colors (mode 4 default palette rules) */
         static const uint8_t base[16][3] = {{0, 0, 0}, {0, 0, 170}, {0, 170, 0}, {0, 170, 170}, {170, 0, 0},
             {170, 0, 170}, {170, 85, 0}, {170, 170, 170}, {85, 85, 85}, {85, 85, 255}, {85, 255, 85}, {85, 255, 255},
             {255, 85, 85}, {255, 85, 255}, {255, 255, 85}, {255, 255, 255}};
@@ -343,7 +343,7 @@ static void save_bmp(const char *name)
     fclose(f);
 }
 
-/* ---- 플랫폼 ---------------------------------------------------------------------- */
+/* ---- platform ---------------------------------------------------------------------- */
 static void leave(int code)
 {
     text_mode();
@@ -391,7 +391,7 @@ void plat_tick(uint32_t tick)
         /* 18.2065 Hz = 1193182 / 65536 */
         uclock_t want = t0 + (uclock_t)((double)tick * 65536.0 * UCLOCKS_PER_SEC / 1193182.0);
         uclock_t now = uclock();
-        if (now > want + UCLOCKS_PER_SEC / 4) {        /* 너무 뒤처짐: 기준을 다시 잡는다 */
+        if (now > want + UCLOCKS_PER_SEC / 4) {        /* too far behind: reset the reference */
             st_behind++;
             t0 = now - (uclock_t)((double)tick * 65536.0 * UCLOCKS_PER_SEC / 1193182.0);
             want = now;
@@ -422,13 +422,13 @@ void plat_sound(uint16_t port, uint8_t v)
     if (no_sound)
         return;
     if (port == 0x43 && (v & 0xC0) != 0x80)
-        return;                 /* 채널 2 만 */
+        return;                 /* channel 2 only */
     outportb(port, v);
 }
 
 uint8_t plat_joy(void)
 {
-    return 0xFF;                /* 조이스틱 없음 (원판의 시간 재기 되돌이는 빠른 기계에서 맞지 않는다) */
+    return 0xFF;                /* no joystick (the original's timing loop is wrong on fast machines) */
 }
 
 void plat_exit(int code)

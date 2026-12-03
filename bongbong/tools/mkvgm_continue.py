@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""이어하기 화면 곡 (BB07.VGM).
-   10초를 세는 화면이라 시계처럼 째깍대는 박자 위에 조바심 나는 가락을 얹었다.
-   6마디 약 10.3초, 끝나면 처음으로 되풀이한다."""
+"""Continue screen tune (BB07.VGM).
+   The screen counts down 10 seconds, so an anxious melody sits on a beat that ticks like a clock.
+   6 bars, about 10.3 s, then loops back to the start."""
 import struct
 OP1=[0x00,0x01,0x02,0x08,0x09,0x0A,0x10,0x11,0x12]
 OP2=[0x03,0x04,0x05,0x0B,0x0C,0x0D,0x13,0x14,0x15]
@@ -24,13 +24,13 @@ def L(bar,seq):
     for ln,nt in seq:
         if nt: LEAD.append((t,ln,p(nt)))
         t+=ln
-# 1~2마디 : 다 단조로 내려오는 짧은 동기
+# bars 1-2 : short motif descending in C minor
 L(0,[(E,'g5'),(E,'f5'),(Q,'e-5'),(E,'d5'),(E,'e-5'),(Q,'c5')])
 L(1,[(E,'g5'),(E,'f5'),(Q,'e-5'),(H,'d5')])
-# 3~4마디 : 단3도 위로 올려 조바심을 더한다
+# bars 3-4 : raised a minor third for more anxiety
 L(2,[(E,'b-5'),(E,'a-5'),(Q,'g5'),(E,'f5'),(E,'g5'),(Q,'e-5')])
 L(3,[(E,'b-5'),(E,'a-5'),(Q,'g5'),(H,'f5')])
-# 5~6마디 : 반음씩 치고 올라가 딸림화음에서 멎는다 (풀리지 않는 느낌)
+# bars 5-6 : climbs by semitones and stops on the dominant chord (unresolved feel)
 L(4,[(E,'c6'),(E,'d6'),(E,'e-6'),(E,'e6'),(E,'f6'),(E,'f+6'),(Q,'g6')])
 L(5,[(Q,'g6'),(Q,'f6'),(H,'d6')])
 
@@ -41,7 +41,7 @@ CH=[('c2',['c4','e-4','g4']), ('c2',['c4','e-4','g4']),
 BASS=[]
 for b,(root,tri) in enumerate(CH):
     r=p(root)
-    for k in range(8):                      # 8분음표로 두근대는 베이스
+    for k in range(8):                      # throbbing 8th-note bass
         BASS.append((b*16+k*2, 2, r if k % 4 != 3 else r+7))
 PAD=[]
 for b,(root,tri) in enumerate(CH):
@@ -51,12 +51,12 @@ def drums():
     ev=[]
     for b in range(BARS):
         o=b*16
-        for k in range(0,16,4): ev.append((o+k,0x01))      # 째깍 (하이햇)
-        ev += [(o+0,0x10),(o+8,0x10)]                      # 큰북
-        ev += [(o+4,0x08),(o+12,0x08)]                     # 작은북
+        for k in range(0,16,4): ev.append((o+k,0x01))      # tick (hi-hat)
+        ev += [(o+0,0x10),(o+8,0x10)]                      # bass drum
+        ev += [(o+4,0x08),(o+12,0x08)]                     # snare drum
         if b >= 4:
-            for k in range(2,16,4): ev.append((o+k,0x01))  # 뒤로 갈수록 촘촘히
-        if b == 5: ev += [(o+12,0x04),(o+14,0x04)]         # 탐으로 몰아친다
+            for k in range(2,16,4): ev.append((o+k,0x01))  # busier toward the end
+        if b == 5: ev += [(o+12,0x04),(o+14,0x04)]         # drive it home with toms
     return ev
 
 P_LEAD=((0x31,0x46,0xF7,0x36,0x00),(0x31,0x00,0xF7,0x36,0x02),0x0C)

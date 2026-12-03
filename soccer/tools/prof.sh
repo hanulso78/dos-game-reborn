@@ -1,5 +1,5 @@
 #!/bin/sh
-# 호스트 표본 프로파일: sh tools/prof.sh [vga]  -> 함수별, 원본 주소별 비율
+# Host sampling profile: sh tools/prof.sh [vga]  -> share per function and per original address
 cd "$(dirname "$0")/.."
 export PATH=/c/MSYS2/mingw64/bin:$PATH
 D=""; [ "$1" = vga ] && D="-DSOCVGA"

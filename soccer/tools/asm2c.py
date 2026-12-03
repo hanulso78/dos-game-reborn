@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
-"""MicroProse Soccer (게임 본체 + EGAIO 드라이버) 코드를 C 로 옮긴다 (기계적 변환, 명령 하나씩 원본과 같게)
+"""Translates MicroProse Soccer (main game + EGAIO driver) code to C (mechanical, instruction by instruction identical to the original)
 
-   SOCGAME=in  python tools/asm2c.py   -> soc_in.c   (실내 6인제, OPITCH.BIN)
-   SOCGAME=out python tools/asm2c.py   -> soc_out.c  (실외 11인제, IPITCHC.BIN)
+   SOCGAME=in  python tools/asm2c.py   -> soc_in.c   (indoor 6-a-side, OPITCH.BIN)
+   SOCGAME=out python tools/asm2c.py   -> soc_out.c  (outdoor 11-a-side, IPITCHC.BIN)
 
-   - 원본은 손 어셈블리다.  코드와 자료가 한 세그먼트에 섞여 있고, 화면 흐름은 바이트 대본으로
-     돌며(0x90 으로 시작하는 코드로 간접 점프), 복귀 주소를 꺼내 두었다가 나중에 jmp 로 돌아가는
-     코루틴 모양도 있고, mov sp,[x] 로 스택을 통째로 되돌리기도 한다.
-     그래서 프로그램 전체를 함수 하나(soc_run_xx)로 옮긴다:
-       call/lcall -> 복귀 주소(와 CS)를 원본처럼 스택(M[])에 넣고 goto
-       ret/retf/iret, 간접 jmp/call -> 주소를 계산해 dispatch switch 로 goto
-     => 스택 메모리까지 원본과 똑같다.
-   - 레지스터는 전역 변수(cpu.h), 메모리는 1MB 평면 배열 M[] (실모드 선형 주소).
-     A0000 쪽 읽기/쓰기는 EGA 평면 흉내(vga.c).
-   - 플래그(C Z S O)는 쓰이는 것만 계산한다 (프로그램 전체 흐름에서 생존 분석).
-     바로 뒤 조건 분기 하나만 쓰는 cmp/test 따위는 조건식으로 접는다.
-   - 폴 지점 (tools/polls.py: 인터럽트만이 풀 수 있는 대기 루프의 뒤로 가는 분기):
-     루프를 다시 돌 때 soc_poll() 이 틱을 하나 흘리고 IRQ(타이머 int 8 / 자판 int 9) 를 넣는다.
-     에뮬레이터(tools/emu.py)도 같은 자리에서 같은 규칙으로 넣는다 -> 결정적, 대조 가능.
+   - The original is hand assembly.  Code and data are mixed in one segment, screen flow runs from byte scripts
+     (indirect jumps into code starting with 0x90), there are coroutine-like spots that pop the return address and later
+     go back with jmp, and mov sp,[x] sometimes resets the whole stack.
+     So the whole program is translated into one function (soc_run_xx):
+       call/lcall -> push the return address (and CS) onto the stack (M[]) like the original, then goto
+       ret/retf/iret, indirect jmp/call -> compute the address and goto via the dispatch switch
+     => even stack memory is identical to the original.
+   - Registers are global variables (cpu.h), memory is a 1MB flat array M[] (real-mode linear addresses).
+     Reads/writes in the A0000 area go to the EGA planar emulation (vga.c).
+   - Flags (C Z S O) are computed only where used (liveness analysis over the whole program flow).
+     cmp/test and the like used only by the immediately following conditional branch are folded into a condition.
+   - Poll points (tools/polls.py: backward branches of wait loops that only an interrupt can release):
+     when the loop goes around again, soc_poll() lets one tick elapse and injects IRQs (timer int 8 / keyboard int 9).
+     The emulator (tools/emu.py) injects them at the same places by the same rules -> deterministic, comparable.
 """
 import sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,10 +27,10 @@ from capstone.x86 import *
 
 GAME = image.GAME
 ROOT = image.ROOT
-PFX = GAME                      # 레이블/함수 이름 앞붙이
+PFX = GAME                      # label/function name prefix
 POLL = {a: t for a, t in polls.POLLS}
 
-# 256색 개선판 갈고리 (tools/vhooks.txt + 드라이버 API 진입): 그 명령 앞에 VH(선형)
+# 256-color remaster hooks (tools/vhooks.txt + driver API entries): VH(linear) before that instruction
 VHOOKS = set((s * 16 + o) for s, o in image.DRV_API)
 for _fn in ('vhooks.txt', 'vhooks_%s.txt' % GAME):
     if not os.path.exists(os.path.join(scan.HERE, _fn)):
@@ -41,7 +41,7 @@ for _fn in ('vhooks.txt', 'vhooks_%s.txt' % GAME):
             _s, _o = [int(x, 16) for x in ln[0].split(':')]
             VHOOKS.add(_s * 16 + _o)
 
-# 빠른 길 (socfast.c): 바이트 무늬로 덩어리를 찾아 첫 명령에서 fast_xxx(다음 주소) 를 부른다
+# fast paths (socfast.c): blocks found by byte pattern call fast_xxx(next address) at their first instruction
 _PL = 'a403fd' * 7 + 'a4'
 FAST_PATTERNS = [
     ('fast_tile', bytes.fromhex('8b3783c302b001ee' + (_PL + '81ef1901d0e0ee') * 3 + _PL + '81ef1801'), 0),
@@ -52,7 +52,7 @@ for _a in sorted(code):
     for _fn, _pat, _adj in FAST_PATTERNS:
         if bytes(IMG[_a:_a + len(_pat)]) == _pat:
             FAST[_a] = (_fn, _a + len(_pat) + _adj)
-# 스크롤 래치 복사: 1209:082c jmp bx -> 1209:085c
+# scroll latch copy: 1209:082c jmp bx -> 1209:085c
 _sc = image.DRVREL * 16 + 0x90 + 0x082c
 if _sc in code and bytes(IMG[_sc:_sc + 2]) == bytes.fromhex('ffe3'):
     FAST[_sc] = ('fast_scroll', image.DRVREL * 16 + 0x90 + 0x085c)
@@ -86,11 +86,11 @@ def far_tgt(a):
 
 
 def next_of(a):
-    """call 다음 (인라인 인자 건너뛴) 복귀 자리"""
+    """return address after a call (skipping inline arguments)"""
     return scan.RETSITE.get(a, a + code[a].size)
 
 
-# ---- 복귀 자리, dispatch 대상 ----
+# ---- return addresses, dispatch targets ----
 RETS = set()
 for a, i in code.items():
     if i.mnemonic in ('call', 'lcall'):
@@ -103,7 +103,7 @@ for _t in list(scan.jtabs.values()) + list(scan.ncalls.values()):
 DISPATCH |= set(v[1] for v in FAST.values() if v[1] in code)
 DISPATCH = set(x for x in DISPATCH if x in code)
 
-# ---- 흐름 ----
+# ---- control flow ----
 RETP = 'RET'
 DISP = 'DISP'
 
@@ -143,7 +143,7 @@ def flag_du(i):
         return frozenset('ZSO'), frozenset()
     if m in ('shl', 'shr', 'sar'):
         if i.operands[1].type == X86_OP_REG:
-            return frozenset(), frozenset()      # cl 번: 0 이면 그대로 (보수적으로 정의 안 함)
+            return frozenset(), frozenset()      # shift by cl: unchanged if 0 (conservatively treated as not defined)
         return ALLF, frozenset()
     if m in ('rcl', 'rcr'):
         return frozenset('CO'), frozenset('C')
@@ -206,13 +206,13 @@ def liveness():
     return lin, lout, it
 
 
-# ---- 피연산자 ----
+# ---- operands ----
 def has_reloc_at(a, k):
     return (a + k) in RELOC
 
 
 def imm_text(i, v, size):
-    # 즉치값은 명령 끝에 있다: 그 자리가 재배치되면 세그먼트
+    # the immediate is at the end of the instruction: if that spot is relocated, it is a segment
     if (i.address + i.size - 2) in RELOC and size == 2:
         return 'SEG(0x%x)' % (v & 0xffff)
     if size == 1:
@@ -480,7 +480,7 @@ class Gen:
                 self.emit('    OF = (a_ >> %d) & 1;' % sb)
         self.emit('  }')
         self.emit('}')
-        # 접을 수 있으면 (shl/shr 뒤 je/jne/js/jns): 결과로 판단 -- 여기서는 접지 않는다
+        # if it could be folded (je/jne/js/jns after shl/shr): decide from the result -- not folded here
 
     def rot(self, a, i):
         m = i.mnemonic
@@ -671,9 +671,9 @@ class Gen:
                 self.emit('io_outw(%s, %s);' % (rd(i, ops[0]), rd(i, ops[1])))
             else:
                 self.emit('io_out(%s, %s);' % (rd(i, ops[0]), rd(i, ops[1])))
-        # ---- 흐름 ----
+        # ---- control flow ----
         elif m == 'call':
-            r_off = nxt_off              # 인라인 인자가 있으면 불린 쪽이 건너뛴다
+            r_off = nxt_off              # with inline arguments, the callee skips them
             if ops[0].type == X86_OP_IMM:
                 t = tgt(i)
                 self.emit('PUSH(0x%04x); goto %s;%s' % (r_off, lab(t), (' /* %s */' % names[t]) if t in names else ''))
@@ -745,7 +745,7 @@ def main():
         if (m in ('jmp', 'call', 'ljmp', 'lcall') or m in JCC or m.startswith('loop') or m == 'jcxz') and \
                 i.operands[0].type == X86_OP_IMM:
             labels.add(far_tgt(a) if m in ('ljmp', 'lcall') else tgt(i))
-    # 앞 명령에서 흘러 들어오지 않는 곳도 레이블 (앞이 자료거나 다른 흐름)
+    # places not reached by fall-through from the previous instruction get a label too (previous is data or another flow)
     prev_end = None
     for a in addrs:
         if prev_end != a:
@@ -754,7 +754,7 @@ def main():
     g = Gen(lin, lout, labels)
     out = []
     w = out.append
-    w('/* soc_%s.c - MicroProse Soccer (%s) 를 tools/asm2c.py 로 옮긴 것.  손대지 말 것. */' % (GAME, image.EXE))
+    w('/* soc_%s.c - MicroProse Soccer (%s) translated by tools/asm2c.py.  Do not edit. */' % (GAME, image.EXE))
     w('#include "cpu.h"')
     w('#include "socvga.h"')
     w('uint32_t fast_tile(uint32_t after), fast_scroll(uint32_t after), fast_spr3(uint32_t after);')
@@ -795,7 +795,7 @@ def main():
     for a in sorted(DISPATCH):
         w('    case 0x%05x: goto %s;' % (a, lab(a)))
     w('    }')
-    w('    if (jkey == KEY(PSPSEG, 0)) return;          /* retf 로 PSP:0000 (int 20h) */')
+    w('    if (jkey == KEY(PSPSEG, 0)) return;          /* retf to PSP:0000 (int 20h) */')
     w('    jkey = soc_unknown(jkey);')
     w('    goto dispatch;')
     w('}')

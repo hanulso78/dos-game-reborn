@@ -1,4 +1,4 @@
-# 장면 그림(hostvga BMP + .kind)에서 (문맥 종류, EGA 색) 별 점 수
+# Pixel counts per (context kind, EGA color) from scene images (hostvga BMP + .kind)
 import sys, collections
 from PIL import Image
 NAMES = ['none', 'fill', 'tile', 'spr', 'big', 'char', 'noise', 'radar', 'rest', 'cursor']

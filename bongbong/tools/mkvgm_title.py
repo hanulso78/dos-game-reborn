@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""첫 화면 곡 (BB00.VGM) - 애드립(OPL2) 연주.
-   가락·길이·쉼은 원본 비프(melody[11])와 한 음도 다르지 않다.  그 위에
-   베이스 / 낮게 깔리는 화음 / 가벼운 드럼을 더해 '연주'로 만들었다.
-   약 5초, 되풀이 없음."""
+"""Title screen tune (BB00.VGM) - played on AdLib (OPL2).
+   Melody, lengths and rests match the original beeps (melody[11]) note for note.  On top of that,
+   bass / a low pad chord / light drums are added to make it a 'performance'.
+   About 5 s, no loop."""
 import struct
 OP1=[0x00,0x01,0x02,0x08,0x09,0x0A,0x10,0x11,0x12]
 OP2=[0x03,0x04,0x05,0x0B,0x0C,0x0D,0x13,0x14,0x15]
@@ -20,18 +20,18 @@ def p(s):
     while i<len(s) and s[i] in '+-#': k+=1 if s[i] in '+#' else -1; i+=1
     return (int(s[i:])+1)*12+k
 
-# ---- 원본 TitleScreen 의 melody[11] : (주파수, 길이 ms), 음 사이 30ms 쉼 ----
+# ---- original TitleScreen melody[11] : (frequency, length ms), 30ms rest between notes ----
 MEL=[(523,400),(659,400),(784,200),(659,200),(523,400),
      (880,200),(784,200),(880,200),(988,200),(1047,400),(523,200)]
 GAP=30
-ON=[]                                   # (시작 ms, 길이 ms, 주파수)
+ON=[]                                   # (start ms, length ms, frequency)
 t=0
 for i,(f,ms) in enumerate(MEL):
     if i: t+=GAP
     ON.append((t,ms,f)); t+=ms
 END=t                                   # 3300ms
 
-# ---- 가락 밑에 깔 화음 (시작 ms, 근음, 3화음) ----
+# ---- chords under the melody (start ms, root, triad) ----
 CH=[(0,      'c2', ['c4','e4','g4']),
     (ON[2][0],'g2', ['b3','d4','g4']),
     (ON[4][0],'c2', ['c4','e4','g4']),
@@ -39,11 +39,11 @@ CH=[(0,      'c2', ['c4','e4','g4']),
     (ON[7][0],'g2', ['b3','d4','g4']),
     (ON[9][0],'c2', ['c4','e4','g4'])]
 
-# ---- 소리 ----
-# 리드 : 되먹임을 조금 준 반송파 - 비프와 닮았지만 모서리가 덜 날카롭다
+# ---- sounds ----
+# lead : carrier with a little feedback - like the beep but with softer edges
 P_LEAD=((0x21,0x24,0xF1,0x15,0x00),(0x21,0x00,0xF1,0x15,0x00),0x06)
-P_SUB =((0x21,0x1A,0xF2,0x26,0x00),(0x21,0x1C,0xF2,0x26,0x00),0x08)  # 한 옥타브 아래
-P_PAD =((0x21,0x4F,0x63,0x25,0x00),(0x21,0x22,0x63,0x25,0x00),0x09)  # 낮게 깔리는 화음
+P_SUB =((0x21,0x1A,0xF2,0x26,0x00),(0x21,0x1C,0xF2,0x26,0x00),0x08)  # one octave below
+P_PAD =((0x21,0x4F,0x63,0x25,0x00),(0x21,0x22,0x63,0x25,0x00),0x09)  # low pad chord
 P_BASS=((0x20,0x1D,0xF4,0x3F,0x00),(0x21,0x0A,0xF3,0x5F,0x00),0x3E)
 P_BD  =((0x00,0x07,0xD8,0x0F,0x00),(0x00,0x00,0xF5,0x0F,0x00),0x38)
 P_SD  =((0x01,0x0C,0xF8,0x0F,0x00),None,0x39)
@@ -68,7 +68,7 @@ class V:
         n,b=fnb(f); s.w(0xA0+ch,n&0xFF); s.w(0xB0+ch,0x20|(b<<2)|(n>>8))
     def off(s,ch): s.w(0xB0+ch,0x00)
 
-ev=[]   # (ms, 우선순위, 함수)
+ev=[]   # (ms, priority, function)
 def at(ms, fn, pri=1): ev.append((ms, pri, fn))
 
 v=V()
@@ -82,15 +82,15 @@ for ch,m in ((6,36),(7,60),(8,48)):
     f,b=fnb(hz(m)); v.w(0xA0+ch,f&0xFF); v.w(0xB0+ch,(b<<2)|(f>>8))
 v.w(0xBD,0x20)
 
-# 가락 + 한 옥타브 아래
+# melody + one octave below
 for i,(st,ms,f) in enumerate(ON):
     at(st, (lambda f: (lambda: (v.on(0,f), v.on(1,f/2.0))))(f), 1)
     if i < len(ON)-1:
         at(st+ms-8, (lambda: (v.off(0), v.off(1))), 0)
-# 마지막 음은 여운을 남긴다
+# let the last note ring out
 at(END+700, (lambda: (v.off(0), v.off(1))), 0)
 
-# 베이스 + 화음
+# bass + chords
 for j,(st,root,tri) in enumerate(CH):
     nxt = CH[j+1][0] if j+1 < len(CH) else END+700
     at(st, (lambda r: (lambda: v.on(4, hz(p(r)))))(root), 1)
@@ -99,7 +99,7 @@ for j,(st,root,tri) in enumerate(CH):
         at(st, (lambda c,nt: (lambda: v.on(c, hz(p(nt)))))(ch,tri[k]), 1)
         at(nxt-20, (lambda c: (lambda: v.off(c)))(ch), 0)
 
-# 드럼 : 음이 바뀔 때마다 하이햇, 악구 머리에 큰북, 마지막에 심벌
+# drums : hi-hat on every note change, bass drum at phrase starts, cymbal at the end
 def hit(mask):
     return lambda: (v.w(0xBD,0x20&~mask), v.w(0xBD,0x20|mask))
 for st,ms,f in ON: at(st, hit(0x01), 2)

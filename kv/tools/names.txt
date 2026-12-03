@@ -1,4 +1,4 @@
-# 이름 표: "세그:오프셋 이름" (코드) 또는 "DS오프셋 이름" (데이터)
+# Name table: "seg:offset name" (code) or "DSoffset name" (data)
 # ---- SYSTEM
 103f:0000 System_init
 103f:00d8 Sys_Halt
@@ -49,7 +49,7 @@
 103f:1171 Sys_FileSize
 103f:11e6 Sys_Move
 103f:1209 Sys_FillChar
-# ---- GRAPH (BGI 드라이버 함수 번호로 알아냄)
+# ---- GRAPH (identified by BGI driver function numbers)
 0c93:03b0 Graph_DetectGraph
 0c93:0781 Graph_InitGraph
 0c93:0a8b Graph_CloseGraph
@@ -62,11 +62,11 @@
 0c93:1573 Graph_Bar
 0c93:1665 Graph_SetColor
 0c93:167d Graph_GetMaxColor
-# ---- GAMELIB 인터럽트 처리기
+# ---- GAMELIB interrupt handlers
 08e2:0000 chain_old_isr
 08e2:0016 keyboard_isr
 08e2:0045 timer_isr
-# ---- 게임 함수 (C 소스 이름)
+# ---- Game functions (C source names)
 0000:0020 remove_used_ladder
 0000:024d collapse_bridge
 0000:0480 climb_up
@@ -91,7 +91,7 @@
 08e2:36d9 enter_exit
 08e2:39bc draw_text
 08e2:3ae2 gamelib_init
-# ---- 전역 변수 (DS 오프셋)
+# ---- Globals (DS offsets)
 2964 ladder_marked_up
 2965 ladder_marked_down
 2966 machine_speed

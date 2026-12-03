@@ -1,9 +1,9 @@
-/* ttcode.c - CTETRIS.EXE 코드 세그먼트를 tools/asm2c.py 로 옮긴 것 (손대지 말 것) */
+/* ttcode.c - CTETRIS.EXE code segment translated by tools/asm2c.py (do not edit) */
 #include "cpu.h"
 #include "ttcode.h"
 #include "ttvars.h"
 
-/* 0014 tt_main: 시작: 조이스틱 물음, 그림 읽기, 제목 -> 놀이 */
+/* 0014 tt_main: start: joystick question, load pictures, title -> play */
 void tt_main(void)
 {
     FTRACE(0x0014);
@@ -298,7 +298,7 @@ L0259:
     far_return(); return;                                        /* 0259 retf  */
 }
 
-/* 025a joy_axis: 조이스틱 축 하나 재기 (포트 201h) */
+/* 025a joy_axis: measure one joystick axis (port 201h) */
 void joy_axis(void)
 {
     FTRACE(0x025a);
@@ -321,7 +321,7 @@ L0263:
     SP += 2; return;                                             /* 026a ret  */
 }
 
-/* 026b joy_buttons: 조이스틱 단추 */
+/* 026b joy_buttons: joystick buttons */
 void joy_buttons(void)
 {
     FTRACE(0x026b);
@@ -450,7 +450,7 @@ L034f:
     SP += 2; return;                                             /* 0357 ret  */
 }
 
-/* 0358 joy_calibrate: 조이스틱 가운데 잡기 */
+/* 0358 joy_calibrate: joystick centering */
 void joy_calibrate(void)
 {
     FTRACE(0x0358);
@@ -573,7 +573,7 @@ L0425:
     SP += 2; return;                                             /* 042d ret  */
 }
 
-/* 042e measure_cpu: 기계 속도 재기 (0040:006C 두 번 읽기) */
+/* 042e measure_cpu: measure machine speed (reads 0040:006C twice) */
 void measure_cpu(void)
 {
     FTRACE(0x042e);
@@ -621,7 +621,7 @@ L046b:
     SP += 2; return;                                             /* 046c ret  */
 }
 
-/* 046d load_backgrounds: BKGR1..9 를 읽어 풀어 넣기 */
+/* 046d load_backgrounds: read BKGR1..9 and unpack them */
 void load_backgrounds(void)
 {
     FTRACE(0x046d);
@@ -655,7 +655,7 @@ L0472:
     SP += 2; return;                                             /* 04b0 ret  */
 }
 
-/* 04b1 unpack_rle: 되풀이 눌림 풀기 (ES:0 으로) */
+/* 04b1 unpack_rle: run-length unpack (to ES:0) */
 void unpack_rle(void)
 {
     FTRACE(0x04b1);
@@ -685,7 +685,7 @@ L04c9:
     VGA_LEAVE(0x04b1); SP += 2; return;                          /* 04ce ret  */
 }
 
-/* 04cf alloc_blocks: 배경 그림 자리 아홉 개 잡기 */
+/* 04cf alloc_blocks: allocate nine background picture blocks */
 void alloc_blocks(void)
 {
     FTRACE(0x04cf);
@@ -765,7 +765,7 @@ L0535:
     SP += 2; return;                                             /* 0547 ret  */
 }
 
-/* 0548 pic_to_screen: 배경 16000 바이트를 그림판(DS:01F2)으로 */
+/* 0548 pic_to_screen: 16000-byte background to the drawing buffer (DS:01F2) */
 void pic_to_screen(void)
 {
     FTRACE(0x0548);
@@ -777,7 +777,7 @@ void pic_to_screen(void)
     SP += 2; return;                                             /* 0552 ret  */
 }
 
-/* 0553 fill_rect: 네모 칠하기 */
+/* 0553 fill_rect: fill a rectangle */
 void fill_rect(void)
 {
     FTRACE(0x0553);
@@ -808,7 +808,7 @@ L0563:
     SP += 2; return;                                             /* 056b ret  */
 }
 
-/* 056c save_rect: 네모 떠 두기 */
+/* 056c save_rect: save a rectangle */
 void save_rect(void)
 {
     FTRACE(0x056c);
@@ -844,7 +844,7 @@ L058c:
     SP += 2; return;                                             /* 0594 ret  */
 }
 
-/* 0595 restore_rect: 떠 둔 네모 도로 그리기 */
+/* 0595 restore_rect: draw a saved rectangle back */
 void restore_rect(void)
 {
     FTRACE(0x0595);
@@ -888,7 +888,7 @@ L05b2:
     SP += 2; return;                                             /* 05dc ret  */
 }
 
-/* 05dd next_random: 마구잡이 수 */
+/* 05dd next_random: random number */
 void next_random(void)
 {
     FTRACE(0x05dd);
@@ -1313,7 +1313,7 @@ L09f4:
     SP += 2; return;                                             /* 09fc ret  */
 }
 
-/* 0a59 blit_list: (자리, 너비, 높이, 그림) 목록대로 그리기 */
+/* 0a59 blit_list: draw from a (position, width, height, picture) list */
 void blit_list(void)
 {
     FTRACE(0x0a59);
@@ -1338,7 +1338,7 @@ L0a69:
     SP += 2; return;                                             /* 0a73 ret  */
 }
 
-/* 0a74 file_load: 열기 -> 읽기 -> 닫기 */
+/* 0a74 file_load: open -> read -> close */
 void file_load(void)
 {
     FTRACE(0x0a74);
@@ -1361,7 +1361,7 @@ void file_load(void)
     SP += 2; return;                                             /* 0a94 ret  */
 }
 
-/* 0a95 cga_palette: 3D8/3D9 로 모드 5 팔레트 */
+/* 0a95 cga_palette: mode 5 palette via 3D8/3D9 */
 void cga_palette(void)
 {
     FTRACE(0x0a95);
@@ -2517,7 +2517,7 @@ L132e:
     SP += 2; return;                                             /* 132f ret  */
 }
 
-/* 1330 blit_sprite_hdr: 머리(너비,높이)가 붙은 그림 그리기 */
+/* 1330 blit_sprite_hdr: draw a picture with a (width,height) header */
 void blit_sprite_hdr(void)
 {
     FTRACE(0x1330);
@@ -2548,7 +2548,7 @@ L134f:
     SP += 2; return;                                             /* 1358 ret  */
 }
 
-/* 1359 blit_sprite: 너비/높이를 따로 받는 그림 그리기 */
+/* 1359 blit_sprite: draw a picture with separately given width/height */
 void blit_sprite(void)
 {
     FTRACE(0x1359);
@@ -2579,7 +2579,7 @@ L137a:
     SP += 2; return;                                             /* 1384 ret  */
 }
 
-/* 1385 screen_flip: 그림판(DS:01F2) -> B800 (CGA 두 겹) */
+/* 1385 screen_flip: drawing buffer (DS:01F2) -> B800 (both CGA banks) */
 void screen_flip(void)
 {
     FTRACE(0x1385);
@@ -2619,7 +2619,7 @@ L13aa:
     SP += 2; return;                                             /* 13c0 ret  */
 }
 
-/* 13c1 speed_delay: 기계 속도에 맞춘 기다림 */
+/* 13c1 speed_delay: delay scaled to machine speed */
 void speed_delay(void)
 {
     FTRACE(0x13c1);
@@ -2639,7 +2639,7 @@ L13d1:
     SP += 2; return;                                             /* 13d1 ret  */
 }
 
-/* 13d2 wait_key: 키 하나 (버퍼 비우고) */
+/* 13d2 wait_key: one key (after flushing the buffer) */
 void wait_key(void)
 {
     FTRACE(0x13d2);
@@ -2742,7 +2742,7 @@ L145b:
     SP += 2; return;                                             /* 145e ret  */
 }
 
-/* 145f game_loop: 놀이 한 판 (개선판: 배경음악 갈아 끼우는 자리) */
+/* 145f game_loop: one game (remaster: where the background music is swapped) */
 void game_loop(void)
 {
     FTRACE(0x145f);
@@ -3651,7 +3651,7 @@ void f_1a7e(void)
     SP += 2; return;                                             /* 1ac8 ret  */
 }
 
-/* 1ac9 key_peek  (돌려주는 플래그: C) */
+/* 1ac9 key_peek  (returned flags: C) */
 void key_peek(void)
 {
     FTRACE(0x1ac9);
@@ -3776,7 +3776,7 @@ L1b69:
     SP += 2; return;                                             /* 1b75 ret  */
 }
 
-/* 1b76 text_screen: 글자 화면 (모드 3) */
+/* 1b76 text_screen: text screen (mode 3) */
 void text_screen(void)
 {
     FTRACE(0x1b76);
@@ -3980,7 +3980,7 @@ L1ce8:
     SP += 2; return;                                             /* 1ce9 ret  */
 }
 
-/* 1cea video_init: 모드 4 / 5 고르기 */
+/* 1cea video_init: choose mode 4 / 5 */
 void video_init(void)
 {
     FTRACE(0x1cea);
@@ -4579,7 +4579,7 @@ L20f3:
     SP += 2; return;                                             /* 20f3 ret  */
 }
 
-/* 20f4 draw_piece: 떨어지는 조각 그리기/지우기 (8x8 칸) */
+/* 20f4 draw_piece: draw/erase the falling piece (8x8 cells) */
 void draw_piece(void)
 {
     FTRACE(0x20f4);

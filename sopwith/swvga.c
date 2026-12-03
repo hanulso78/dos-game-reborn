@@ -1,21 +1,21 @@
 /* ============================================================================
- *  swvga.c  -  개선판 화면 (SOPVGA.EXE)
+ *  swvga.c  -  remaster screen (SOPVGA.EXE)
  * ----------------------------------------------------------------------------
- *  게임 규칙은 원판과 똑같이 돌고(CGA 화면 흉내도 그대로 - 충돌 판정이 그
- *  그림을 쓰기 때문이다), 보이는 화면만 이 파일이 따로 그린다.
+ *  The game rules run exactly as in the original (the CGA screen imitation stays too - collision
+ *  detection uses that image); only the visible screen is drawn separately by this file.
  *
- *  - 게임은 초당 9.1 프레임으로 움직이지만 화면은 수직 귀선(초당 70번)마다
- *    새로 그린다.  프레임이 끝날 때마다 객체 위치를 적어 두고(vga_capture),
- *    그 사이에는 지난 프레임과 이번 프레임 위치를 이어서(보간) 그린다.
- *    그래서 한 프레임에 몇 점씩 뛰던 것이 매끄럽게 흐른다.  같은 칸이 다른
- *    객체로 새로 쓰였거나 너무 멀리 뛰었으면 잇지 않는다.
- *  - 하늘 그라데이션, 해, 구름과 먼 산(화면보다 천천히 흐른다), 풀과 흙으로
- *    채운 땅.  원본의 흰 땅 선 대신이다.  구덩이도 그대로 파인다.
- *  - 원본 그림(2비트)을 모양 그대로 쓰고 편과 종류마다 색만 새로 입혔다.
- *    사람 편은 올리브색, 컴퓨터 편은 붉은 복엽기.
- *  - 폭발에는 불꽃이 번진다.
- *  - 아래 계기판: 점수, 목숨/연료/폭탄/총알 막대, 지형 지도(지금 화면 자리 표시).
- *  - 타이틀, 메뉴, 끝, 승리 글은 한글 (hanfont.c).
+ *  - The game moves at 9.1 frames per second, but the screen is redrawn every vertical
+ *    retrace (70 times per second).  At the end of each frame object positions are recorded (vga_capture),
+ *    and in between the previous and current frame positions are joined (interpolated) when drawing.
+ *    So what used to jump several pixels per frame flows smoothly.  Not joined if the same slot
+ *    was reused by another object or jumped too far.
+ *  - Sky gradient, sun, clouds and distant mountains (scrolling slower than the screen), ground filled
+ *    with grass and soil, in place of the original's white ground line.  Craters are dug as before.
+ *  - The original images (2-bit) keep their shapes, with new colors per side and type.
+ *    The human side is olive, the computer side red biplanes.
+ *  - Explosions spread flames.
+ *  - Bottom gauges: score, lives/fuel/bombs/bullets bars, terrain map (current screen position marked).
+ *  - Title, menus, game over and victory text in Hangul (hanfont.c).
  * ========================================================================== */
 #include <string.h>
 #include <stdlib.h>
@@ -28,44 +28,44 @@
 unsigned char vbuf[64000];
 unsigned char vpal[256][3];
 
-#define HUDTOP      181             /* 계기판 첫 줄 (그 위가 하늘과 땅) */
+#define HUDTOP      181             /* first gauge line (sky and ground above it) */
 #define PX(x, y)    vbuf[(y) * 320 + (x)]
 
-/* ---- 팔레트 자리 ------------------------------------------------------------ */
+/* ---- palette slots ---------------------------------------------------------- */
 enum {
     P_BLACK = 0, P_WHITE, P_TEXT, P_TEXTDIM, P_SHADOW, P_GOLD, P_RED, P_KEY,
-    P_PANEL = 8,                    /* 8..11 계기판 (윗줄 밝게 -> 어둡게) */
+    P_PANEL = 8,                    /* 8..11 gauges (top line bright -> dark) */
     P_MAPBG = 12, P_MAPGRND, P_MAPEDGE, P_MAPVIEW,
-    P_SKY = 16,                     /* 16..63 하늘 (위 -> 아래) */
-    P_MOUNT = 64,                   /* 64..67 먼 산 */
-    P_CLOUD = 68,                   /* 68..71 구름 (밝게 -> 그늘) */
-    P_SUN = 72,                     /* 72..75 해 */
-    P_GRASS = 80,                   /* 80..83 풀 */
-    P_EARTH = 84,                   /* 84..99 흙 (얕게 -> 깊게) */
-    P_LOOK = 100,                   /* 100.. 그림 색 (종류마다 4칸: 색1 색2 색3, 넷째는 쓰지 않는다) */
-    P_FIRE = 180,                   /* 180..187 불꽃 (희게 -> 붉게 -> 검게) */
-    P_SMOKE = 188,                  /* 188..191 연기 */
+    P_SKY = 16,                     /* 16..63 sky (top -> bottom) */
+    P_MOUNT = 64,                   /* 64..67 distant mountains */
+    P_CLOUD = 68,                   /* 68..71 clouds (bright -> shade) */
+    P_SUN = 72,                     /* 72..75 sun */
+    P_GRASS = 80,                   /* 80..83 grass */
+    P_EARTH = 84,                   /* 84..99 soil (shallow -> deep) */
+    P_LOOK = 100,                   /* 100.. image colors (4 slots per type: color1 color2 color3, fourth unused) */
+    P_FIRE = 180,                   /* 180..187 flames (white -> red -> black) */
+    P_SMOKE = 188,                  /* 188..191 smoke */
     P_SHOT = 192, P_SHOTT,
     P_GLIVES = 194, P_GFUEL, P_GBOMB, P_GSHOT, P_GEMPTY, P_GLOW,
-    P_BOX = 200,                    /* 200..203 메뉴 상자 */
+    P_BOX = 200,                    /* 200..203 menu box */
 };
 
 enum { L_PLANE1, L_PLANE2, L_TARG1, L_TARG2, L_DEBRIS1, L_DEBRIS2, L_BOMB, L_OX, L_BIRD, NLOOK };
 
-/* 그림 색 (8비트 RGB) - 원본 CGA 색 1, 2, 3 자리에 입힐 색 (넷째는 쓰지 않는다) */
+/* image colors (8-bit RGB) - colors applied in place of original CGA colors 1, 2, 3 (fourth unused) */
 static const unsigned char lookrgb[NLOOK][4][3] = {
-    { {150, 160, 80}, {84, 62, 30}, {250, 240, 210}, {28, 26, 18} },     /* 사람 비행기 */
-    { {215, 52, 40}, {250, 206, 64}, {44, 32, 32}, {30, 14, 12} },      /* 컴퓨터 비행기 */
-    { {176, 164, 122}, {96, 116, 54}, {242, 236, 220}, {34, 32, 26} },  /* 사람 편 표적 */
-    { {184, 118, 96}, {176, 38, 30}, {70, 56, 56}, {34, 22, 20} },      /* 컴퓨터 편 표적 */
-    { {120, 128, 66}, {250, 150, 40}, {255, 232, 150}, {30, 26, 18} },  /* 파편 (사람 편) */
-    { {170, 44, 36}, {250, 150, 40}, {255, 232, 150}, {30, 14, 12} },   /* 파편 (컴퓨터 편) */
-    { {70, 72, 78}, {110, 112, 120}, {196, 198, 206}, {24, 24, 28} },   /* 폭탄 */
-    { {70, 48, 30}, {150, 96, 54}, {246, 242, 232}, {36, 24, 14} },     /* 소 */
-    { {40, 38, 44}, {40, 38, 44}, {54, 52, 60}, {0, 0, 0} },            /* 새 */
+    { {150, 160, 80}, {84, 62, 30}, {250, 240, 210}, {28, 26, 18} },     /* human plane */
+    { {215, 52, 40}, {250, 206, 64}, {44, 32, 32}, {30, 14, 12} },      /* computer plane */
+    { {176, 164, 122}, {96, 116, 54}, {242, 236, 220}, {34, 32, 26} },  /* human-side targets */
+    { {184, 118, 96}, {176, 38, 30}, {70, 56, 56}, {34, 22, 20} },      /* computer-side targets */
+    { {120, 128, 66}, {250, 150, 40}, {255, 232, 150}, {30, 26, 18} },  /* debris (human side) */
+    { {170, 44, 36}, {250, 150, 40}, {255, 232, 150}, {30, 14, 12} },   /* debris (computer side) */
+    { {70, 72, 78}, {110, 112, 120}, {196, 198, 206}, {24, 24, 28} },   /* bombs */
+    { {70, 48, 30}, {150, 96, 54}, {246, 242, 232}, {36, 24, 14} },     /* ox */
+    { {40, 38, 44}, {40, 38, 44}, {54, 52, 60}, {0, 0, 0} },            /* birds */
 };
 
-/* ---- 상태 기록 ---------------------------------------------------------------- */
+/* ---- state recording ---------------------------------------------------------- */
 struct snap {
     unsigned gen;
     short x, y, dx, dy, type, state, clr, w, h, life, orient, owner;
@@ -82,26 +82,26 @@ static short camprv, camcur;
 #define MAXFLASH 16
 static struct { short x, y, t, big; } flash[MAXFLASH];
 
-static int state;                   /* 0 없음, 1 타이틀, 2 게임 */
+static int state;                   /* 0 none, 1 title, 2 game */
 static int menu;
-static unsigned long vframes;       /* 그린 횟수 (타이틀 움직임) */
+static unsigned long vframes;       /* draw count (title animation) */
 
-/* 먼 산, 구름 */
+/* distant mountains, clouds */
 static unsigned char mounth[1024];
 #define NCLOUD 7
 static const short cloudx[NCLOUD] = {20, 120, 230, 330, 420, 520, 600};
 static const short cloudy[NCLOUD] = {30, 58, 22, 46, 70, 34, 56};
 static const short cloudw[NCLOUD] = {34, 24, 42, 30, 20, 38, 26};
 
-/* 느린 기계(486)를 위해 점마다 하던 계산을 처음에 한 번 표로 (그림은 똑같다) */
-#define EARTHD 200                      /* 땅 겉에서 깊이 0..199 */
-static unsigned char earthtex[MAX_X][EARTHD];   /* 땅 한 줄(세로)의 색 */
-static unsigned char mountcol[256];             /* 산 꼭대기에서 깊이별 색 */
-static unsigned char cloudimg[NCLOUD][15][85];  /* 구름 (0 은 빈 곳) */
-static unsigned char sunimg[25][25];            /* 해 (0 은 빈 곳) */
-static unsigned char maph[158];                 /* 계기판 지도 높이 (게임 프레임마다) */
-static unsigned char hudbuf[(200 - HUDTOP) * 320];  /* 그려 둔 계기판 */
-static unsigned hudkey = ~0u, capcount;         /* 계기판을 그린 때 (게임 프레임, 깜박임) */
+/* for slow machines (486), per-pixel computations are done once up front into tables (images are identical) */
+#define EARTHD 200                      /* depth 0..199 from the ground surface */
+static unsigned char earthtex[MAX_X][EARTHD];   /* colors of one (vertical) column of ground */
+static unsigned char mountcol[256];             /* color by depth from the mountain top */
+static unsigned char cloudimg[NCLOUD][15][85];  /* clouds (0 is empty) */
+static unsigned char sunimg[25][25];            /* sun (0 is empty) */
+static unsigned char maph[158];                 /* gauge map heights (per game frame) */
+static unsigned char hudbuf[(200 - HUDTOP) * 320];  /* pre-drawn gauges */
+static unsigned hudkey = ~0u, capcount;         /* when the gauges were drawn (game frame, blink) */
 
 static unsigned char earthpix(int wx, int d)
 {
@@ -136,7 +136,7 @@ static void maketables(void)
         cw = cloudw[i];
         for (y = -7; y <= 7; ++y)
             for (x = -cw; x <= cw; ++x) {
-                /* 둥근 덩어리 세 개를 겹친 모양 */
+                /* shape of three overlapping round blobs */
                 double u = (double)x / cw, v = (double)y / 7.0, b1, b2, b3;
                 b1 = (u + 0.35) * (u + 0.35) * 2.2 + (v + 0.1) * (v + 0.1);
                 b2 = (u - 0.3) * (u - 0.3) * 2.6 + (v + 0.25) * (v + 0.25) * 1.2;
@@ -230,7 +230,7 @@ void vga_init(void)
     setrgb(P_BOX + 1, 110, 130, 170);
     setrgb(P_BOX + 2, 34, 44, 70);
 
-    for (i = 0; i < 1024; ++i) {            /* 먼 산: 사인 셋을 겹친다 (1024 칸마다 되풀이) */
+    for (i = 0; i < 1024; ++i) {            /* distant mountains: three sines overlaid (repeats every 1024 columns) */
         double t = i * 6.283185307 / 1024.0;
         mounth[i] = (unsigned char)(52 + 14 * sin(t * 3) + 8 * sin(t * 7 + 1.3) + 4 * sin(t * 17 + 0.4));
     }
@@ -238,7 +238,7 @@ void vga_init(void)
     han_load("HSMALL.FNT", "ESMALL.FNT");
 }
 
-/* ---- 게임 상태를 적는다 --------------------------------------------------------- */
+/* ---- record the game state ------------------------------------------------------- */
 void vga_alloc(int index)
 {
     ++gens[index];
@@ -291,7 +291,7 @@ void vga_capture(void)
         s->sym = ob->ob_newsym;
         s->drawn = (unsigned char)(ob->ob_drawflg != 0);
         order[norder++] = (unsigned char)i;
-        /* 새 파편이 생겼으면 주인 자리에 불꽃 한 번 */
+        /* when new debris appears, one flame at the owner's position */
         if (ob->ob_type == EXPLOSION && (prv[i].gen != s->gen || prv[i].type != EXPLOSION)
             && ob->ob_owner && !flashed[ob->ob_owner->ob_index]) {
             OBJECTS *o = ob->ob_owner;
@@ -300,7 +300,7 @@ void vga_capture(void)
                      o->ob_type == TARGET && o->ob_orient == 2 ? 2 : o->ob_type == TARGET);
         }
     }
-    for (i = 0; i < 158; ++i) {         /* 지도: 땅 19 칸 = 한 점, 높이 13 = 한 점 */
+    for (i = 0; i < 158; ++i) {         /* map: 19 ground columns = one dot, height 13 = one dot */
         int wx, mh = 0;
         for (wx = i * 19; wx < i * 19 + 19 && wx < MAX_X; ++wx)
             if (ground[wx] > mh)
@@ -311,7 +311,7 @@ void vga_capture(void)
     havecap = 1;
 }
 
-/* ---- 그리기 기본 ------------------------------------------------------------------ */
+/* ---- drawing basics --------------------------------------------------------------- */
 static void hline(int x0, int x1, int y, int c)
 {
     if (y < 0 || y >= 200)
@@ -343,8 +343,8 @@ static int spix(const unsigned char *sym, int w, int x, int y)
     return (sym[y * (w >> 2) + (x >> 2)] >> (6 - 2 * (x & 3))) & 3;
 }
 
-/* 원본 그림(2비트)을 모양 그대로 색만 look 으로 바꿔서.
-   컴퓨터 편(편 2)은 원본이 색 3 을 지우므로(cgamask) 그 점은 찍지 않는다 */
+/* the original image (2-bit) with its shape kept and only the colors changed to look.
+   For the computer side (side 2) the original clears color 3 (cgamask), so those pixels are not drawn */
 static void drawspr(const unsigned char *sym, int w, int h, int sx, int sy, int look, int ymax, int team2)
 {
     int base = P_LOOK + look * 4, x, y, c;
@@ -357,7 +357,7 @@ static void drawspr(const unsigned char *sym, int w, int h, int sx, int sy, int 
                 pset(sx + x, sy + y, base + c - 1, ymax);
 }
 
-/* ---- 배경 ------------------------------------------------------------------------ */
+/* ---- background ------------------------------------------------------------------ */
 static void drawsky(int cam, int bottom)
 {
     int y, x, i, k, n, x0, x1;
@@ -366,12 +366,12 @@ static void drawsky(int cam, int bottom)
 
     for (y = 0; y < bottom; ++y)
         memset(&PX(0, y), P_SKY + y * 47 / 180, 320);
-    /* 해 */
+    /* sun */
     for (y = 0; y < 25; ++y)
         for (x = 0; x < 25; ++x)
             if (sunimg[y][x])
                 PX(250 + x, 22 + y) = sunimg[y][x];
-    /* 먼 산 (0.35 배로 흐른다) */
+    /* distant mountains (scroll at 0.35x) */
     k = (int)(cam * 0.35);
     for (x = 0; x < 320; ++x) {
         n = mounth[(k + x) & 1023];
@@ -379,7 +379,7 @@ static void drawsky(int cam, int bottom)
         for (i = 0; i < n; ++i, p += 320)
             *p = mountcol[i];
     }
-    /* 구름 (0.2 배로) */
+    /* clouds (at 0.2x) */
     for (i = 0; i < NCLOUD; ++i) {
         int cx = ((cloudx[i] - (int)(cam * 0.2)) % 640 + 640) % 640 - 120;
         int cw = cloudw[i];
@@ -395,7 +395,7 @@ static void drawsky(int cam, int bottom)
     }
 }
 
-/* 땅: 풀 두 겹, 그 아래는 깊이에 따라 흙 */
+/* ground: two layers of grass, soil below by depth */
 static void drawground(const unsigned char *gr, int cam, int bottom)
 {
     int sx, y, top, wx, h, n;
@@ -420,7 +420,7 @@ static void drawground(const unsigned char *gr, int cam, int bottom)
     }
 }
 
-/* ---- 객체 --------------------------------------------------------------------------- */
+/* ---- objects ------------------------------------------------------------------------ */
 static int lookof(const struct snap *s)
 {
     int t2 = s->clr == 2;
@@ -460,8 +460,8 @@ static void drawobjects(double frac, int cam)
         }
         x -= cam;
         y = 199 - y;
-        if (s->w == 1 && s->h == 1) {       /* 점 객체 */
-            /* 원본처럼 점 하나 - 총알은 밝은 노랑, 연기는 회색 */
+        if (s->w == 1 && s->h == 1) {       /* dot objects */
+            /* a single dot like the original - bullets bright yellow, smoke gray */
             pset(x, y, s->type == SHOT ? P_SHOT : P_SMOKE + 1, HUDTOP - 1);
             continue;
         }
@@ -478,7 +478,7 @@ static void drawflashes(int cam, int advance)
     for (i = 0; i < MAXFLASH; ++i) {
         if ((t = flash[i].t) <= 0)
             continue;
-        r = flash[i].big == 2 ? 20 - t : flash[i].big ? 16 - t : 11 - t;   /* 커진다 */
+        r = flash[i].big == 2 ? 20 - t : flash[i].big ? 16 - t : 11 - t;   /* grows */
         r = r * (flash[i].big == 2 ? 3 : 2) / 2 + 2;
         x = flash[i].x - cam;
         y = 199 - flash[i].y;
@@ -491,7 +491,7 @@ static void drawflashes(int cam, int advance)
                 if (c > P_FIRE + 7)
                     continue;
                 if (((dx * 7 + dy * 13 + t) & 3) == 0 && rr > r * r / 2)
-                    continue;               /* 가장자리를 성기게 */
+                    continue;               /* sparse at the edge */
                 pset(x + dx, y + dy, c, HUDTOP - 1);
             }
         if (advance)
@@ -499,7 +499,7 @@ static void drawflashes(int cam, int advance)
     }
 }
 
-/* ---- 계기판 ---------------------------------------------------------------------- */
+/* ---- gauges ---------------------------------------------------------------------- */
 static void icon(int x, int y, const char *rows, int c)
 {
     int r, k;
@@ -533,12 +533,12 @@ static void drawhud(void)
     for (i = HUDTOP + 1; i < 200; ++i)
         hline(0, 319, i, P_PANEL + 1 + (i - HUDTOP - 1) * 3 / 19);
 
-    /* 점수 */
+    /* score */
     han_draw(vbuf, 5, 185, "점수", P_TEXTDIM, 1);
     sprintf(buf, "%d", objects[0].ob_score);
     han_draw(vbuf, 32, 185, buf, P_TEXT, 1);
 
-    /* 목숨, 연료, 폭탄, 총알 */
+    /* lives, fuel, bombs, bullets */
     icon(96, 182, "#...#\0#####\0.#.#.\0", P_GLIVES);
     bar(103, 182, maxcrash - pl->ob_crashcnt, maxcrash, P_GLIVES);
     icon(96, 186, "..#..\0.###.\0.###.\0", P_GFUEL);
@@ -548,7 +548,7 @@ static void drawhud(void)
     icon(96, 194, "#.#.#\0#.#.#\0", P_GSHOT);
     bar(103, 194, pl->ob_rounds, 200, P_GSHOT);
 
-    /* 지도: 땅 19 칸 = 한 점, 높이 13 = 한 점 */
+    /* map: 19 ground columns = one dot, height 13 = one dot */
     rect(147, 182, 313, 198, P_MAPBG);
     for (x = 0; x < 158; ++x) {
         h = maph[x];
@@ -590,7 +590,7 @@ static void drawhud(void)
     }
 }
 
-/* ---- 메뉴 상자 -------------------------------------------------------------------- */
+/* ---- menu box --------------------------------------------------------------------- */
 static void box(int x0, int y0, int x1, int y1)
 {
     int y, x;
@@ -613,19 +613,19 @@ static void keyline(int x, int y, const char *key, const char *text)
     han_shadow(vbuf, x + 16, y, text, P_TEXT, P_SHADOW, 1);
 }
 
-/* ---- 타이틀 --------------------------------------------------------------------------- */
+/* ---- title ---------------------------------------------------------------------------- */
 static void drawtitle(void)
 {
     unsigned t = (unsigned)vframes;
     int cam = (int)((t / 3) % 3600), a;
 
-    cam = 300 + (cam < 1800 ? cam : 3600 - cam);    /* 300..2100 을 천천히 오간다 */
+    cam = 300 + (cam < 1800 ? cam : 3600 - cam);    /* slowly moves back and forth over 300..2100 */
 
     drawsky(cam, 200);
     music_poll();
     drawground(orground, cam, 200);
     music_poll();
-    /* 비행기 한 대가 오르내리며 난다 */
+    /* one plane flies climbing and diving */
     a = (int)(sin(t / 40.0) * 2.2);
     drawspr(swplnsym[0][(a + 16) % 16], 16, 16, 70 + (int)(sin(t / 97.0) * 30),
             104 - (int)(sin(t / 40.0 - 1.2) * 14), L_PLANE1, 199, 0);
@@ -653,7 +653,7 @@ static void drawtitle(void)
     han_center(vbuf, 160, 186, "VGA 개선판   MIN IN HAK 2026", P_TEXTDIM, P_SHADOW, 1);
 }
 
-/* ---- 한 장 그리기 ---------------------------------------------------------------------- */
+/* ---- draw one image -------------------------------------------------------------------- */
 void vga_render(double frac)
 {
     int cam;
@@ -674,15 +674,15 @@ void vga_render(double frac)
     cam = camcur;
     if (abs(camcur - camprv) < 64)
         cam = camprv + (int)floor((camcur - camprv) * frac + 0.5);
-    /* 배경음악: 게임 중 행진곡, 이기면 팡파르, 지면 끝 곡 (swopl.c) */
+    /* background music: march in game, fanfare on winning, ending tune on losing (swopl.c) */
     music_want(endsts[player] == WINNER ? MUS_WIN : endsts[player] == LOSER ? MUS_OVER : MUS_FLY);
     drawsky(cam, HUDTOP);
-    music_poll();                       /* 느린 기계에서 음악 박자가 흔들리지 않게 그리는 틈틈이 */
+    music_poll();                       /* between drawing steps, so the music tempo doesn't waver on slow machines */
     drawground(ground, cam, HUDTOP);
     music_poll();
     drawobjects(frac, cam);
     drawflashes(cam, 1);
-    /* 계기판은 게임 프레임마다(와 내 비행기 점이 깜박일 때) 한 번 그려 두고 베낀다 */
+    /* gauges are drawn once per game frame (and when my plane's dot blinks) and copied */
     if (hudkey != (capcount << 1 | ((vframes >> 3) & 1))) {
         hudkey = capcount << 1 | ((vframes >> 3) & 1);
         drawhud();
@@ -722,7 +722,7 @@ void vga_gamestart(void)
 
 #ifdef SW_BENCH
 #include <time.h>
-/* 시험: 부분마다 걸린 시간 (preview.exe, SW_BENCH=프레임) */
+/* test: time spent per part (preview.exe, SW_BENCH=frames) */
 void vga_bench(void)
 {
     int i, n = 2000, cam = camcur;

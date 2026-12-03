@@ -1,5 +1,5 @@
-# PKLITE 로 압축된 B.EXE 를 에뮬레이터(unicorn)로 풀어서 B_UNP.EXE 로 저장한다.
-# 서로 다른 두 세그먼트에 올려 풀고 결과를 비교해서 재배치 위치를 찾는다.
+# Decompresses the PKLITE-compressed B.EXE with an emulator (unicorn) and saves it as B_UNP.EXE.
+# Decompresses it loaded at two different segments and compares the results to find relocation sites.
 import struct, sys
 from unicorn import *
 from unicorn.x86_const import *
@@ -26,8 +26,8 @@ def run(psp):
     mu.reg_write(UC_X86_REG_CS, (cs + base) & 0xFFFF); mu.reg_write(UC_X86_REG_IP, ip)
     mu.reg_write(UC_X86_REG_SS, (ss + base) & 0xFFFF); mu.reg_write(UC_X86_REG_SP, sp)
     mu.reg_write(UC_X86_REG_DS, psp); mu.reg_write(UC_X86_REG_ES, psp)
-    # 압축 풀기 코드는 CS 를 두 번 바꾼다 (PSP 기준 -> 위로 복사한 곳).
-    # 세 번째로 CS 가 바뀌는 곳이 원래 프로그램의 시작점이다.
+    # The decompressor changes CS twice (PSP-based -> the place it copied itself up to).
+    # The third place CS changes is the entry point of the original program.
     state = {'cs': None, 'n': 0, 'done': None}
     def hook(uc, addr, sz, _):
         c = uc.reg_read(UC_X86_REG_CS)
@@ -49,7 +49,7 @@ A, da, ba = run(0x1000)
 B, db, bb = run(0x2345)
 print('entry A', [hex(x) for x in da])
 cs0, ip0, ss0, sp0, stub_cs = da
-# 풀린 이미지 크기: 로드 영역에서 끝까지 비교
+# Decompressed image size: compare from the load area to the end
 N = 0x60000
 ma = bytes(A.mem_read(ba * 16, N)); mb = bytes(B.mem_read(bb * 16, N))
 delta = bb - ba
@@ -65,8 +65,8 @@ while k < len(diffs):
         if k < len(diffs) and diffs[k] == p + 1: k += 1
     else:
         print('unexplained diff at', hex(p)); k += 1
-# 이미지 끝: 마지막 0 아닌 바이트 (decompressor가 남긴 것 제외 어렵다 -> 원래 minalloc 으로)
-# 압축 풀기 코드가 옮겨 간 곳(두 번째 CS) 앞까지가 프로그램 이미지다
+# Image end: last non-zero byte (hard to exclude what the decompressor left -> use the original minalloc)
+# The program image is everything before where the decompressor moved to (the second CS)
 end = N
 while end > 0 and ma[end - 1] == 0: end -= 1
 end = min(end, (stub_cs - ba) * 16)

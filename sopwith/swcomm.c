@@ -1,6 +1,6 @@
 /* ============================================================================
- *  swcomm.c  -  여럿이 하기 자리 (swcomm.h 참고 - 이 판은 지원하지 않는다)
- *  -m, -a 로 억지로 고르면 알리고 끝낸다.
+ *  swcomm.c  -  multiplayer stubs (see swcomm.h - this version does not support it)
+ *  If forced with -m, -a, report it and exit.
  * ========================================================================== */
 #include <stddef.h>
 #include "swcomm.h"

@@ -1,7 +1,7 @@
-/* bags.c - 금자루  (원본 CS:3B31..48A0)
+/* bags.c - gold bags  (original CS:3B31..48A0)
  *
- * 금자루 1..7, DS:3E9A 부터 28h 바이트씩 (0 번 칸은 쓰지 않는다).
- * 두 사람이 할 때를 위해 DS:3C1A(1 번 사람), DS:3D5A(2 번 사람)에 통째로 저장한다.
+ * Gold bags 1..7, 28h bytes each from DS:3E9A (slot 0 is unused).
+ * For two-player games they are saved whole at DS:3C1A (player 1) and DS:3D5A (player 2).
  */
 #include "dig.h"
 #include "game.h"
@@ -13,13 +13,13 @@
 #define B_V(n)        B(n, 0x06)
 #define B_XR(n)       B(n, 0x08)
 #define B_YR(n)       B(n, 0x0a)
-#define B_DIR(n)      B(n, 0x0c)     /* -1 가만히, 0/4 밀림, 6 떨어짐 */
+#define B_DIR(n)      B(n, 0x0c)     /* -1 still, 0/4 pushed, 6 falling */
 #define B_WOBBLE(n)   B(n, 0x0e)
-#define B_WT(n)       B(n, 0x10)     /* 흔들리는 시간 */
+#define B_WT(n)       B(n, 0x10)     /* wobble time */
 #define B_UNFALLEN(n) B(n, 0x12)
 #define B_EXIST(n)    B(n, 0x14)
-#define B_GT(n)       B(n, 0x16)     /* 깨져서 금이 된 뒤 흐른 틀 */
-#define B_FALLH(n)    B(n, 0x18)     /* 떨어진 칸 수 */
+#define B_GT(n)       B(n, 0x16)     /* frames elapsed since it broke into gold */
+#define B_FALLH(n)    B(n, 0x18)     /* cells fallen */
 
 #define pushcount   DW(0x3fda)
 #define goldtime    DW(0x3fdc)
@@ -60,7 +60,7 @@ void initbags(void)
         }
 }
 
-/* 3C93: 저장해 둔 금자루를 되살려 그린다 */
+/* 3C93: restore and draw the saved gold bags */
 void drawbags(void)
 {
     i16 i, k;
@@ -76,7 +76,7 @@ void drawbags(void)
     }
 }
 
-/* 3D2F: 판이 끝날 때 움직이던 금자루는 없애고 저장한다 */
+/* 3D2F: at level end, remove moving gold bags and save the rest */
 void cleanupbags(void)
 {
     i16 i, k;
@@ -105,7 +105,7 @@ void removebag(i16 n)
     }
 }
 
-/* 4296: 금자루가 멈춤 (많이 떨어졌으면 깨진다) */
+/* 4296: gold bag stops (breaks if it fell far) */
 static void baghitground(i16 n)
 {
     i16 coll, m, i;
@@ -123,7 +123,7 @@ static void baghitground(i16 n)
             removebag(i);
 }
 
-/* 4853: 금을 먹거나(디거) 몬스터가 먹는다 */
+/* 4853: gold is eaten (by the digger) or by a monster */
 static void getgold(i16 n)
 {
     i16 coll = drawgold(n, 6, B_X(n), B_Y(n));
@@ -137,7 +137,7 @@ static void getgold(i16 n)
     removebag(n);
 }
 
-/* 433B: 금자루 밀기/떨어뜨리기. 움직였으면 1 */
+/* 433B: push/drop a gold bag.  1 if it moved */
 i16 bagmove(i16 n, i16 dir)
 {
     i16 x = B_X(n), y = B_Y(n), h = B_H(n), v = B_V(n);
@@ -225,7 +225,7 @@ i16 bagmove(i16 n, i16 dir)
     return push;
 }
 
-/* 3FED: 금자루 하나 */
+/* 3FED: one gold bag */
 static void updatebag(i16 n)
 {
     i16 x = B_X(n), h = B_H(n), xr = B_XR(n);
@@ -286,7 +286,7 @@ static void updatebag(i16 n)
     bagmove(n, B_DIR(n));
 }
 
-/* 3E2D: 금자루 모두 */
+/* 3E2D: all gold bags */
 void dobags(void)
 {
     i16 i, softfall = 1, softwob = 1;
@@ -327,7 +327,7 @@ void dobags(void)
         soundwobbleoff();
 }
 
-/* 466C: 부딪힌 금자루들을 dir 쪽으로 민다. 다 밀렸으면 1 */
+/* 466C: push the hit gold bags toward dir.  1 if all were pushed */
 i16 pushbags(i16 dir, i16 bits)
 {
     i16 m = 2, i, push = 1;
@@ -337,7 +337,7 @@ i16 pushbags(i16 dir, i16 bits)
     return push;
 }
 
-/* 46B2: 위아래로 부딪힌 금자루 (깨진 것이면 먹는다) */
+/* 46B2: gold bag hit vertically (eaten if broken) */
 i16 pushudbags(i16 bits)
 {
     i16 m = 2, i, push = 1;
@@ -365,7 +365,7 @@ i16 getbagdir(i16 n)
     return -1;
 }
 
-/* 4774: 있는 금자루 비트 */
+/* 4774: bits of existing gold bags */
 i16 bagbits(void)
 {
     i16 m = 2, i, r = 0;
@@ -384,7 +384,7 @@ void removebags(i16 bits)
             removebag(i);
 }
 
-/* 47F8: 움직이는 금자루 수 */
+/* 47F8: number of moving gold bags */
 i16 getnmovingbags(void)
 {
     i16 i, n = 0;

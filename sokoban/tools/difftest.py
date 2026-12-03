@@ -1,5 +1,5 @@
-# 원본(에뮬레이터)과 옮긴 C(hosttest.exe)를 같은 입력으로 돌려 기록을 대조한다
-#   python tools/difftest.py 모드(c/t) "키 키 ..."     (키: 이름 또는 폴수:이름)
+# Runs the original (emulator) and the translated C (hosttest.exe) with the same input and compares the logs
+#   python tools/difftest.py mode(c/t) "key key ..."     (key: name or polls:name)
 import sys, os, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu
@@ -11,7 +11,7 @@ SCR = os.environ.get('SKBTMP', os.path.join(ROOT, 'tools'))
 def parse(spec):
     ks = []
     for t in spec.split():
-        if t.startswith('b:'):                   # 막고 읽을 때만
+        if t.startswith('b:'):                   # only on a blocking read
             ks.append((-1, key(t[2:])))
         elif ':' in t:
             n, k = t.split(':', 1)

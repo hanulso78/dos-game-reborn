@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""개선판 그림 규칙 - 원판의 CGA 그림(2비트)을 256색 RGB 로 칠한다 (tools/mkvga.py 가 쓴다)
+"""Remaster art rules - paints the original CGA pictures (2 bits) as 256-color RGB (used by tools/mkvga.py)
 
-   화면 그림(SCREENS)은 파일 두세 개를 합친 320x200 한 장으로 칠한 뒤 다시 파일별로 나눈다.
-   규칙은 칠하기 목록:
-       ('map', 사각형, {CGA값: 색})             색 = '#rrggbb' | ('#위', '#아래') 세로 그러데이션
-                                                 | ('h', '#왼', '#오른') 가로 | 함수(x, y) -> (r,g,b)
-       ('blur', 사각형, 반지름, 제외값들)        칠한 색을 둘레 평균으로 (디더를 부드럽게)
-       ('fill', 사각형, 색)                      통째로 칠하기
-       ('fillv', 사각형, CGA값들, 색)            그 값인 점만 칠하기
-   사각형은 (x0, y0, x1, y1), 끝 포함.
-   그림에 있던 영어 글자는 지우고, 한글은 실행할 때 skbvga.c 가 덧그린다.
+   Screen pictures (SCREENS) are painted as one 320x200 image combining two or three files, then split back per file.
+   A rule is a list of paint operations:
+       ('map', rect, {CGA value: color})        color = '#rrggbb' | ('#top', '#bottom') vertical gradient
+                                                 | ('h', '#left', '#right') horizontal | function(x, y) -> (r,g,b)
+       ('blur', rect, radius, excluded values)   averages painted colors with their surroundings (smooths dithering)
+       ('fill', rect, color)                     paint everything
+       ('fillv', rect, CGA values, color)        paint only pixels with those values
+   A rect is (x0, y0, x1, y1), inclusive.
+   English text in the pictures is erased; skbvga.c draws Korean over it at run time.
 """
 import os, struct, math
 from PIL import Image
@@ -83,7 +83,7 @@ class Canvas:
         return hexc(spec)
 
     def rect(self, r):
-        """영역의 점들: (x0,y0,x1,y1) 사각형 또는 [(x,y), ...] 다각형"""
+        """Pixels of a region: (x0,y0,x1,y1) rectangle or [(x,y), ...] polygon"""
         if isinstance(r, list):
             from PIL import ImageDraw
             m = Image.new('L', (self.w, self.h), 0)
@@ -143,7 +143,7 @@ class Canvas:
 
 
 # ---------------------------------------------------------------------------
-#  화면 그림들
+#  Screen pictures
 # ---------------------------------------------------------------------------
 import scenes
 
@@ -160,7 +160,7 @@ def screen_canvas(name):
 
 
 def screen_values(name):
-    """화면 그림의 원래 CGA 값 (칠하기 전)"""
+    """Original CGA values of a screen picture (before painting)"""
     parts, rules = SCREENS[name]
     return pixels(b''.join(rle(p) for p in parts))
 
@@ -179,7 +179,7 @@ def screen_images():
 
 
 # ---------------------------------------------------------------------------
-#  EXE 안의 그림과 자료 파일: 바이트마다 네 점
+#  Pictures inside the EXE and data files: four pixels per byte
 # ---------------------------------------------------------------------------
 import sprites_art
 

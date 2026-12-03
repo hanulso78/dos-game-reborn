@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
-"""Space Commanders (Data Products 1983, IBM CGA) 코드를 C 로 옮긴다 (기계적 변환, 명령 하나씩 원본과 같게)
+"""Translates the Space Commanders (Data Products 1983, IBM CGA) code to C (mechanical translation, each instruction matching the original)
 
    python tools/asm2c.py   -> sc_code.c
 
-   - 손 어셈블리 프로그램 전체를 함수 하나 (sc_run_code) 로 옮긴다:
-       call -> 복귀 주소를 원본처럼 스택(M[])에 넣고 goto
-       ret/iret, 간접 jmp -> 주소를 계산해 dispatch switch 로 goto
-     => 스택 메모리까지 원본과 똑같다.
-   - call 0F54 는 인라인 분기표 (뒤따르는 낱말표에서 AL 번째로 ret): 부르는 쪽은 보통 call,
-     표의 대상들은 dispatch 대상.
-   - 레지스터는 전역 변수(cpu.h), 메모리는 1MB 평면 배열 M[] (실모드 선형 주소).
-   - 플래그(C Z S O)는 쓰이는 것만 계산한다 (프로그램 전체 흐름에서 생존 분석).
-   - 원판은 PIT 0 을 910Hz 로 바꿔 자기 int 8 (0094) 로 시간을 센다.  옮긴 C 는 인터럽트를
-     '폴 지점' 에서만 넣는다 (tools/polls.py: 타이머만이 풀 수 있는 대기 루프, int 16h 자리).
-     에뮬레이터(tools/emu.py)도 같은 자리에서 같은 규칙으로 넣는다 -> 결정적, 대조 가능.
+   - The whole hand-written assembly program becomes a single function (sc_run_code):
+       call -> push the return address onto the stack (M[]) like the original, then goto
+       ret/iret, indirect jmp -> compute the address and goto through the dispatch switch
+     => even the stack memory is identical to the original.
+   - call 0F54 is an inline branch table (ret to the AL-th entry of the word table that follows): callers are ordinary calls,
+     the table targets are dispatch targets.
+   - Registers are global variables (cpu.h), memory is the 1MB flat array M[] (real-mode linear addresses).
+   - Flags (C Z S O) are computed only where used (liveness analysis over the whole program flow).
+   - The original reprograms PIT 0 to 910Hz and counts time in its own int 8 (0094).  The translated C injects interrupts
+     only at 'poll points' (tools/polls.py: wait loops only the timer can release, int 16h spots).
+     The emulator (tools/emu.py) injects them at the same spots with the same rules -> deterministic, comparable.
 """
 import sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,13 +23,13 @@ from capstone.x86 import *
 
 GAME = image.GAME
 ROOT = image.ROOT
-PFX = GAME                      # 레이블/함수 이름 앞붙이
+PFX = GAME                      # label/function name prefix
 POLL = {a: t for a, t in polls.POLLS}
 INT16 = set(polls.INT16)
-# CPU 속도로 시간을 끄는 빈 되돌이: 그 명령 앞에서 sc_delay(8088 클럭 수) (도스판만 실제로 기다린다)
+# Busy loops wasting time at CPU speed: sc_delay(8088 clock count) before that instruction (only the DOS build actually waits)
 DELAYS = {0x0e67: 65536 * 45, 0x12e9: 170 * 19 + 450, 0x0c81: 600}
 
-# 256색 개선판 갈고리 (tools/vhooks_<game>.txt): 그 명령 앞에 VH(선형)
+# 256-color enhanced build hooks (tools/vhooks_<game>.txt): VH(linear) before that instruction
 VHOOKS = set()
 for _fn in ('vhooks.txt',):
     if not os.path.exists(os.path.join(scan.HERE, _fn)):
@@ -70,11 +70,11 @@ def far_tgt(a):
 
 
 def next_of(a):
-    """call 다음 (인라인 인자 건너뛴) 복귀 자리"""
+    """Return spot after a call (skipping inline arguments)"""
     return scan.RETSITE.get(a, a + code[a].size)
 
 
-# ---- 복귀 자리, dispatch 대상 ----
+# ---- Return spots, dispatch targets ----
 RETS = set()
 for a, i in code.items():
     if i.mnemonic in ('call', 'lcall'):
@@ -89,7 +89,7 @@ for _t in list(scan.jtabs.values()) + list(scan.ncalls.values()):
 DISPATCH |= set(v[1] for v in FAST.values() if v[1] in code)
 DISPATCH = set(x for x in DISPATCH if x in code)
 
-# ---- 흐름 ----
+# ---- Flow ----
 RETP = 'RET'
 DISP = 'DISP'
 
@@ -133,7 +133,7 @@ def flag_du(i):
         return frozenset('ZSO'), frozenset()
     if m in ('shl', 'shr', 'sar'):
         if i.operands[1].type == X86_OP_REG:
-            return frozenset(), frozenset()      # cl 번: 0 이면 그대로 (보수적으로 정의 안 함)
+            return frozenset(), frozenset()      # by cl: unchanged if 0 (conservatively not treated as defined)
         return ALLF, frozenset()
     if m in ('rcl', 'rcr'):
         return frozenset('CO'), frozenset('C')
@@ -208,13 +208,13 @@ def liveness():
     return lin, lout, it
 
 
-# ---- 피연산자 ----
+# ---- Operands ----
 def has_reloc_at(a, k):
     return (a + k) in RELOC
 
 
 def imm_text(i, v, size):
-    # 즉치값은 명령 끝에 있다: 그 자리가 재배치되면 세그먼트
+    # immediates are at the end of the instruction: if that spot is relocated, it is a segment
     if (i.address + i.size - 2) in RELOC and size == 2:
         return 'SEG(0x%x)' % (v & 0xffff)
     if size == 1:
@@ -482,7 +482,7 @@ class Gen:
                 self.emit('    OF = (a_ >> %d) & 1;' % sb)
         self.emit('  }')
         self.emit('}')
-        # 접을 수 있으면 (shl/shr 뒤 je/jne/js/jns): 결과로 판단 -- 여기서는 접지 않는다
+        # if foldable (je/jne/js/jns after shl/shr): decide from the result -- not folded here
 
     def rot(self, a, i):
         m = i.mnemonic
@@ -642,16 +642,16 @@ class Gen:
                           ' if (!d_) sc_fault(0x%05x, 1); q_ = n_ / d_; if (q_ > 32767 || q_ < -32768) sc_fault(0x%05x, 1);'
                           ' AX = (uint16_t)q_; DX = (uint16_t)(n_ %% d_); }' % (s, a, a))
         elif m == 'lahf':
-            # AF/PF 는 따지지 않는다 (에뮬레이터도 lahf 뒤 AH 에 같은 가면)
+            # AF/PF are not tracked (the emulator applies the same mask to AH after lahf)
             self.emit('AH = (uint8_t)(0x02 | CF | (ZF << 6) | (SF << 7));')
         elif m == 'sahf':
             self.emit('CF = AH & 1; ZF = (AH >> 6) & 1; SF = (AH >> 7) & 1;')
         elif m == 'daa':
-            # 앞이 and al,0f (AF=0) 인 곳뿐
+            # only where the previous instruction is and al,0f (AF=0)
             self.emit('{ uint8_t o_ = AL; int c_ = CF; if ((AL & 0xf) > 9) AL += 6; if (o_ > 0x99 || c_) { AL += 0x60; CF = 1; } else CF = 0;'
                       ' ZF = (AL == 0); SF = AL >> 7; }')
         elif m == 'aaa':
-            # 앞이 inc al 인 곳뿐: AF = 낮은 네 비트가 넘침 (결과 낮은 네 비트 0)
+            # only where the previous instruction is inc al: AF = low nibble overflowed (low four bits of the result are 0)
             pv = code.get(a - 2)
             assert pv is not None and pv.mnemonic == 'inc' and pv.op_str == 'al', '%05x' % a
             self.emit('if ((AL & 0xf) > 9 || (AL & 0xf) == 0) { AL += 6; AH++; CF = 1; } else CF = 0; AL &= 0xf;')
@@ -706,9 +706,9 @@ class Gen:
                 self.emit('io_outw(%s, %s);' % (rd(i, ops[0]), rd(i, ops[1])))
             else:
                 self.emit('io_out(%s, %s);' % (rd(i, ops[0]), rd(i, ops[1])))
-        # ---- 흐름 ----
+        # ---- Flow ----
         elif m == 'call':
-            r_off = nxt_off              # 인라인 인자가 있으면 불린 쪽이 건너뛴다
+            r_off = nxt_off              # if there are inline arguments, the callee skips them
             if ops[0].type == X86_OP_IMM:
                 t = tgt(i)
                 self.emit('PUSH(0x%04x); goto %s;%s' % (r_off, lab(t), (' /* %s */' % names[t]) if t in names else ''))
@@ -746,7 +746,7 @@ class Gen:
                 self.emit('jkey = 0x%05x + %s; goto dispatch;' % (base, rd(i, ops[0])))
         elif m == 'ljmp':
             if ops[0].type == X86_OP_IMM and (a + 3) not in RELOC:
-                # 재배치 없는 절대 주소 (BALL 의 Ctrl+Alt+Del -> FFFF:0000): sc_unknown 이 받는다
+                # absolute address without relocation (BALL's Ctrl+Alt+Del -> FFFF:0000): handled by sc_unknown
                 s, o = scan.w16(a + 3), scan.w16(a + 1)
                 self.emit('CS_ = 0x%x; jkey = KEY(CS_, 0x%x); goto dispatch;' % (s, o))
             elif ops[0].type == X86_OP_IMM:
@@ -788,7 +788,7 @@ def main():
         if (m in ('jmp', 'call', 'ljmp', 'lcall') or m in JCC or m.startswith('loop') or m == 'jcxz') and \
                 i.operands[0].type == X86_OP_IMM and not (m in ('ljmp', 'lcall') and (a + 3) not in RELOC):
             labels.add(far_tgt(a) if m in ('ljmp', 'lcall') else tgt(i))
-    # 앞 명령에서 흘러 들어오지 않는 곳도 레이블 (앞이 자료거나 다른 흐름)
+    # spots not reached by falling through from the previous instruction are labels too (previous is data or another flow)
     prev_end = None
     NEXT = {}
     for k, a in enumerate(addrs):
@@ -796,13 +796,13 @@ def main():
             labels.add(a)
         prev_end = a + code[a].size
         NEXT[a] = addrs[k + 1] if k + 1 < len(addrs) else None
-        # 겹친 명령 (다른 흐름이 한 바이트 어긋나 읽은 것): 흘러가는 곳이 바로 다음 줄이 아니면 goto
+        # overlapping instructions (another flow read one byte off): goto unless the fallthrough is the very next line
         if prev_end in code and NEXT[a] != prev_end:
             labels.add(prev_end)
     g = Gen(lin, lout, labels)
     out = []
     w = out.append
-    w('/* sc_code.c - Space Commanders (%s) 를 tools/asm2c.py 로 옮긴 것.  손대지 말 것. */' % image.EXE)
+    w('/* sc_code.c - Space Commanders (%s) translated by tools/asm2c.py.  Do not edit. */' % image.EXE)
     w('#include "cpu.h"')
     w('')
     w('void sc_run_code(void)')
@@ -848,7 +848,7 @@ def main():
     for a in sorted(DISPATCH):
         w('    case 0x%05x: goto %s;' % (a, lab(a)))
     w('    }')
-    w('    if (jkey == KEY(PSPSEG, 0)) return;          /* retf 로 PSP:0000 (int 20h) */')
+    w('    if (jkey == KEY(PSPSEG, 0)) return;          /* retf to PSP:0000 (int 20h) */')
     w('    jkey = sc_unknown(jkey);')
     w('    goto dispatch;')
     w('}')

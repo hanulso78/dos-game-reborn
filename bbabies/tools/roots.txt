@@ -1,0 +1,2 @@
+; indirect call table: 015B:32E9 call cs:[bx+di] (bx = 3182 or 3192, di = 10..2)
+clist 015b:32e9 2576 44db 4082 3fcd 3fdc 44e2 4089 4001

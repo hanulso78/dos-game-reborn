@@ -1,5 +1,5 @@
 #!/bin/sh
-# PC(MSYS2 mingw)용 대조 시험판 hosttest.exe
+# Comparison test build hosttest.exe for PC (MSYS2 mingw)
 export PATH=/c/MSYS2/mingw64/bin:$PATH
 cd "$(dirname "$0")"
 GAME="gfx.c input.c draw.c monster.c bags.c digger.c scores.c field.c sound.c main.c gdata.c ld_pic.c bgi.c bgifont.c"

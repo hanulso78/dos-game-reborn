@@ -1,5 +1,5 @@
-# 그리기 루틴 호출 통계: python tools/drawstat.py [명령수] [-r 씨앗]
-#   0419 xor / 0443 or / 046d 가려 덮기 / 04dd 지우기 / 023e 글자 / 02a0 점 xor / 0223 화면 지우기
+# Drawing routine call statistics: python tools/drawstat.py [instructions] [-r seed]
+#   0419 xor / 0443 or / 046d masked overwrite / 04dd erase / 023e text / 02a0 pixel xor / 0223 screen clear
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, shapes

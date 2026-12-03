@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""애드립(OPL2) VGM 곡 만들기 틀 - sopwith/tools/mkmusic.py 에서 가져왔다
-   Song(악보), render(VGM 으로), bundle(SOUND.DAT 묶기), 음색표, 화음 도움 함수"""
+"""AdLib (OPL2) VGM song framework - taken from sopwith/tools/mkmusic.py
+   Song (score), render (to VGM), bundle (pack SOUND.DAT), instrument table, chord helper functions"""
 import os, struct, sys, math
 SR = 44100
-TICK = SR * 65536 / 1193182.0           # BIOS 시계 한 틱 (약 55ms) 의 샘플 수
+TICK = SR * 65536 / 1193182.0           # samples per BIOS clock tick (about 55ms)
 
 
-# ---------------------------------------------------------------- 음색 ------
-# (모듈레이터 20 40 60 80 E0), (캐리어 20 40 60 80 E0), C0
+# ---------------------------------------------------------------- Instruments ------
+# (modulator 20 40 60 80 E0), (carrier 20 40 60 80 E0), C0
 P_BASS    = ((0x20, 0x1D, 0xB4, 0x0F, 0x00), (0x21, 0x00, 0xC3, 0x0F, 0x00), 0x3E)
 P_UPRIGHT = ((0x01, 0x15, 0xF6, 0x58, 0x00), (0x01, 0x00, 0xF4, 0x58, 0x00), 0x0A)
 P_PIZZ    = ((0x01, 0x1C, 0xF8, 0x7A, 0x00), (0x01, 0x02, 0xF6, 0x7A, 0x00), 0x08)
@@ -23,7 +23,7 @@ P_GLOCK   = ((0x06, 0x1F, 0xF6, 0x44, 0x00), (0x01, 0x06, 0xF4, 0x44, 0x00), 0x0
 P_PLUCK   = ((0x01, 0x1B, 0xF6, 0x56, 0x00), (0x01, 0x08, 0xF4, 0x57, 0x00), 0x0A)
 P_PAD     = ((0x21, 0x22, 0x54, 0x24, 0x00), (0x21, 0x10, 0x53, 0x25, 0x00), 0x0C)
 P_STRINGS = ((0x31, 0x1C, 0x51, 0x13, 0x00), (0x21, 0x10, 0x52, 0x14, 0x00), 0x0E)
-# 리듬부
+# Rhythm section
 P_BD      = ((0x00, 0x0B, 0xD8, 0x0F, 0x00), (0x00, 0x04, 0xF5, 0x0F, 0x00), 0x38)
 P_HH_SD   = ((0x01, 0x10, 0xF8, 0x0F, 0x00), (0x01, 0x0A, 0xF7, 0x0F, 0x00), 0x39)
 P_TOM_CY  = ((0x04, 0x08, 0xF7, 0x0F, 0x00), (0x0E, 0x10, 0xC9, 0x0F, 0x00), 0x3D)
@@ -56,7 +56,7 @@ def midi(name):
 
 
 def seq(text):
-    """'E5/4 B4/2 r/2 ...' -> [(시작, 길이, midi 또는 None)]"""
+    """'E5/4 B4/2 r/2 ...' -> [(start, length, midi or None)]"""
     out, t = [], 0
     for tok in text.split():
         name, ln = tok.split('/')
@@ -66,7 +66,7 @@ def seq(text):
     return out, t
 
 
-# ---------------------------------------------------------------- 악보 틀 ---
+# ---------------------------------------------------------------- Score framework ---
 class Song:
     def __init__(self, bpm=None, div=4, tick_samples=None):
         self.tick_samples = tick_samples if tick_samples else SR * 60.0 / bpm / div
@@ -162,7 +162,7 @@ def render(song, name):
                 v.w(0xB0 + e[3], 0x20 | blk << 2 | fn >> 8)
                 last_b0[e[3]] = blk << 2 | fn >> 8
             elif kind == 'off':
-                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # 음높이는 두고 키만 뗀다
+                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # keep the pitch, release only the key
             elif kind == 'drum':
                 mask |= e[3]
             elif kind == 'tompitch':
@@ -190,7 +190,7 @@ def render(song, name):
         struct.pack_into('<I', hdr, 0x1C, DATA + loop_offset - 0x1C)
         struct.pack_into('<I', hdr, 0x20, v.samples - int(round(song.loop_tick * song.tick_samples)))
     struct.pack_into('<I', hdr, 0x34, DATA - 0x34)
-    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 클럭
+    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 clock
     print('%-12s %6d bytes  %5.1fs%s' % (name, DATA + len(v.d),
           v.samples / SR, '  (loop)' if loop_offset is not None else ''))
     return name, bytes(hdr) + bytes(v.d)
@@ -211,7 +211,7 @@ def bundle(path, songs):
 
 
 
-# ---------------------------------------------------------------- 도움 함수 --
+# ---------------------------------------------------------------- Helper functions --
 TONES = {'G': 'G B D', 'D7': 'D F# A C', 'C': 'C E G', 'A7': 'A C# E G', 'D': 'D F# A',
          'E7': 'E G# B D', 'Am': 'A C E', 'Em': 'E G B', 'G7': 'G B D F', 'F': 'F A C',
          'Dm': 'D F A', 'Gm': 'G Bb D', 'Cm': 'C Eb G', 'Eb': 'Eb G Bb', 'Bb': 'Bb D F'}
@@ -222,7 +222,7 @@ def pcs(name):
 
 
 def voicing(name, lo=55, n=3):
-    """lo 위로 가장 가까운 화음 음 n 개 (닫힌 화음)"""
+    """n chord notes closest above lo (closed voicing)"""
     p = pcs(name)
     out, m = [], lo
     while len(out) < n:

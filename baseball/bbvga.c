@@ -1,21 +1,21 @@
 /* ============================================================================
- *  bbvga.c  -  256색 개선판: CGA 4색 화면을 점마다 '무엇이 그렸나' 로 다시 칠한다
+ *  bbvga.c  -  256-color remaster: recolors the 4-color CGA screen per pixel by 'what drew it'
  * ----------------------------------------------------------------------------
- *  옮긴 코드는 원판 그대로 CGA 값(0..3)을 그린다.  여기서는 그 옆에 그림자층을 둔다:
- *  CGA 점 하나마다 16비트 = 256색 번호(8) | 그 색을 칠할 때의 CGA 값(2) | 쓸모 있음(1).
- *  그림자층은 CGA 화면(B800)과 BALL 의 자료 세그먼트(10000-2FFFF: 배경 사본 DS:0000,
- *  합성 버퍼 DS:4000, 점수판 그림 DS:8190 ...) 에 있다.
+ *  The translated code draws CGA values (0..3) exactly like the original.  Here a shadow layer sits beside it:
+ *  16 bits per CGA pixel = 256-color index(8) | CGA value when that color was painted(2) | valid(1).
+ *  The shadow layer covers the CGA screen (B800) and BALL's data segment (10000-2FFFF: background copy DS:0000,
+ *  compose buffer DS:4000, scoreboard picture DS:8190 ...).
  *
- *    - movs 로 옮기는 바이트: 그림자도 원본 자리에서 옮긴다 (배경 복구, 합성 -> 화면)
- *    - 배경 풀기 (114e:4812 큰 창, 47b1 작은 창) 동안: 그 배경의 256색 그림에서
- *    - 스프라이트 그리기 (114e:4331): 들어올 때 모양의 256색 그림을 목적 버퍼 그림자에 바로
- *      칠하고, 원판이 CGA 바이트를 쓰는 동안은 그림자를 건드리지 않는다.
- *      부른 곳으로 편을 안다: 5f3c/5f95/5ce7 = 수비, 5fee/6047/5c8e = 공격, [a0a4] 로 어느 팀인지 -> 유니폼 색.
- *    - 그 밖의 쓰기: 그림자를 두고 꼬리표로만 가린다 (지우기 루틴은 갈고리로 무효: CTX_CLEAR)
- *  보일 때: 꼬리표 CGA 값이 지금 CGA 값과 같으면 그림 색, 아니면 장면/자리별 대신 색.
- *  -> 무엇을 놓쳐도 화면 모양은 늘 원판과 같다.
+ *    - bytes moved by movs: the shadow is moved from the source too (background restore, compose -> screen)
+ *    - while unpacking a background (114e:4812 large window, 47b1 small window): from that background's 256-color picture
+ *    - sprite drawing (114e:4331): on entry the shape's 256-color picture is painted straight into the target buffer
+ *      shadow, and the shadow is left alone while the original writes the CGA bytes.
+ *      The caller tells the side: 5f3c/5f95/5ce7 = fielding, 5fee/6047/5c8e = batting, [a0a4] tells which team -> uniform color.
+ *    - any other write: keep the shadow and only invalidate via the tag (clear routines are neutralized by hooks: CTX_CLEAR)
+ *  On display: if the tag's CGA value equals the current CGA value, the picture color; otherwise a per-scene/region fallback color.
+ *  -> whatever is missed, the screen layout always matches the original.
  *
- *  BBVGA.DAT (tools/mkvga.py): 팔레트, 장면(대신 색 지도), 배경 그림, 스프라이트 그림, 고정 그림.
+ *  BBVGA.DAT (tools/mkvga.py): palette, scenes (fallback color maps), background pictures, sprite pictures, fixed pictures.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,9 +35,9 @@ unsigned long bbvga_nmiss;
 #define SH_VALID 0x400
 static uint16_t shT[TRK_N * 4];         /* TRK_LO.. (cpu.h) */
 static uint16_t shC[0x4000 * 4];        /* B8000-BBFFF */
-static uint8_t fb[64000];               /* 합성한 화면 */
-static uint8_t rowdirty[200];           /* dst 로 옮길 줄 */
-static int recompose = 1;               /* 합성 화면을 통째로 다시 */
+static uint8_t fb[64000];               /* composed screen */
+static uint8_t rowdirty[200];           /* rows to copy to dst */
+static int recompose = 1;               /* recompose the whole screen */
 
 /* ---- BBVGA.DAT ---- */
 #define MAXPAL 8
@@ -46,8 +46,8 @@ static uint8_t pal[MAXPAL][768];
 static int npal;
 typedef struct {
     uint8_t pal;
-    uint8_t reg[25][40];        /* 8x8 칸마다 자리 번호 */
-    uint8_t col[16][4];         /* 자리 x CGA 값 -> 대신 색 */
+    uint8_t reg[25][40];        /* region number per 8x8 cell */
+    uint8_t col[16][4];         /* region x CGA value -> fallback color */
 } scene_t;
 static scene_t scenes[MAXSCENE];
 static int nscene;
@@ -60,22 +60,22 @@ static bgart_t *bgs;
 static int nbg;
 typedef struct {
     uint16_t id;
-    uint8_t w, h, kid;          /* kid: 아이 머리면 0..15 (몸통 살색을 이 아이로), 아니면 FF */
+    uint8_t w, h, kid;          /* kid: 0..15 for a kid's head (body skin uses this kid), otherwise FF */
     const uint8_t *px;
 } sprart_t;
 static sprart_t *sprs;
 static int nspr;
 typedef struct {
-    uint8_t game, layout;       /* layout 0 = 줄마다 bpr 바이트 잇달아, 1 = CGA 두 뱅크 */
+    uint8_t game, layout;       /* layout 0 = bpr bytes per row consecutively, 1 = two CGA banks */
     uint32_t lin;
     uint16_t bpr, rows;
     const uint8_t *px;          /* (bpr*4) x rows */
 } statart_t;
 static statart_t *stats;
 static int nstat;
-static uint8_t teamlut[2][16];  /* 스프라이트 그림의 F0..FF (유니폼 자리) -> 팀 색 (0 원정, 1 홈) */
-static uint8_t skinlut[16][4];  /* F6..F9 (살) -> 아이별 살색 */
-static int last_kid;            /* 마지막으로 그린 머리의 아이 (몸통은 머리 다음에 그린다) */
+static uint8_t teamlut[2][16];  /* sprite picture F0..FF (uniform region) -> team color (0 away, 1 home) */
+static uint8_t skinlut[16][4];  /* F6..F9 (skin) -> per-kid skin color */
+static int last_kid;            /* kid of the last head drawn (the body is drawn after the head) */
 static uint8_t *dat;
 
 static int cur_scene;
@@ -83,7 +83,7 @@ static const scene_t *curS = &scenes[0];
 static uint32_t palgen = 1;
 static int shown_scene = -1;
 
-/* 지금 칠하는 문맥 */
+/* current painting context */
 enum { CTX_NONE, CTX_BG, CTX_SKIP, CTX_CLEAR, CTX_TEXT };
 static int ctx;
 static const bgart_t *ctx_bg;
@@ -171,7 +171,7 @@ uint32_t bbvga_palgen(void)
     return palgen;
 }
 
-/* 선형 주소 -> 그 바이트의 그림자 4 점 (자료 세그먼트 쪽은 BALL 만: SELECT 는 거기에 코드/얼굴 자료가 있다) */
+/* linear address -> the 4 shadow pixels of that byte (data segment side is BALL only: SELECT has code/face data there) */
 static inline uint16_t *shp(uint32_t a)
 {
     if (a - TRK_LO < TRK_N && bb_game == BB_BALL)
@@ -214,13 +214,13 @@ void bbvga_game(int game)
 void bbvga_mode(int mode)
 {
     (void)mode;
-    memset(shC, 0, sizeof shC);         /* 모드 바꿈 = 화면 지움 */
+    memset(shC, 0, sizeof shC);         /* mode change = screen cleared */
     recompose = 1;
 }
 
-/* BIOS 글자: 바탕은 투명 (뒤 그림 그대로), 글자 점만 대신 색 (글자색).
-   바탕 점은 CGA 로는 검정(0)이 되므로 그림자의 꼬리표만 0 으로 바꿔 색을 지킨다.
-   XOR 글자 (속성 80h) 는 바탕 점을 건드리지 않으니 그림자도 그대로 둔다 */
+/* BIOS text: background is transparent (picture behind stays), only glyph pixels get the fallback (text) color.
+   Background pixels become black(0) in CGA, so only the shadow tag is set to 0 to keep their color.
+   XOR text (attribute 80h) leaves background pixels alone, so the shadow is left as is too */
 static int text_saved_ctx = -1, text_xor;
 void bbvga_text(int attr)
 {
@@ -241,7 +241,7 @@ static int pick_scene(void)
     return nscene > 2 ? 2 : 0;
 }
 
-/* ---- 화면 바이트 하나 -> 합성 화면 4 점 (써질 때 바로) ---- */
+/* ---- one screen byte -> 4 composed pixels (immediately on write) ---- */
 static inline void pix4(uint32_t o)
 {
     unsigned y = (unsigned)((o & 0x1FFF) / 80) * 2 + (o >= 0x2000), xb = (unsigned)((o & 0x1FFF) % 80), k;
@@ -266,14 +266,14 @@ static inline void pix4(uint32_t o)
     rowdirty[y] = 1;
 }
 
-/* ---- 쓰기 가로채기 ---- */
+/* ---- write interception ---- */
 static inline void trk_shadow(uint32_t a, uint8_t v, uint8_t old)
 {
     uint16_t *e = shp(a);
     int k;
     if (vga_src) {
         uint16_t *s = shp(vga_src);
-        vga_src++;              /* movsw 는 두 바이트: 다음 바이트는 원본 다음 자리에서 */
+        vga_src++;              /* movsw is two bytes: the next byte comes from the next source address */
         if (s) {
             memcpy(e, s, 8);
             return;
@@ -289,14 +289,14 @@ static inline void trk_shadow(uint32_t a, uint8_t v, uint8_t old)
         if (!text_xor)
             for (k = 0; k < 4; k++) {
                 if ((v >> (6 - 2 * k)) & 3)
-                    e[k] = 0;                                          /* 글자 점: 늘 글자색 */
+                    e[k] = 0;                                          /* glyph pixel: always text color */
                 else if (e[k] & SH_VALID)
-                    e[k] = (uint16_t)((e[k] & 0xFF) | SH_VALID);      /* 바탕: 색은 두고 꼬리표만 0 */
+                    e[k] = (uint16_t)((e[k] & 0xFF) | SH_VALID);      /* background: keep color, tag only 0 */
             }
         return;
     }
     if (ctx == CTX_BG && ctx_bg) {
-        uint32_t o = (a - (a - 0xB8000u < 0x4000u ? 0xB8000u : ctx_base)) & 0x3FFF;   /* 버퍼든 화면이든 CGA 배치 */
+        uint32_t o = (a - (a - 0xB8000u < 0x4000u ? 0xB8000u : ctx_base)) & 0x3FFF;   /* buffer or screen, CGA layout */
         int bank = o >= 0x2000, r = (int)((o & 0x1FFF) / 80), xb = (int)((o & 0x1FFF) % 80);
         int y = r * 2 + bank - ctx_bg->y0;
         for (k = 0; k < 4; k++) {
@@ -309,8 +309,8 @@ static inline void trk_shadow(uint32_t a, uint8_t v, uint8_t old)
         }
         return;
     }
-    /* 그 밖의 쓰기: 그림자는 그대로 둔다.  값이 바뀐 점은 꼬리표가 안 맞아 대신 색이 되고,
-       되돌아오면 (깜박임, 지운 뒤 다시 그림) 그림이 다시 보인다 */
+    /* any other write: leave the shadow alone.  Changed pixels fail the tag check and get the fallback color,
+       and when they revert (blinking, erase then redraw) the picture shows again */
     (void)old;
 }
 
@@ -335,7 +335,7 @@ void trk_wb(uint32_t a, uint8_t v)
         pix4(a - 0xB8000u);
 }
 
-/* ---- 스프라이트 (114e:4331) ---- */
+/* ---- sprites (114e:4331) ---- */
 static const sprart_t *find_spr(uint16_t id)
 {
     int lo = 0, hi = nspr - 1;
@@ -360,8 +360,8 @@ static void ball_sprite(void)
     int y0 = M[cs + 0xA] | M[cs + 0xB] << 8, x0 = M[cs + 0xC] | M[cs + 0xD] << 8;
     int w = M[cs + 0xE], h = M[cs + 0xF], bw = w >> 2, sx, sy;
     uint16_t ret = (uint16_t)(M[LIN(SS_, SP)] | M[LIN(SS_, (uint16_t)(SP + 1))] << 8);
-    /* 부른 곳으로 공격(0)/수비(1), [a0a4] = 2 이면 원정(첫 줄 팀) 공격 -> 실제 팀 (0 = 원정, 1 = 홈) */
-    /* 오른쪽 창: 5C8E = 위에서 본 타자 (공격), 5CE7 = 마운드의 투수 (수비) */
+    /* caller gives batting(0)/fielding(1); [a0a4] = 2 means away (first-row team) bats -> real team (0 = away, 1 = home) */
+    /* right window: 5C8E = batter seen from above (batting), 5CE7 = pitcher on the mound (fielding) */
     int field = (ret == 0x5F3C || ret == 0x5F95 || ret == 0x5CE7) ? 1 : 0;
     int side = ((M[LIN(SEG(0x20), 0xA0A4)] >> 1) & 1) ^ field ^ 1;
     const sprart_t *art = find_spr(DI);
@@ -397,14 +397,14 @@ static void ball_sprite(void)
                     c = skinlut[last_kid][c - 0xF6];
                 else if (c >= 0xF0)
                     c = teamlut[side][c - 0xF0];
-            } else              /* 그림이 없는 모양: 유니폼 / 살 / 검정 (배경 대신 색을 쓰면 번쩍인다) */
+            } else              /* shape without a picture: uniform / skin / black (using background fallback colors flickers) */
                 c = d == 3 ? teamlut[side][3] : d == 2 ? skinlut[last_kid][2] : 0;
             e[x & 3] = (uint16_t)(c | ((d == 1 ? 0 : d) << 8) | SH_VALID);
         }
     }
 }
 
-/* ---- 갈고리 (tools/vhooks_<game>.txt) ---- */
+/* ---- hooks (tools/vhooks_<game>.txt) ---- */
 static const bgart_t *find_bg(int kind, uint16_t id)
 {
     int i, field = (bb_cga_color & 0x20) ? 1 : 0;
@@ -418,7 +418,7 @@ static const bgart_t *find_bg(int kind, uint16_t id)
     return any;
 }
 
-/* SELECT 그림: 종류 2 (RLE) / 3 (얼굴), field = 자료 세그먼트 (DS - LOADSEG) >> 8 */
+/* SELECT pictures: kind 2 (RLE) / 3 (face), field = data segment (DS - LOADSEG) >> 8 */
 static const bgart_t *find_sel(int kind, uint16_t id)
 {
     int i, f = (uint16_t)(DS_ - LOADSEG) >> 8;
@@ -461,7 +461,7 @@ void bbvga_hook(uint32_t at)
     }
     if (bb_game == BB_BALL) {
         switch (at - 0x114E0) {
-        case 0x4812:            /* 큰 창 배경 풀기 (0c72:SI) */
+        case 0x4812:            /* unpack large-window background (0c72:SI) */
             ctx = CTX_BG;
             ctx_bg = find_bg(0, SI);
             ctx_base = LIN(SEG(0x20), 0);
@@ -469,7 +469,7 @@ void bbvga_hook(uint32_t at)
             fprintf(stderr, "bg big %04X %s tick %lu\n", SI, ctx_bg ? "ok" : "none", (unsigned long)bb_ticks);
 #endif
             break;
-        case 0x47B1:            /* 작은 창 배경 풀기 (DS:SI) */
+        case 0x47B1:            /* unpack small-window background (DS:SI) */
             ctx = CTX_BG;
             ctx_bg = find_bg(1, SI);
             ctx_base = LIN(SEG(0x20), 0);
@@ -487,7 +487,7 @@ void bbvga_hook(uint32_t at)
     }
 }
 
-/* 한 줄 합성: CGA 바이트 80 개 x 점 4 */
+/* compose one row: 80 CGA bytes x 4 pixels */
 static void compose_row(const scene_t *S, int y)
 {
     const uint8_t *row = M + 0xB8000 + (y & 1) * 0x2000 + (y >> 1) * 80;
@@ -513,7 +513,7 @@ static void compose_row(const scene_t *S, int y)
     }
 }
 
-/* ---- 보이기: 바뀐 줄만 다시 합성해 dst 에 (full 이면 모든 줄을 dst 로) ---- */
+/* ---- display: recompose only changed rows into dst (full = all rows to dst) ---- */
 static int frame_rows(uint8_t *dst, int full)
 {
     int sc = pick_scene(), y, any = 0;

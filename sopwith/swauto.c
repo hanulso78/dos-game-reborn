@@ -1,25 +1,25 @@
 /* ============================================================================
- *  swauto.c  -  컴퓨터 조종사 (원래 코드 5E71..68EE)
+ *  swauto.c  -  computer pilot (original code 5E71..68EE)
  * ----------------------------------------------------------------------------
- *  컴퓨터 비행기는 매 프레임 "지금 방향 / 조금 왼쪽 / 조금 오른쪽" 세 가지로
- *  한 걸음 가 본 뒤, 목표에 가장 가까워지면서 땅이나 표적에 부딪히지 않는
- *  쪽을 고른다.  적이 사정거리 안에 있으면 총알을 10 걸음 날려 보고 맞을
- *  것 같으면 쏜다.  멀리 있는 목표는 먼저 고도를 맞춰 크게 돈다.
+ *  Every frame the computer plane tries one step in three ways, "current direction /
+ *  a bit left / a bit right", then picks the one that gets closest to the goal without
+ *  hitting the ground or a target.  If an enemy is in range it flies a bullet 10 steps
+ *  ahead and fires if it looks like a hit.  For a distant goal it first matches altitude and turns wide.
  * ========================================================================== */
 #include <stddef.h>
 #include <string.h>
 #include "sw.h"
 
-static short correction;            /* 5E21 목표 가까이서 위치를 1 씩 끌어당겼다 */
-static short homeflg;               /* 5E23 기지로 가는 중 */
-static OBJECTS tempobj;             /* 5E25 한 걸음 가 보는 비행기 */
-static short altadj;                /* 5E8F 16 / 0 - 32 프레임마다 목표 높이를 흔든다 */
-static OBJECTS shotobj;             /* 5E91 쏴 보는 총알 */
-static OBJECTS targobj;             /* 5EFB 그때의 적 */
-static short cdist[3];              /* 5F65 세 방향의 목표까지 거리 */
-static short ccrash[3];             /* 5F6B 부딪히나 */
-static short calt[3];               /* 5F71 땅 위 높이 */
-static short targfirst, targlast;   /* 5F77 5F79 근처 표적 */
+static short correction;            /* 5E21 pulled position by 1 near the goal */
+static short homeflg;               /* 5E23 heading home */
+static OBJECTS tempobj;             /* 5E25 plane used to try a step */
+static short altadj;                /* 5E8F 16 / 0 - wobbles target altitude every 32 frames */
+static OBJECTS shotobj;             /* 5E91 bullet used to try a shot */
+static OBJECTS targobj;             /* 5EFB the enemy at that time */
+static short cdist[3];              /* 5F65 distance to goal for the three directions */
+static short ccrash[3];             /* 5F6B would crash */
+static short calt[3];               /* 5F71 height above ground */
+static short targfirst, targlast;   /* 5F77 5F79 nearby targets */
 
 static void attack(OBJECTS *obp, OBJECTS *ob);
 static void cruise(OBJECTS *ob);
@@ -29,7 +29,7 @@ static void findtargs(int x);
 static int  tsthit(int x, int y, int alt);
 
 /* ---------------------------------------------------------------------------
- *  원래: 5E71
+ *  original: 5E71
  * ------------------------------------------------------------------------- */
 int swauto(OBJECTS *ob)
 {
@@ -44,7 +44,7 @@ int swauto(OBJECTS *ob)
     return 0;
 }
 
-/* 원래: 5ECB  적의 조금 뒤를 노린다 */
+/* original: 5ECB  aim a bit behind the enemy */
 static void attack(OBJECTS *obp, OBJECTS *ob)
 {
     altadj = (gamecount & 0x1F) < 16 ? 16 : 0;
@@ -55,7 +55,7 @@ static void attack(OBJECTS *obp, OBJECTS *ob)
         aim(obp, ob->ob_x, ob->ob_y + 4, ob, 0);
 }
 
-/* 원래: 5F94  할 일이 없으면 가운데 하늘을 돈다 */
+/* original: 5F94  circle the middle of the sky when there is nothing to do */
 static void cruise(OBJECTS *ob)
 {
     int x;
@@ -67,7 +67,7 @@ static void cruise(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 600D  기지로 (사람 비행기도 H 키로 쓴다)
+ *  original: 600D  go home (also used by the human plane with the H key)
  * ------------------------------------------------------------------------- */
 int gohome(OBJECTS *ob)
 {
@@ -93,7 +93,7 @@ int gohome(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 60E8  지금 쏘면 맞을까 (총알과 적을 10 걸음 같이 움직여 본다)
+ *  original: 60E8  would firing now hit? (move bullet and enemy together for 10 steps)
  * ------------------------------------------------------------------------- */
 static int shoot(OBJECTS *obt)
 {
@@ -118,14 +118,14 @@ static int shoot(OBJECTS *obt)
     return 0;
 }
 
-/* 원래: 6223 */
+/* original: 6223 */
 int iabs(int n)
 {
     return n < 0 ? -n : n;
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 623B  (ax, ay) 쪽으로 방향과 엔진을 정한다
+ *  original: 623B  set direction and engine toward (ax, ay)
  * ------------------------------------------------------------------------- */
 static void aim(OBJECTS *ob, int ax, int ay, OBJECTS *obt, int longway)
 {
@@ -133,14 +133,14 @@ static void aim(OBJECTS *ob, int ax, int ay, OBJECTS *obt, int longway)
 
     correction = 0;
     if (ob->ob_state == STALLED && ob->ob_angle != 12) {
-        ob->ob_flaps = -1;          /* 실속하면 기수를 내린다 */
+        ob->ob_flaps = -1;          /* on a stall, nose down */
         return;
     }
 
     x = ob->ob_x;
     y = ob->ob_y;
     dx = x - ax;
-    if (iabs(dx) > 200) {           /* 멀다: 먼저 고도를 바꾸며 방향을 돌린다 */
+    if (iabs(dx) > 200) {           /* far: first turn while changing altitude */
         if (ob->ob_dx && (ob->ob_dx < 0) == (dx < 0)) {
             if (!ob->ob_hitcount)
                 ob->ob_hitcount = (y > 150) + 1;
@@ -155,7 +155,7 @@ static void aim(OBJECTS *ob, int ax, int ay, OBJECTS *obt, int longway)
 
     if (!longway)
         ob->ob_hitcount = 0;
-    if (ob->ob_speed) {             /* 목표 가까이면 위치를 1 씩 끌어당긴다 */
+    if (ob->ob_speed) {             /* near the goal, pull position by 1 */
         dy = y - ay;
         if ((correction = dy && iabs(dy) < 6) != 0) {
             if (dy < 0)
@@ -192,7 +192,7 @@ static void aim(OBJECTS *ob, int ax, int ay, OBJECTS *obt, int longway)
     if (obt && shoot(obt))
         ob->ob_firing = 1;
 
-    best = 0x7FFF;                  /* 사정거리 안에서 가장 가까운 */
+    best = 0x7FFF;                  /* closest within range */
     for (i = 0; i < 3; ++i) {
         r = cdist[i];
         if (r >= 0 && r < best && !ccrash[i]) {
@@ -200,7 +200,7 @@ static void aim(OBJECTS *ob, int ax, int ay, OBJECTS *obt, int longway)
             a = i;
         }
     }
-    if (best == 0x7FFF) {           /* 밖이면 (거리가 음수) 가장 가까운 */
+    if (best == 0x7FFF) {           /* if outside (negative distance), the closest */
         best = -32767;
         for (i = 0; i < 3; ++i) {
             r = cdist[i];
@@ -216,7 +216,7 @@ static void aim(OBJECTS *ob, int ax, int ay, OBJECTS *obt, int longway)
     if (best != -32767) {
         if (ob->ob_accel < 4)
             ++ob->ob_accel;
-    } else {                        /* 어디로 가도 부딪힌다: 가장 높은 쪽으로 */
+    } else {                        /* crashes whichever way: go the highest way */
         if (ob->ob_accel)
             --ob->ob_accel;
         a = 0;
@@ -233,7 +233,7 @@ static void aim(OBJECTS *ob, int ax, int ay, OBJECTS *obt, int longway)
         ob->ob_orient = ob->ob_dx < 0;
 }
 
-/* 원래: 672D  x 근처에 있는 표적 번호의 범위 */
+/* original: 672D  range of target indices near x */
 static void findtargs(int x)
 {
     int minx = x - 32 - gmaxspeed, maxx = x + 32 + gmaxspeed, i;
@@ -252,7 +252,7 @@ static void findtargs(int x)
     targlast = i - 1;
 }
 
-/* 원래: 67C3  그 높이로 가면 부딪히나 (땅 위 20 아래는 부딪힌다, 50 위는 괜찮다) */
+/* original: 67C3  would going to that height crash? (below 20 above ground crashes, above 50 is fine) */
 static int tsthit(int x, int y, int alt)
 {
     OBJECTS *ob;
@@ -265,7 +265,7 @@ static int tsthit(int x, int y, int alt)
     minx = x - 32;
     maxx = x + 32;
     for (i = targfirst; i <= targlast; ++i) {
-        if (i < 0)                  /* 원본은 targets[-1] (판 정보)을 읽고 넘어간다 */
+        if (i < 0)                  /* original reads targets[-1] (round data) and moves on */
             continue;
         ob = targets[i];
         tx = ob->ob_x;
@@ -280,7 +280,7 @@ static int tsthit(int x, int y, int alt)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 686B  가까우면 거리의 제곱, 멀면 (-) 대강의 거리
+ *  original: 686B  squared distance if near, (-) rough distance if far
  * ------------------------------------------------------------------------- */
 int range(int x, int y, int ax, int ay)
 {

@@ -1,4 +1,4 @@
-; 실외: 소리 순서기에 곡 올리기 (AX 채널, SI 곡) -> 애드립 (socsnd.c)
+; outdoor: start a song on the sound sequencer (AX channel, SI song) -> AdLib (socsnd.c)
 0f61:02f0
-03ab:234a                          ; 공이 발을 떠남 ([222e] = 0): 차기 소리
-03ab:25ad                          ; 재개 공 놓기 ([253c] = 종류: 0..9 코너/골킥, 10/11 킥오프, 12.. 스로인)
+03ab:234a                          ; ball leaves the foot ([222e] = 0): kick sound
+03ab:25ad                          ; restart ball placement ([253c] = kind: 0..9 corner/goal kick, 10/11 kickoff, 12.. throw-in)

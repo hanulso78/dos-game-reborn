@@ -1,5 +1,5 @@
-# 배경 RLE 풀기 (114e:4812 / 47b1 와 같은 규칙): 바이트 윗 두 비트 11 = (아래 6비트) 번 되풀이할 다음 바이트
-#   줄 너비 wb 바이트, 줄 수 h.  풀린 바이트열과 다음 그림 시작 오프셋을 돌려준다.
+# Background RLE unpack (same rules as 114e:4812 / 47b1): top two bits 11 = repeat the next byte (low 6 bits) times
+#   row width wb bytes, h rows.  Returns the unpacked bytes and the start offset of the next picture.
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

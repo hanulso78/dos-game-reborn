@@ -1,6 +1,6 @@
-# 무작위 키 기록 만들기 (대조 시험용)
-#   python tools/mkkeys.py 씨앗 틀수 > test/r1.txt
-# 타이틀에서 F1 로 시작, 그 뒤 방향 키를 몇 틀씩 누르고 떼고, 가끔 F1(쏘기)
+# Generate a random key log (for comparison tests)
+#   python tools/mkkeys.py seed frames > test/r1.txt
+# Start from the title with F1, then press and release direction keys for a few frames each, occasionally F1 (fire)
 import sys, random
 
 seed = int(sys.argv[1])
@@ -9,9 +9,9 @@ opts = sys.argv[3:]
 two = '2' in opts
 rnd = random.Random(seed)
 print('# mkkeys.py %s' % ' '.join(sys.argv[1:]))
-# lives : 목숨을 늘 3 으로 (50 틀마다)
-# levels: 700 틀마다 에메랄드를 모두 없애 판을 넘긴다
-# lev=N : 처음 판을 깰 때 판 번호를 N-1 로 (다음 판이 N)
+# lives : keep lives at 3 (every 50 frames)
+# levels: every 700 frames remove all emeralds to advance the level
+# lev=N : when the first level is cleared, set the level number to N-1 (next level is N)
 for a in opts:
     if a == 'lives':
         for f in range(100, n, 50):
@@ -21,25 +21,25 @@ for a in opts:
     if a == 'levels':
         for f in range(700, n, 700):
             print('%d fill 4018 96 0' % f)
-    if a == 'bonus':            # 600 틀마다 보너스 모드 (DS:4012.. 를 initbonusmode 처럼)
+    if a == 'bonus':            # bonus mode every 600 frames (DS:4012.. like initbonusmode)
         for f in range(400, n, 600):
             print('%d pokew 4012 1' % f)
             print('%d pokew 400E C8' % f)
             print('%d pokew 400C 14' % f)
             print('%d pokew 4014 1' % f)
-    if a == 'cherry':           # 체리가 나오게 (다 나온 몬스터 수)
+    if a == 'cherry':           # make the cherry appear (number of monsters that have come out)
         for f in range(300, n, 500):
             print('%d pokew 3C0E 6' % f)
             print('%d pokew 3C10 6' % f)
             print('%d pokew 3C14 0' % f)
             print('%d pokew 3C18 1' % f)
-    if a == 'pause':            # 스페이스로 멈췄다 다른 키로 풀기
+    if a == 'pause':            # pause with space, release with another key
         for f in range(500, n, 900):
-            print('%d 39' % f)             # 멈춤 고리 안의 키는 '틀:빈고리번호'
+            print('%d 39' % f)             # keys inside the pause loop are 'frame:empty-loop-number'
             print('%d:4 B9' % f)
             print('%d:9 1E' % f)
             print('%d 9E' % (f + 2))
-    if a == 'initials':         # 이니셜 기다림 7 번마다 글자 하나 (A..Z 번갈아)
+    if a == 'initials':         # one letter every 7 initials waits (alternating A..Z)
         letters = [0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, 0x31, 0x18]
         for k in range(1, 3000):
             if k % 7 == 0:
@@ -54,7 +54,7 @@ print('menu 3000 1C0D')
 print('menu 3000 1C0D')
 f = 10
 if two:
-    print('%d 3F' % f)              # F5 -> 두 사람
+    print('%d 3F' % f)              # F5 -> two players
     print('%d BF' % (f + 1))
     f += 5
 print('%d 3B' % f)

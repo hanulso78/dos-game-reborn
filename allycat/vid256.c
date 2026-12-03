@@ -1,9 +1,9 @@
 /* ============================================================================
- *  vid256.c  -  개선판 화면: 256색 VGA 모드 13h  -> ALLEYVGA.EXE
+ *  vid256.c  -  Enhanced screen: 256-color VGA mode 13h  -> ALLEYVGA.EXE
  * ----------------------------------------------------------------------------
- *  게임은 원판과 똑같이 CGA 메모리에 그리고, gfx.c 가 점마다 색 번호를
- *  따라가게 해 둔다 (vram_col).  여기서는 그 색 번호를 그대로 A0000 에 복사하고
- *  팔레트를 ALLEY256.SPR 의 것으로 둔다.
+ *  The game draws into CGA memory exactly as the original, and gfx.c tracks a color index for each
+ *  pixel (vram_col).  Here those color indices are copied as is to A0000 and
+ *  the palette is set to the one from ALLEY256.SPR.
  * ========================================================================== */
 #include <stdio.h>
 #include <string.h>
@@ -19,7 +19,7 @@
 
 volatile int quit_requested;
 static uint8_t frame[64000];
-static uint8_t *vga;            /* 가까운 포인터가 되면 A0000 에 바로 쓴다 */
+static uint8_t *vga;            /* when a near pointer is available, write directly to A0000 */
 
 static void load_dac(int from, int to)
 {
@@ -38,7 +38,7 @@ int video_open(void)
     union REGS r;
 
     col256_load("alley256.spr");
-    /* 화면 메모리를 가까운 포인터로 (안 되면 _dosmemputb 로 옮긴다) */
+    /* video memory as a near pointer (if that fails, copy with _dosmemputb) */
     if (__djgpp_nearptr_enable())
         vga = (uint8_t *)(0xA0000 + __djgpp_conventional_base);
     r.x.ax = 0x0013;
@@ -62,7 +62,7 @@ void video_palette_changed(void)
     load_dac(0, 3);
 }
 
-/* 바뀐 줄 구간만 화면 메모리로 (거의 한 줄 전체면 줄 묶음으로 한 번에) */
+/* Copy only the changed line spans to video memory (nearly full lines are copied in one go as a block of lines) */
 void video_present(void)
 {
     int y, run0 = -1;
@@ -76,7 +76,7 @@ void video_present(void)
                 run0 = y;
             continue;
         }
-        if (run0 >= 0) {                        /* 모여 있는 넓은 줄들을 한 번에 */
+        if (run0 >= 0) {                        /* a run of wide lines in one go */
             unsigned off = (unsigned)run0 * 320, n = (unsigned)(y - run0) * 320;
             if (vga)
                 memcpy(vga + off, frame + off, n);

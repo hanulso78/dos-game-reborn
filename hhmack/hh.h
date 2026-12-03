@@ -1,7 +1,7 @@
-/* hh.h - Hard Hat Mack C 판: 기계 상태와 플랫폼 경계
+/* hh.h - Hard Hat Mack C version: machine state and platform boundary
  *
- *   hhcode.c (tools/asm2c.py 가 만든 번역) 가 쓰는 레지스터, 플래그, 메모리와
- *   플랫폼(sys_dos.c / tools/hosttest.c)이 채워야 하는 함수들.
+ *   Registers, flags and memory used by hhcode.c (translation made by tools/asm2c.py), and
+ *   the functions the platform (sys_dos.c / tools/hosttest.c) must provide.
  */
 #ifndef HH_H
 #define HH_H
@@ -11,9 +11,9 @@ typedef union { uint16_t x; struct { uint8_t l, h; } b; } reg16;
 extern reg16 rA, rB, rC, rD;
 extern uint16_t SI, DI, BP, SP, ES_;
 extern uint8_t CF, ZF, SF, OF, AF, PF;
-extern uint8_t M[];                 /* 1MB 실모드 메모리 (게임 = 1000:0000, CGA = B800:0000) */
-extern const uint8_t PAR[256];      /* 짝수 패리티 */
-extern uint32_t cyc, cyc_next;      /* 어림한 8088 사이클 (4.77MHz) */
+extern uint8_t M[];                 /* 1MB real-mode memory (game = 1000:0000, CGA = B800:0000) */
+extern const uint8_t PAR[256];      /* even parity */
+extern uint32_t cyc, cyc_next;      /* estimated 8088 cycles (4.77MHz) */
 
 #define AX rA.x
 #define BX rB.x
@@ -28,7 +28,7 @@ extern uint32_t cyc, cyc_next;      /* 어림한 8088 사이클 (4.77MHz) */
 #define DL rD.b.l
 #define DH rD.b.h
 
-#define GAME 0x10000u               /* 게임 세그먼트의 선형 주소 */
+#define GAME 0x10000u               /* linear address of the game segment */
 #define VRAM 0xB8000u
 
 static inline uint16_t RW(uint32_t a) { return (uint16_t)(M[a] | (M[a + 1] << 8)); }
@@ -44,27 +44,27 @@ static inline void SETFLAGS(uint16_t f)
     CF = f & 1; PF = (f >> 2) & 1; AF = (f >> 4) & 1; ZF = (f >> 6) & 1; SF = (f >> 7) & 1; OF = (f >> 11) & 1;
 }
 
-void hh_sync(void);                 /* cyc 가 cyc_next 를 넘으면: 속도 맞추기, 화면, 자판 */
+void hh_sync(void);                 /* when cyc passes cyc_next: speed sync, screen, keyboard */
 #define CY(n) do { cyc += (n); if ((int32_t)(cyc - cyc_next) >= 0) hh_sync(); } while (0)
 
-/* ---- 플랫폼 ---- */
+/* ---- platform ---- */
 uint8_t io_in(uint16_t port);
 void io_out(uint16_t port, uint8_t v);
 void int10(void);
-int kbd_poll(uint16_t at);          /* 0 = 그대로, 1 = F10 (설정 화면으로),
-                                       0BBC/0CB6/0D72/0BDB = 스택을 되돌리고 그리로 (단계 옮기기) */
+int kbd_poll(uint16_t at);          /* 0 = continue, 1 = F10 (to the setup screen),
+                                       0BBC/0CB6/0D72/0BDB = unwind the stack and go there (level switch) */
 extern int hh_level;
-int hh_stage_move(int dir);         /* 단계 옮기기: kbd_poll 이 돌려줄 값 */                /* 지금 단계 (1..3, 단계 진입점을 지날 때 적는다) */
+int hh_stage_move(int dir);         /* level switch: value for kbd_poll to return */                /* current level (1..3, recorded when passing a level entry point) */
 void hh_fault(uint16_t at);
 
-/* ---- VGA 판: 화면 쓰기 따라 적기 (vga.c) ---- */
+/* ---- VGA build: tracking screen writes (vga.c) ---- */
 #ifdef HHVGA
 void vl_and(uint32_t a, uint16_t m);
 void vl_or(uint32_t a, uint16_t v, uint16_t src, uint8_t sh);
 void vl_xorpix(uint32_t a, uint8_t v);
 void vga_cls(void);
 void vga_xspr(uint16_t shape, uint16_t x, uint16_t y);
-void vga_draw(int kind, uint16_t shape, uint16_t x, uint16_t y);  /* 0 덮어 그리기, 1 지우기, 2 OR */
+void vga_draw(int kind, uint16_t shape, uint16_t x, uint16_t y);  /* 0 draw over, 1 erase, 2 OR */
 #define VH(x) x
 #else
 #define VH(x) ((void)0)
@@ -72,8 +72,8 @@ void vga_draw(int kind, uint16_t shape, uint16_t x, uint16_t y);  /* 0 덮어 �
 
 /* ---- hhcode.c / hhmem.c ---- */
 void hh_run(void);
-void hh_init(void);                 /* 메모리를 도스가 COM 을 실은 모습으로 */
-int hh_irq(uint8_t sc, uint16_t at);/* 자판 인터럽트 효과. 1 = F10, 2 = F1(끝) */
+void hh_init(void);                 /* memory as DOS leaves it after loading a COM */
+int hh_irq(uint8_t sc, uint16_t at);/* keyboard interrupt effects. 1 = F10, 2 = F1 (quit) */
 extern const uint8_t hh_com[];
 extern const unsigned hh_com_len;
 

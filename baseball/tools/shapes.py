@@ -1,7 +1,7 @@
-# 스프라이트 그리기(114e:4331) 에 들어오는 모양을 모두 모은다 + 모양표 그림
-#   BBGAME=ball python tools/shapes.py 대본 틱수 [대본 틱수 ...]  -> tools/_shapes.txt, _shapes.png
-#   인자 (CS 쪽 변수): [8] 바이트 x, [a] 줄 y, [c] 점 x (아래 두 비트 = 밀기), [e] 너비(점), [f] 높이
-#   모양 자료: 세그먼트 cs:[6] (=1803) : DI, 한 줄 = 너비/4 바이트 (2비트 점)
+# Collects every shape passed to sprite drawing (114e:4331) + a shape sheet image
+#   BBGAME=ball python tools/shapes.py script ticks [script ticks ...]  -> tools/_shapes.txt, _shapes.png
+#   arguments (CS-side variables): [8] byte x, [a] row y, [c] pixel x (low two bits = shift), [e] width (pixels), [f] height
+#   shape data: segment cs:[6] (=1803) : DI, one row = width/4 bytes (2-bit pixels)
 import sys, os, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image, emu

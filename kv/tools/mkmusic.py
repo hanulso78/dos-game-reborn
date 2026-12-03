@@ -1,40 +1,40 @@
 # -*- coding: utf-8 -*-
-"""KVVGA.EXE 배경음악 - 애드립(OPL2) VGM 곡을 새로 만들어 SOUND.DAT 하나로 묶는다.
+"""Background music for KVVGA.EXE - composes new AdLib (OPL2) VGM tunes and bundles them into a single SOUND.DAT.
 
-   쓰는 법 :  python tools/mkmusic.py [만들 폴더] [--vgm]   (기본: kv 폴더)
-              --vgm 을 주면 묶기 전의 VGM 파일도 따로 남긴다 (들어 보기용)
+   Usage :  python tools/mkmusic.py [output folder] [--vgm]   (default: kv folder)
+              with --vgm the VGM files are also kept separately before bundling (for listening)
 
-   SOUND.DAT 구조 (korea 판과 같은 틀, 표시만 다르다)
+   SOUND.DAT layout (same frame as the korea version, only the tag differs)
        0..7    "KVSND10" + 0
-       8..9    곡 수
-       10..    곡마다 20바이트  이름 12 / 시작 위치 4 / 길이 4
-       그 뒤   VGM 자료
+       8..9    song count
+       10..    20 bytes per song  name 12 / start offset 4 / length 4
+       then    VGM data
 
-       KVTITLE.VGM  타이틀/메뉴   느리고 장엄한 피라미드 주제 (되풀이)
-       KVGAME.VGM   게임 중       마크숨 리듬 + 가락 + 우드풍 분산화음 (되풀이)
-       KVBEAT.VGM   게임 중 F3    타악기와 베이스만 (되풀이) - 원판의 "똑딱" 자리
-       KVCLEAR.VGM  스테이지 깸   히자즈 음계로 오르는 팡파르
-       KVDIE.VGM    죽음          내려앉는 가락
-       KVOVER.VGM   게임 끝       느린 마침
+       KVTITLE.VGM  title/menu     slow, majestic pyramid theme (looped)
+       KVGAME.VGM   in game        maqsum rhythm + melody + oud-style broken chords (looped)
+       KVBEAT.VGM   in game, F3    percussion and bass only (looped) - where the original had its "tick-tock"
+       KVCLEAR.VGM  stage clear    fanfare rising on the hijaz scale
+       KVDIE.VGM    death          sinking melody
+       KVOVER.VGM   game over      slow ending
 
-   모두 여기서 새로 지은 곡이다.  음계는 D 히자즈 (D Eb F# G A Bb C) -
-   중동/이집트 느낌을 내는 프리지안 도미넌트.
-   OPL2 리듬 모드: 가락 채널 0..5 + 베이스드럼/스네어/하이햇/탐/심벌.
-       0 가락(피리)   1 가락 겹침   2 베이스   3..5 코드/우드풍 뜯기
+   All tunes are newly composed here.  The scale is D hijaz (D Eb F# G A Bb C) -
+   the Phrygian dominant that gives a Middle Eastern/Egyptian feel.
+   OPL2 rhythm mode: melody channels 0..5 + bass drum/snare/hi-hat/tom/cymbal.
+       0 melody (flute)   1 melody doubling   2 bass   3..5 chords/oud-style plucking
 """
 import os, struct, sys
 
 SR = 44100
 
-# ---------------------------------------------------------------- 음색 ------
-# (모듈레이터 20 40 60 80 E0), (캐리어 20 40 60 80 E0), C0
+# ---------------------------------------------------------------- instruments ------
+# (modulator 20 40 60 80 E0), (carrier 20 40 60 80 E0), C0
 P_LEAD   = ((0x21, 0x15, 0xF4, 0x35, 0x00), (0x21, 0x02, 0xF2, 0x15, 0x00), 0x0C)
 P_LEAD2  = ((0x21, 0x18, 0xF4, 0x35, 0x00), (0x21, 0x0A, 0xF2, 0x15, 0x00), 0x0C)
 P_BASS   = ((0x20, 0x1D, 0xB4, 0x0F, 0x00), (0x21, 0x00, 0xC3, 0x0F, 0x00), 0x3E)
 P_STAB   = ((0x22, 0x1E, 0xF3, 0x16, 0x00), (0x21, 0x10, 0xF3, 0x16, 0x00), 0x01)
 P_PLUCK  = ((0x01, 0x1B, 0xF6, 0x56, 0x00), (0x01, 0x06, 0xF4, 0x57, 0x00), 0x0A)
 P_PAD    = ((0x21, 0x22, 0x74, 0x24, 0x00), (0x21, 0x0C, 0x63, 0x25, 0x00), 0x0C)
-# 리듬부
+# rhythm section
 P_BD     = ((0x00, 0x07, 0xD8, 0x0F, 0x00), (0x00, 0x00, 0xF5, 0x0F, 0x00), 0x38)
 P_HH_SD  = ((0x01, 0x0C, 0xF8, 0x0F, 0x00), (0x01, 0x04, 0xF7, 0x0F, 0x00), 0x39)
 P_TOM_CY = ((0x04, 0x05, 0xF7, 0x0F, 0x00), (0x0E, 0x0C, 0xC9, 0x0F, 0x00), 0x3D)
@@ -63,7 +63,7 @@ def midi(name):
     return (int(name[i:]) + 1) * 12 + k
 
 def seq(text):
-    """'E5/4 B4/2 r/2 ...' -> [(시작, 길이, midi 또는 None)]  단위 16분음표"""
+    """'E5/4 B4/2 r/2 ...' -> [(start, length, midi or None)]  unit: sixteenth note"""
     out, t = [], 0
     for tok in text.split():
         name, ln = tok.split('/')
@@ -72,11 +72,11 @@ def seq(text):
         t += ln
     return out, t
 
-# ---------------------------------------------------------------- 악보 틀 ---
+# ---------------------------------------------------------------- score frame ---
 class Song:
     def __init__(self, bpm):
-        self.tick_samples = SR * 60.0 / bpm / 4          # 16분음표 한 칸
-        self.ev = []                                     # (칸, 순서, 종류, 값...)
+        self.tick_samples = SR * 60.0 / bpm / 4          # one sixteenth-note step
+        self.ev = []                                     # (step, order, kind, values...)
         self.loop_tick = None
         self.end_tick = 0
 
@@ -134,8 +134,8 @@ class Writer:
         self.w(0xC0 + ch, c0)
 
 def render(song, name, effect=False):
-    """effect=True 면 효과음: 리듬부/전체 설정을 건드리지 않고 쓴 채널만 끈다
-       (곡이 울리는 중에 겹쳐 틀기 때문)"""
+    """effect=True means a sound effect: leaves the rhythm section/global setup alone and only silences the channels it used
+       (because it is played on top of a tune that is sounding)"""
     v = Writer()
     rhythm = 0x20
     if not effect:
@@ -169,7 +169,7 @@ def render(song, name, effect=False):
                 carrier_patch[e[3]] = e[4]
             elif kind == 'on':
                 fn, blk = fnum_block(e[4])
-                v.w(0xB0 + e[3], blk << 2 | fn >> 8)          # 먼저 키 오프
+                v.w(0xB0 + e[3], blk << 2 | fn >> 8)          # key off first
                 v.w(0xA0 + e[3], fn & 0xFF)
                 v.w(0xB0 + e[3], 0x20 | blk << 2 | fn >> 8)
             elif kind == 'off':
@@ -204,13 +204,13 @@ def render(song, name, effect=False):
         struct.pack_into('<I', hdr, 0x1C, DATA + loop_offset - 0x1C)
         struct.pack_into('<I', hdr, 0x20, v.samples - int(round(song.loop_tick * song.tick_samples)))
     struct.pack_into('<I', hdr, 0x34, DATA - 0x34)
-    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 클럭
+    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 clock
     print('%-11s %6d 바이트  %5.1f초%s' % (name, DATA + len(v.d),
           v.samples / SR, '  (되풀이)' if loop_offset is not None else ''))
     return name, bytes(hdr) + bytes(v.d)
 
 def bundle(path, songs):
-    """(이름, VGM 자료) 목록 -> SOUND.DAT"""
+    """list of (name, VGM data) -> SOUND.DAT"""
     head = bytearray(b'KVSND10\0')
     head += struct.pack('<H', len(songs))
     off = len(head) + 20 * len(songs)
@@ -223,15 +223,15 @@ def bundle(path, songs):
         f.write(bytes(head) + bytes(body))
     print('%s  %d 바이트, %d 곡' % (os.path.basename(path), len(head) + len(body), len(songs)))
 
-# ---------------------------------------------------------------- 음색 더하기 --
-# 갈대 피리(네이) 느낌: 숨소리 섞인 부드러운 가락
+# ---------------------------------------------------------------- more instruments --
+# reed flute (ney) feel: soft melody with breath mixed in
 P_NEY    = ((0x61, 0x22, 0x74, 0x16, 0x00), (0x21, 0x00, 0x63, 0x16, 0x00), 0x08)
-# 우드(oud) 뜯기: 줄을 튕기는 빠른 감쇠
+# oud plucking: fast decay of a plucked string
 P_OUD    = ((0x03, 0x19, 0xF5, 0x46, 0x00), (0x01, 0x04, 0xF3, 0x47, 0x00), 0x0A)
-# 금관 팡파르
+# brass fanfare
 P_BRASS  = ((0x21, 0x16, 0x86, 0x16, 0x00), (0x21, 0x00, 0x74, 0x17, 0x00), 0x0E)
 
-# ---------------------------------------------------------------- 도움 함수 --
+# ---------------------------------------------------------------- helper functions --
 CHORDS = {
     'D':  ('D4', 'F#4', 'A4'),
     'Gm': ('G3', 'Bb3', 'D4'),
@@ -248,7 +248,7 @@ def put_lines(s, t, lines, ch, shift=0, gap=0.12):
 
 
 def maqsum(s, t, bars, fill=True, light=False):
-    """이집트 마크숨 리듬: 둠 - 텍 - - 텍 - 둠 - - - 텍 - - 텍(16분 칸)"""
+    """Egyptian maqsum rhythm: dum - tek - - tek - dum - - - tek - - tek (sixteenth steps)"""
     for b in range(bars):
         o = t + b * 16
         s.drum(o, BD | (CYM if b == 0 and not light else 0))
@@ -268,7 +268,7 @@ def maqsum(s, t, bars, fill=True, light=False):
 
 
 def bass_groove(s, t, chords, ch=2):
-    """근음 - 근음 - 5도 - 근음 - 반음 위 - 근음 (히자즈 베이스)"""
+    """root - root - fifth - root - semitone up - root (hijaz bass)"""
     for b, name in enumerate(chords):
         r = midi(ROOT[name])
         for st, ln, off in ((0, 3, 0), (3, 3, 0), (6, 2, 7), (8, 2, 0), (10, 2, 1), (12, 4, 0)):
@@ -291,7 +291,7 @@ def pads(s, t, chords, ln=16):
             s.note(t + b * ln, ln, 3 + v, midi(n), gap=0.4)
 
 
-# ---------------------------------------------------------------- 가락 ------
+# ---------------------------------------------------------------- melodies ------
 THEME_A = [
     "D5/2 Eb5/2 F#5/4 G5/2 F#5/2 Eb5/4",
     "D5/4 C5/2 Bb4/2 A4/8",
@@ -329,7 +329,7 @@ TITLE = [
 CHORDS_T = ['D', 'Cm', 'Gm', 'D', 'D', 'Gm', 'Cm', 'D']
 
 
-# ---------------------------------------------------------------- 곡 --------
+# ---------------------------------------------------------------- songs --------
 def song_game():
     s = Song(138)
     s.patch(0, 0, P_NEY)
@@ -337,32 +337,32 @@ def song_game():
     s.patch(0, 2, P_BASS)
     for ch in (3, 4, 5):
         s.patch(0, ch, P_OUD)
-    # 들어가기 2마디: 베이스와 리듬만
+    # 2-bar intro: bass and rhythm only
     bass_groove(s, 0, ['D', 'D'])
     maqsum(s, 0, 2, fill=False, light=True)
     t = 32
     s.loop_tick = t
-    # A: 피리 가락 + 우드 뜯기
+    # A: flute melody + oud plucking
     put_lines(s, t, THEME_A, 0)
     oud_arp(s, t, CHORDS_A)
     bass_groove(s, t, CHORDS_A)
     maqsum(s, t, 8)
     t += 8 * 16
-    # B: 높은 가락, 겹침 한 옥타브 아래
+    # B: high melody, doubling an octave below
     put_lines(s, t, THEME_B, 0)
     put_lines(s, t, THEME_B, 1, shift=-12)
     oud_arp(s, t, CHORDS_B)
     bass_groove(s, t, CHORDS_B)
     maqsum(s, t, 8)
     t += 8 * 16
-    # A': 가락을 옥타브로 겹치고 우드도 한 옥타브 위
+    # A': melody doubled in octaves and the oud an octave higher too
     put_lines(s, t, THEME_A, 0, shift=12)
     put_lines(s, t, THEME_A, 1)
     oud_arp(s, t, CHORDS_A, up=12)
     bass_groove(s, t, CHORDS_A)
     maqsum(s, t, 8)
     t += 8 * 16
-    # B': 우드가 가락을 뜯고 피리는 쉰다 -> 마지막 마디에서 모인다
+    # B': the oud plucks the melody and the flute rests -> they meet in the last bar
     put_lines(s, t, THEME_B, 3, shift=-12, gap=0.05)
     put_lines(s, t, THEME_B, 1)
     bass_groove(s, t, CHORDS_B)

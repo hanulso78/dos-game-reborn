@@ -1,15 +1,15 @@
 /* ============================================================================
- *  cpu.h  -  옮긴 코드(or_code.c)가 쓰는 8086 상태와 메모리
+ *  cpu.h  -  8086 state and memory used by the translated code (or_code.c)
  * ----------------------------------------------------------------------------
- *  원본은 Off-Road (Montsoft 1988, IBM CGA) 의 OFFROAD.EXE (손 어셈블리).
- *  옮긴 C 는 함수 하나이고, 레지스터는 전역 변수, 메모리는 실모드 주소 그대로인 평면
- *  배열 M[] (1MB + 64KB) 이다.  세그먼트:오프셋 계산, 16비트 넘침, 스택 내용까지 원본과
- *  같아서 에뮬레이터(tools/emu.py)와 메모리를 통째로 대조할 수 있다.
+ *  The original is OFFROAD.EXE (hand-written assembly) of Off-Road (Montsoft 1988, IBM CGA).
+ *  The translated C is a single function; registers are global variables, and memory is a flat
+ *  array M[] (1MB + 64KB) addressed exactly like real-mode addresses.  Segment:offset math, 16-bit overflow and even stack contents
+ *  match the original, so the whole memory can be compared against the emulator (tools/emu.py).
  *
- *  B8000-BBFFF : CGA 화면 메모리 (M[] 그대로; 글자 모드면 80x25 글자+속성).
+ *  B8000-BBFFF : CGA screen memory (directly in M[]; in text mode 80x25 chars+attributes).
  *
- *  시간: 원판은 인터럽트 없이 CPU 속도로 돈다.  옮긴 코드는 블록마다 8088 클럭 어림을
- *  CYC() 로 더하고 (or_cyc), 프레임 끝 폴 지점에서 or_poll() 이 틱 하나를 흘린다.
+ *  Time: the original runs at CPU speed without interrupts.  The translated code adds an estimated 8088
+ *  clock count per block with CYC() (or_cyc), and at the end-of-frame poll point or_poll() advances one tick.
  * ========================================================================== */
 #ifndef CPU_H
 #define CPU_H
@@ -22,7 +22,7 @@
 #define BIOSSEG 0xF000
 #define SEG(x) ((uint16_t)(LOADSEG + (x)))
 #define MEMSIZE 0x110000
-/* dispatch 열쇠: LOADSEG 기준 선형 주소 */
+/* dispatch key: linear address relative to LOADSEG */
 #define KEY(s, o) ((((uint32_t)(uint16_t)((s) - LOADSEG)) << 4) + (uint16_t)(o))
 
 extern uint8_t M[MEMSIZE];
@@ -53,12 +53,12 @@ extern int CF, ZF, SF, OF, DF, IF_;
 
 #define LIN(s, o) (((uint32_t)(uint16_t)(s) << 4) + (uint16_t)(o))
 
-/* 플래그 낱말 (pushf): C Z S O I D 만 (에뮬레이터도 pushf 뒤 같은 가면을 씌운다) */
+/* Flags word (pushf): only C Z S O I D (the emulator applies the same mask after pushf) */
 #define GETFLAGS() ((uint16_t)(0x0002 | CF | (ZF << 6) | (SF << 7) | (IF_ << 9) | (DF << 10) | (OF << 11)))
 #define SETFLAGS(f) do { uint16_t f_ = (f); CF = f_ & 1; ZF = (f_ >> 6) & 1; SF = (f_ >> 7) & 1; \
         IF_ = (f_ >> 9) & 1; DF = (f_ >> 10) & 1; OF = (f_ >> 11) & 1; } while (0)
 
-/* 런타임 (orrt.c) */
+/* Runtime (orrt.c) */
 void io_out(uint16_t port, uint8_t v);
 void io_outw(uint16_t port, uint16_t v);
 uint8_t io_in(uint16_t port);
@@ -66,28 +66,28 @@ void do_int(int n);
 void or_fault(uint32_t at, int why);
 uint32_t or_unknown(uint32_t key);
 int or_poll(void);
-int or_int16_wait(void);                 /* int 16h AH=0 인데 BIOS 자판 버퍼가 비었나 */
+int or_int16_wait(void);                 /* int 16h AH=0 with the BIOS keyboard buffer empty? */
 
-/* 8088 4.77MHz 클럭 어림 (도스판은 이만큼 실제 시간이 흐르게 맞춘다) */
+/* Estimated 8088 4.77MHz clocks (the DOS build makes this much real time pass) */
 extern uint32_t or_cyc;
 #define CYC(n) (or_cyc += (n))
-/* 제자리 빈 되돌이 "loop $": CX 번 (0 이면 65536 번) 돌고 CX = 0 */
+/* In-place empty loop "loop $": runs CX times (65536 if 0), leaves CX = 0 */
 void or_spin(uint32_t n);
-uint32_t or_fast(uint32_t at);          /* orfast.c: 손으로 옮긴 빠른 판 (0 = 없음) */
+uint32_t or_fast(uint32_t at);          /* orfast.c: hand-translated fast versions (0 = none) */
 #define SPIN() do { or_spin(CX ? CX : 0x10000u); CX = 0; } while (0)
 
 #ifdef ORVGA
-/* 256색판: 그리는 명령 앞 갈고리 (tools/vhooks.txt -> VH) 와 CGA 화면 쓰기 가로채기 (orvga.c) */
+/* 256-color build: hooks before drawing instructions (tools/vhooks.txt -> VH) and CGA screen write interception (orvga.c) */
 void orvga_hook(uint32_t at);
 #define VH(a) orvga_hook(a)
 void trk_wb(uint32_t a, uint8_t v);
 #define IS_TRK(a) ((uint32_t)((a) - 0xB8000u) < 0x4000u)
-extern int orvga_trk;                   /* 글자/지우기 중일 때만 꼬리표를 따라간다 */
+extern int orvga_trk;                   /* track tags only while drawing text / clearing */
 #define MWB(a, v) do { uint32_t a__ = (a); if (orvga_trk && IS_TRK(a__)) trk_wb(a__, (v)); else M[a__] = (v); } while (0)
 #else
 #define VH(a) ((void)0)
-/* CGA 판: 화면 메모리 80 바이트 줄마다 '바뀜' 표시 (도스판이 바뀐 줄만 옮긴다) */
-/* 64 바이트 토막마다 (나눗셈 없이 시프트) */
+/* CGA build: 'dirty' marks per 80-byte row of screen memory (the DOS build copies only changed rows) */
+/* per 64-byte chunk (shift instead of division) */
 extern uint8_t cga_dirty[256];
 #define CGA_MARK(a) do { uint32_t d__ = (a) - 0xB8000u; if (d__ < 0x4000u) cga_dirty[d__ >> 6] = 1; } while (0)
 #define MWB(a, v) do { uint32_t a__ = (a); M[a__] = (v); CGA_MARK(a__); } while (0)
@@ -98,7 +98,7 @@ static inline __attribute__((always_inline)) uint8_t RB(uint16_t s, uint16_t o)
     return M[LIN(s, o)];
 }
 
-/* 낱말은 한 번에 (x86 은 어긋난 16비트 접근도 된다).  오프셋 FFFF 만 세그먼트 안에서 감긴다 */
+/* Words in one access (x86 allows unaligned 16-bit access).  Only offset FFFF wraps within the segment */
 static inline __attribute__((always_inline)) uint16_t RW(uint16_t s, uint16_t o)
 {
     if (__builtin_expect(o == 0xFFFF, 0))
@@ -146,7 +146,7 @@ static inline __attribute__((always_inline)) uint16_t POP(void)
 #define STEP(w) (DF ? (uint16_t)-(w) : (uint16_t)(w))
 
 #ifdef ORVGA
-extern uint32_t vga_src;        /* 256색판: movs 로 옮기는 값이 온 곳 (선형, 0 = 없음) */
+extern uint32_t vga_src;        /* 256-color build: where the value copied by movs came from (linear, 0 = none) */
 #define MOVS_ON(a) (vga_src = (a))
 #define MOVS_OFF() (vga_src = 0)
 #else
@@ -204,7 +204,7 @@ static inline __attribute__((always_inline)) void LODSW(uint16_t sseg)
     SI += STEP(2);
 }
 
-/* 명령마다 추적 (-DORTRACE: 시험판 대조용) */
+/* Per-instruction trace (-DORTRACE: for test build comparison) */
 #ifdef ORTRACE
 void or_trace(uint32_t a);
 #define TR(a) or_trace(a)

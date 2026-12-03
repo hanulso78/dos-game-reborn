@@ -1,17 +1,17 @@
 /* ============================================================================
- *  cpu.h  -  옮긴 코드(bb_ball.c / bb_sel.c)가 쓰는 8086 상태와 메모리
+ *  cpu.h  -  8086 state and memory used by the translated code (bb_ball.c / bb_sel.c)
  * ----------------------------------------------------------------------------
- *  원본은 Street Sports Baseball (Epyx 1988, IBM CGA 판) 의 BALL.EXE (손 어셈블리) 와
- *  SELECT.EXE (MS C + 어셈블리).  옮긴 C 는 프로그램마다 함수 하나이고, 레지스터는 전역
- *  변수, 메모리는 실모드 주소 그대로인 평면 배열 M[] (1MB + 64KB) 이다.
- *  세그먼트:오프셋 계산, 16비트 넘침, 스택 내용까지 원본과 같아서 에뮬레이터
- *  (tools/emu.py)와 메모리를 통째로 대조할 수 있다.
+ *  The originals are Street Sports Baseball (Epyx 1988, IBM CGA version) BALL.EXE (hand assembly) and
+ *  SELECT.EXE (MS C + assembly).  The translated C is one function per program; registers are global
+ *  variables and memory is a flat array M[] (1MB + 64KB) indexed by real-mode address.
+ *  Segment:offset arithmetic, 16-bit overflow, even stack contents match the original, so memory can be
+ *  compared wholesale against the emulator (tools/emu.py).
  *
- *  B8000-BBFFF : CGA 화면 메모리 (M[] 그대로).  256색판(BBVGA)은 쓰기를 trk_wb 로 받아
- *                점마다 '무엇이 그렸나' 음영층을 함께 적는다.
+ *  B8000-BBFFF : CGA video memory (plain M[]).  The 256-color build (BBVGA) receives writes via trk_wb and
+ *                records a per-pixel 'what drew it' shadow layer alongside.
  *
- *  인터럽트: BALL 의 타이머(int 1Ch, 18.2Hz) 와 자판(int 9) 은 폴 지점(대기 루프가 다시 돌 때)
- *  에서만 넣는다 (POLL_POINT).  에뮬레이터도 같은 자리, 같은 규칙.
+ *  Interrupts: BALL's timer (int 1Ch, 18.2Hz) and keyboard (int 9) are injected only at poll points
+ *  (when the wait loop goes around again) (POLL_POINT).  The emulator uses the same places and rules.
  * ========================================================================== */
 #ifndef CPU_H
 #define CPU_H
@@ -24,7 +24,7 @@
 #define BIOSSEG 0xF000
 #define SEG(x) ((uint16_t)(LOADSEG + (x)))
 #define MEMSIZE 0x110000
-/* dispatch 열쇠: LOADSEG 기준 선형 주소 */
+/* dispatch key: linear address relative to LOADSEG */
 #define KEY(s, o) ((((uint32_t)(uint16_t)((s) - LOADSEG)) << 4) + (uint16_t)(o))
 
 extern uint8_t M[MEMSIZE];
@@ -55,12 +55,12 @@ extern int CF, ZF, SF, OF, DF, IF_;
 
 #define LIN(s, o) (((uint32_t)(uint16_t)(s) << 4) + (uint16_t)(o))
 
-/* 플래그 낱말 (pushf): C Z S O I D 만 (에뮬레이터도 pushf 뒤 같은 가면을 씌운다) */
+/* flags word (pushf): C Z S O I D only (the emulator applies the same mask after pushf) */
 #define GETFLAGS() ((uint16_t)(0x0002 | CF | (ZF << 6) | (SF << 7) | (IF_ << 9) | (DF << 10) | (OF << 11)))
 #define SETFLAGS(f) do { uint16_t f_ = (f); CF = f_ & 1; ZF = (f_ >> 6) & 1; SF = (f_ >> 7) & 1; \
         IF_ = (f_ >> 9) & 1; DF = (f_ >> 10) & 1; OF = (f_ >> 11) & 1; } while (0)
 
-/* 런타임 (bbrt.c) */
+/* runtime (bbrt.c) */
 void io_out(uint16_t port, uint8_t v);
 void io_outw(uint16_t port, uint16_t v);
 uint8_t io_in(uint16_t port);
@@ -68,16 +68,16 @@ void do_int(int n);
 void bb_fault(uint32_t at, int why);
 uint32_t bb_unknown(uint32_t key);
 int bb_poll(void);
-uint16_t irq_enter(int n, uint16_t ret_off);   /* 스택에 FLAGS/CS/IP, CS_ = 처리기, 처리기 오프셋 */
+uint16_t irq_enter(int n, uint16_t ret_off);   /* FLAGS/CS/IP onto stack, CS_ = handler, returns handler offset */
 void irq_leave(void);
 
-/* 폴 지점: 대기 루프가 다시 돌 때.  IRQ 가 있으면 처리기로 (돌아올 곳 = 루프 머리) */
+/* poll point: when the wait loop goes around again.  If an IRQ is pending, go to the handler (return to = loop head) */
 #define POLL_POINT(off) do { if (IF_) { int n_ = bb_poll(); \
         if (n_) { uint16_t ip_ = irq_enter(n_, (off)); jkey = KEY(CS_, ip_); goto dispatch; } } } while (0)
 
 #ifdef BBVGA
-/* 256색판: CGA 화면과 그림 버퍼 쓰기를 가로챈다 (bbvga.c)
- *   BALL 자료 세그먼트 1020:0000-90FF = 배경 사본, 합성 버퍼, 점수판 그림 (그 뒤 변수들은 안 본다) */
+/* 256-color build: intercepts writes to the CGA screen and picture buffers (bbvga.c)
+ *   BALL data segment 1020:0000-90FF = background copy, compose buffer, scoreboard picture (variables after that are ignored) */
 void trk_wb(uint32_t a, uint8_t v);
 #define TRK_LO 0x10200u
 #define TRK_N 0x9100u
@@ -124,7 +124,7 @@ static inline __attribute__((always_inline)) uint16_t POP(void)
 #define STEP(w) (DF ? (uint16_t)-(w) : (uint16_t)(w))
 
 #ifdef BBVGA
-extern uint32_t vga_src;        /* 256색판: movs 로 옮기는 값이 온 곳 (선형, 0 = 없음) */
+extern uint32_t vga_src;        /* 256-color build: where the value moved by movs came from (linear, 0 = none) */
 #define MOVS_ON(a) (vga_src = (a))
 #define MOVS_OFF() (vga_src = 0)
 #else
@@ -182,7 +182,7 @@ static inline __attribute__((always_inline)) void LODSW(uint16_t sseg)
     SI += STEP(2);
 }
 
-/* 명령마다 추적 (-DBBTRACE: 시험판 대조용) */
+/* per-instruction trace (-DBBTRACE: for test build comparison) */
 #ifdef BBTRACE
 void bb_trace(uint32_t a);
 #define TR(a) bb_trace(a)

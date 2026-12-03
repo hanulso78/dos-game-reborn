@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
-"""개선판의 사이 동작 그림 (mkspr256.py 가 ALLEY256.SPR 뒤에 붙인다)
+"""In-between frame sprites for the enhanced build (mkspr256.py appends them after ALLEY256.SPR)
 
-   원판 동작 그림 A 다음에 B 를 그릴 때, 화면에서 A 에서 B 로 옮겨 가는 도중에
-   이 그림을 잠깐 보여 준다 (actor.c).  게임 규칙에는 쓰지 않는다.
+   When the original draws animation sprite B after A, this sprite is shown briefly on screen
+   while moving from A to B (actor.c).  Not used by the game rules.
 
-   (이름, 앞 그림 자리, 뒤 그림 자리, 칠하기 설정 이름(spr256spec 의 그림 이름), 줄들)
-   줄: 원판과 같은 글자 ('.' = 값 0, '1'..'3').  칠하기는 원판 그림과 같은 규칙이라
-       덮어 그리는 그림(불독, 새)은 '.' 가 투명, AND 로 그리는 그림(고양이, 쥐)은
-       '.' 가 몸이고 '3' 이 투명이다.
-   mirror=True 인 것은 좌우를 뒤집은 판도 같이 만든다 (반대쪽을 보는 그림 자리).
+   (name, from-sprite offset, to-sprite offset, paint settings name (sprite name in spr256spec), lines)
+   Lines: same characters as the original ('.' = value 0, '1'..'3').  Painting uses the same rules as the original sprites, so
+       for overdrawn sprites (bulldog, bird) '.' is transparent, and for AND-drawn sprites (cat, mice)
+       '.' is the body and '3' is transparent.
+   With mirror=True a horizontally flipped version is made too (at the offsets of the sprites facing the other way).
 """
 
-# ---- 불독 달리기 ----------------------------------------------------------
-# 원판은 두 장뿐이다: 13E8 = 앞발/뒷발을 쭉 뻗은 그림, 1460 = 네 발을 모으고 입을
-# 벌린 그림 (왼쪽을 본다.  오른쪽을 보는 14D8, 1550 은 좌우 대칭).
-# 사이 그림은 다리가 몸 밑을 곧게 지나가는 자세.
-DOG_A_TO_B = [                      # 입을 다문 머리 (13E8), 다리를 모으는 중
+# ---- Bulldog running ----------------------------------------------------------
+# The original has only two frames: 13E8 = front/hind legs stretched out, 1460 = all four legs gathered with
+# the mouth open (facing left; 14D8, 1550 facing right are mirror images).
+# The in-between frame is a pose with the legs passing straight under the body.
+DOG_A_TO_B = [                      # head with mouth closed (13E8), legs gathering
     "...............33333............",
     ".............333333333..........",
     ".....3333...3333333333...33..33.",
@@ -32,7 +32,7 @@ DOG_A_TO_B = [                      # 입을 다문 머리 (13E8), 다리를 모
     "............333...........333...",
     "............33............33....",
 ]
-DOG_B_TO_A = [                      # 입을 벌린 머리 (1460), 다리를 뻗는 중
+DOG_B_TO_A = [                      # head with mouth open (1460), legs stretching
     "...............33333............",
     ".....3333....333333333..........",
     "....333311..3333333333...33.....",
@@ -50,9 +50,9 @@ DOG_B_TO_A = [                      # 입을 벌린 머리 (1460), 다리를 뻗
     "............33...........33.....",
 ]
 
-# ---- 빨랫줄 쥐 달리기 (AND 그림: '.' = 몸) -------------------------------
-# 원판은 1E50 (앞발을 내민 그림), 1E70 (뒷발을 뒤로 찬 그림) 두 장 (오른쪽을 본다.
-# 왼쪽을 보는 1E90, 1EB0 은 좌우 대칭).  사이 그림은 두 다리가 몸 밑을 지나는 자세.
+# ---- Clothesline mice running (AND sprite: '.' = body) -------------------------------
+# The original has two frames, 1E50 (front legs forward) and 1E70 (hind legs kicked back) (facing right;
+# 1E90, 1EB0 facing left are mirror images).  The in-between frame has both legs passing under the body.
 MOUSE_MID = [
     "3333333333333333",
     "33.333...3...333",
@@ -64,8 +64,8 @@ MOUSE_MID = [
     "33333.3333.33333",
 ]
 
-# ---- 치즈 방 쥐 (정면, 제자리 걸음) ----------------------------------------
-# 원판은 3D20 과 3D50 (두 줄 아래로 내려앉은 그림) 두 장.  사이 그림은 한 줄 내려간 자세.
+# ---- Cheese-room mice (front view, stepping in place) ----------------------------------------
+# The original has two frames, 3D20 and 3D50 (sunk down two lines).  The in-between frame is sunk one line.
 MOUSE4_MID = [
     "3333333333333333",
     "3333333333333333",
@@ -81,10 +81,10 @@ MOUSE4_MID = [
     "3333333333333333",
 ]
 
-# 새(3EF0..3F22)는 원판이 이미 "위, 가운데, 아래, 가운데" 네 박자 날갯짓이라 따로 없다.
+# The bird (3EF0..3F22) already has a four-beat wing flap "up, middle, down, middle" in the original, so it has none.
 
 TWEENS = [
-    # (이름, 앞, 뒤, 칠하기, 줄, 뒤집은 판의 앞, 뒤)
+    # (name, from, to, paint, lines, from and to of the flipped version)
     ('dog_ab', 0x13E8, 0x1460, 'dog', DOG_A_TO_B, (0x14D8, 0x1550)),
     ('dog_ba', 0x1460, 0x13E8, 'dog', DOG_B_TO_A, (0x1550, 0x14D8)),
     ('mouse_ab', 0x1E50, 0x1E70, 'line_mouse', MOUSE_MID, (0x1E90, 0x1EB0)),

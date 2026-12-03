@@ -1,8 +1,8 @@
-/* input.c - 자판 인터럽트와 조이스틱  (원본은 어셈블리, CS:0DBB..117A, 117B..11A3)
+/* input.c - keyboard interrupt and joystick  (original in assembly, CS:0DBB..117A, 117B..11A3)
  *
- * 자판 인터럽트(9)는 스캔 코드를 DS:0658 에 두고, 로더의 가로채기(int 65)를
- * 거친 뒤 DS:0676 의 표(스캔 코드, 처리 주소)를 찾아 처리한다.
- * 방향 키는 누르고 있는 것(g_dir)과 마지막으로 누른 것(g_dirlatch)을 따로 둔다.
+ * The keyboard interrupt (9) stores the scan code at DS:0658, passes it through the loader's intercept (int 65),
+ * then looks it up in the table at DS:0676 (scan code, handler address) and handles it.
+ * For direction keys, the one being held (g_dir) and the last one pressed (g_dirlatch) are kept separately.
  */
 #include "dig.h"
 #include "game.h"
@@ -11,7 +11,7 @@
 #define k_right  DB(0x64c)
 #define k_up     DB(0x64d)
 #define k_down   DB(0x64e)
-#define k_diag1  DB(0x64f)     /* 원본에 있던 대각선 키 (로더가 표를 21 개로 줄여 안 쓴다) */
+#define k_diag1  DB(0x64f)     /* diagonal keys in the original (unused: the loader cut the table to 21 entries) */
 #define k_diag3  DB(0x650)
 #define k_diag7  DB(0x651)
 #define k_diag5  DB(0x652)
@@ -21,7 +21,7 @@
 #define k_f9     DB(0x656)
 #define k_f7     DB(0x657)
 
-/* 1128: Ctrl + 좌우 화살표 = 화면을 옆으로 옮긴다 (CRTC 가로 동기 위치) */
+/* 1128: Ctrl + left/right arrow = shift the screen sideways (CRTC horizontal sync position) */
 static void hpos_adjust(void)
 {
     if (k_ctrl != 0xff)
@@ -40,7 +40,7 @@ static void hpos_adjust(void)
     sys_out(0x3d5, g_hpos);
 }
 
-/* 1061: 방향 키를 뗐을 때 아직 누르고 있는 다른 방향으로 */
+/* 1061: when a direction key is released, switch to another direction still held */
 static void dir_release(void)
 {
     g_dir = -1;
@@ -54,7 +54,7 @@ static void dir_release(void)
     if (k_diag5) { g_dir = 5; g_dirlatch = 5; }
 }
 
-/* 1100: Ctrl+Alt+Del = 다시 켜기 */
+/* 1100: Ctrl+Alt+Del = reboot */
 static void check_reboot(void)
 {
     if (k_ctrl != 0xff || k_alt != 0xff || k_del != 0xff)
@@ -62,17 +62,17 @@ static void check_reboot(void)
     sys_reboot();
 }
 
-/* 표의 처리 주소 -> 처리 */
+/* table handler address -> handling */
 static void key_handler(u16 addr)
 {
     switch (addr) {
-    case 0x0e8a:                            /* 왼쪽 누름 */
+    case 0x0e8a:                            /* left press */
         k_left = 0xff;
         g_dir = 4; g_dirlatch = 4;
         g_horzdir = 1; DW(0x65f) = 1;
         hpos_adjust();
         break;
-    case 0x0eab:                            /* 왼쪽 뗌 */
+    case 0x0eab:                            /* left release */
         k_left = 0;
         if (g_dir == 4)
             dir_release();
@@ -80,13 +80,13 @@ static void key_handler(u16 addr)
             break;
         g_horzdir = (k_right == 0xff) ? 2 : 0;
         break;
-    case 0x0ed7:                            /* 오른쪽 누름 */
+    case 0x0ed7:                            /* right press */
         k_right = 0xff;
         g_dir = 0; g_dirlatch = 0;
         g_horzdir = 2; DW(0x65f) = 2;
         hpos_adjust();
         break;
-    case 0x0ef8:                            /* 오른쪽 뗌 */
+    case 0x0ef8:                            /* right release */
         k_right = 0;
         if (g_dir == 0)
             dir_release();
@@ -94,7 +94,7 @@ static void key_handler(u16 addr)
             break;
         g_horzdir = (k_left == 0xff) ? 1 : 0;
         break;
-    case 0x0f24:                            /* 위 */
+    case 0x0f24:                            /* up */
         k_up = 0xff;
         g_dir = 2; g_dirlatch = 2;
         break;
@@ -103,7 +103,7 @@ static void key_handler(u16 addr)
         if (g_dir == 2)
             dir_release();
         break;
-    case 0x0f46:                            /* 아래 */
+    case 0x0f46:                            /* down */
         k_down = 0xff;
         g_dir = 6; g_dirlatch = 6;
         break;
@@ -112,7 +112,7 @@ static void key_handler(u16 addr)
         if (g_dir == 6)
             dir_release();
         break;
-    case 0x0ff0:                            /* F1 (쏘기) */
+    case 0x0ff0:                            /* F1 (fire) */
         g_firelatch = -1;
         g_firekey = -1;
         break;
@@ -128,33 +128,33 @@ static void key_handler(u16 addr)
         check_reboot();
         break;
     case 0x1024: k_del = 0; break;
-    case 0x102a:                            /* F7 뗌: 음악 켜고 끄기 */
+    case 0x102a:                            /* F7 release: toggle music */
         if (k_f7 == 0xff) {
             g_musicon = ~g_musicon;
             k_f7 = 0;
         }
         break;
     case 0x103c: k_f7 = 0xff; break;
-    case 0x1042:                            /* F9 뗌: 소리 켜고 끄기 */
+    case 0x1042:                            /* F9 release: toggle sound */
         if (k_f9 == 0xff) {
             g_soundon = ~g_soundon;
             k_f9 = 0;
         }
         break;
     case 0x1054: k_f9 = 0xff; break;
-    case 0x105a:                            /* ESC (로더는 F5 를 이것으로 바꿔 준다) */
+    case 0x105a:                            /* ESC (the loader maps F5 to this) */
         g_esckey = -1;
         break;
     }
 }
 
-/* 0E48, 0E74: 자판 인터럽트. sc = 포트 60 에서 읽은 값 */
+/* 0E48, 0E74: keyboard interrupt.  sc = value read from port 60 */
 void kbd_isr(u8 sc)
 {
     int n, k;
     u16 si = 0x676;
     g_scancode = sc;
-    sc = ld_int65(g_scancode, &n);      /* 로더가 ESC/F10 이면 돌아오지 않는다 */
+    sc = ld_int65(g_scancode, &n);      /* does not return if the loader sees ESC/F10 */
     for (k = 0; k < n; k++, si += 3)
         if (sc == DB(si)) {
             key_handler(DU(si + 1));
@@ -173,7 +173,7 @@ void kbd_restore(void)
     sys_hook_kbd(0);
 }
 
-/* 0DBB: 조이스틱 읽기. 단추 둘, 두 축은 256 번 읽는 동안 1 인 횟수 */
+/* 0DBB: read joystick.  Two buttons; the two axes are the count of 1s over 256 reads */
 void joy_read(void)
 {
     u8 al, bl = 0, cl = 0, ch = 0;
@@ -195,7 +195,7 @@ void joy_read(void)
     g_joyy = cl;
 }
 
-/* 117B / 118F: 다른 세그먼트 읽고 쓰기 (세그먼트는 g_peekseg) */
+/* 117B / 118F: read and write another segment (segment is g_peekseg) */
 int peekb(u16 off)
 {
     switch (g_peekseg) {
@@ -224,7 +224,7 @@ void pokeb(u16 off, int v)
     }
 }
 
-/* ---------------- 게임 쪽 입력 (원본 CS:5B3F..5DE0) ---------------- */
+/* ---------------- game-side input (original CS:5B3F..5DE0) ---------------- */
 
 #define joyflag     DW(0x40ba)
 #define keydir      DW(0x40b0)
@@ -236,7 +236,7 @@ void pokeb(u16 off, int v)
 #define joysx       DW(0x40be)
 #define joysy       DW(0x40c0)
 
-/* 5B3F: 조이스틱이 있는가 */
+/* 5B3F: is there a joystick */
 void detectjoy(void)
 {
     i16 i, j;
@@ -257,7 +257,7 @@ void detectjoy(void)
     }
 }
 
-/* 5BB9: 이번 틀의 방향과 쏘기 */
+/* 5BB9: this frame's direction and fire */
 void readdir(void)
 {
     i16 i;
@@ -286,7 +286,7 @@ void readdir(void)
     firepflag = g_joyb1 ? 1 : 0;
 }
 
-/* 5C5E: 타이틀에서 시작 (아무 키, ESC 빼고) */
+/* 5C5E: start from the title (any key except ESC) */
 i16 checkstart(void)
 {
     i16 start = 0, i;

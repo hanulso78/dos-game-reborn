@@ -1,11 +1,11 @@
-# Street Sports Baseball (Epyx 1988, IBM CGA) 원판을 unicorn 실모드로 돌리는 기준 에뮬레이터
+# Reference emulator running the original Street Sports Baseball (Epyx 1988, IBM CGA) in unicorn real mode
 #   BBGAME=ball (BALL.EXE) / sel (SELECT.EXE) -- image.py
-#   - CGA 화면은 B800 평면 메모리 그대로 (모드 4, 320x200 4색)
-#   - 시계 (옮긴 C 의 bbrt.c 와 같은 규칙, 결정적):
-#       BALL : int 1Ch 처리기를 '폴 자리' (tools/polls.py: [abc4] 기다림) 에서만 넣는다.
-#              자판은 게임의 int 9 처리기에 스캔 코드 (포트 60h).
-#       SELECT: 가로채는 인터럽트가 없다.  int 1Ah 읽기와 int 16h (키 없음) 이 폴 자리:
-#              그때마다 틱이 하나 흐른다.  키는 int 16h 로 (스캔<<8 | 아스키).
+#   - CGA screen is the plain B800 memory (mode 4, 320x200 4 colors)
+#   - clock (same rules as the translated C's bbrt.c, deterministic):
+#       BALL : the int 1Ch handler is injected only at 'poll points' (tools/polls.py: waiting on [abc4]).
+#              Keys go to the game's int 9 handler as scan codes (port 60h).
+#       SELECT: no hooked interrupts.  int 1Ah reads and int 16h (no key) are the poll points:
+#              one tick elapses each time.  Keys via int 16h (scan<<8 | ascii).
 import struct, sys, os
 from unicorn import *
 from unicorn.x86_const import *
@@ -23,7 +23,7 @@ class Exit(Exception):
     pass
 
 
-# 스캔 코드 -> 아스키 (int 16h 가 돌려줄 값)
+# scan code -> ASCII (value int 16h returns)
 ASCII = {}
 for _row, _sc in (('1234567890-=', 2), ('qwertyuiop[]', 0x10), ("asdfghjkl;'`", 0x1E), ('\\zxcvbnm,./', 0x2B)):
     for _k, _c in enumerate(_row):
@@ -36,7 +36,7 @@ def bios_word(sc):
 
 
 def cga_rgb(mode_reg, color_reg):
-    """CGA 모드 4 네 색 (3D8/3D9 값으로)"""
+    """the four CGA mode 4 colors (from 3D8/3D9 values)"""
     base = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170),
             (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
     bg = color_reg & 15
@@ -74,7 +74,7 @@ class Machine:
         mu.mem_write(0x44A, struct.pack('<H', 80))
         mu.mem_write(0x463, struct.pack('<H', 0x3D4))
         mu.mem_write(0xFFFFE, bytes([0xFC]))
-        mu.mem_write(0xFFA6E, open(os.path.join(ROOT, 'ROMFONT.BIN'), 'rb').read())   # BIOS 8x8 글꼴
+        mu.mem_write(0xFFA6E, open(os.path.join(ROOT, 'ROMFONT.BIN'), 'rb').read())   # BIOS 8x8 font
         mu.reg_write(UC_X86_REG_EFLAGS, 0x0202)
         mu.reg_write(UC_X86_REG_CS, LOADSEG + h[11])
         mu.reg_write(UC_X86_REG_IP, h[10])
@@ -85,7 +85,7 @@ class Machine:
         mu.hook_add(UC_HOOK_INTR, self.on_int)
         mu.hook_add(UC_HOOK_INSN, self.on_in, None, 1, 0, UC_X86_INS_IN)
         mu.hook_add(UC_HOOK_INSN, self.on_out, None, 1, 0, UC_X86_INS_OUT)
-        self.keys = sorted(keys or [], key=lambda e: e[0])     # (틱, 스캔코드; 뗌은 |0x80)
+        self.keys = sorted(keys or [], key=lambda e: e[0])     # (tick, scan code; release is |0x80)
         self.handles = {}
         self.ticks = 0
         self.log = []
@@ -105,7 +105,7 @@ class Machine:
         self.shotlist = {}
         self.stopped = False
         self.maxticks = 1 << 30
-        self.bioskeys = []          # int 16h 로 줄 키 (SELECT)
+        self.bioskeys = []          # keys to deliver via int 16h (SELECT)
         self.dta = PSP * 16 + 0x80
         self.sel16 = 0
         self.savedir = os.environ.get('BBSAVE') or os.path.join(ROOT, '_emusave')
@@ -114,7 +114,7 @@ class Machine:
             import shutil
             shutil.copy(os.path.join(ROOT, os.environ['BBGAM']), os.path.join(self.savedir, 'BALL.GAM'))
 
-    # ---- 포트 ----
+    # ---- ports ----
     def on_out(self, mu, port, size, value, ud):
         if port in (0x61, 0x42, 0x43):
             self.spk.append((self.ticks, port, value & 0xFF))
@@ -169,7 +169,7 @@ class Machine:
                 return os.path.join(ROOT, 'orig', f)
         return os.path.join(ROOT, 'orig', s.upper())
 
-    # ---- 시계 / 폴 (bbrt.c bb_poll 과 같은 규칙) ----
+    # ---- clock / poll (same rules as bbrt.c bb_poll) ----
     def plat_key(self):
         if self.keys and self.keys[0][0] <= self.ticks:
             return self.keys.pop(0)[1]
@@ -184,7 +184,7 @@ class Machine:
             self.mu.emu_stop()
 
     def sel_poll(self):
-        """SELECT: int 1Ah / int 16h(없음) 마다.  들어온 키는 BIOS 버퍼로"""
+        """SELECT: on each int 1Ah / int 16h(no key).  Incoming keys go to the BIOS buffer"""
         self.npoll += 1
         if self.trace and self.npoll % self.every == 0:
             self.trace.write(self.state_line(0) + '\n')
@@ -241,7 +241,7 @@ class Machine:
                 self.sel16 = 0
                 w(UC_X86_REG_AX, self.bioskeys.pop(0))
             elif ah in (1, 0x11):
-                # 키 없음을 두 번 잇달아 물을 때부터 틱 (bbrt.c 와 같게)
+                # tick from the second consecutive 'no key' query (same as bbrt.c)
                 if not self.bioskeys:
                     if self.sel16:
                         self.sel_poll()
@@ -274,7 +274,7 @@ class Machine:
             self.log.append('int %02X ax=%04X at %04X:%04X' % (n, ax, r(UC_X86_REG_CS), r(UC_X86_REG_IP)))
 
     def gchar(self, ch, attr, count, tty):
-        """BIOS 글자 쓰기 (그림 모드 4): 8x8 글꼴, 색 attr&3, attr&80 이면 XOR (bbrt.c gchar 와 같게)"""
+        """BIOS text output (graphics mode 4): 8x8 font, color attr&3, XOR if attr&80 (same as bbrt.c gchar)"""
         mu = self.mu
         col, row = mu.mem_read(0x450, 2)
         if tty:
@@ -457,7 +457,7 @@ class Machine:
             self.log.append('int21 ah=%02X al=%02X' % (ah, al))
         self.setcf(not ok)
 
-    # ---- 돌리기 ----
+    # ---- running ----
     def run(self, maxticks, trace=None, shots=None, every=1, blocks=None):
         from unicorn import UC_HOOK_CODE, UC_HOOK_BLOCK
         mu = self.mu
@@ -571,7 +571,7 @@ class Machine:
                 n = 0x1C
         if not n:
             return
-        # IRQ: FLAGS(IF|DF), CS, 루프 머리 를 넣고 처리기로
+        # IRQ: push FLAGS(IF|DF), CS, loop head and go to the handler
         self.nirq += 1
         ss, sp = mu.reg_read(UC_X86_REG_SS), mu.reg_read(UC_X86_REG_SP)
         cs = mu.reg_read(UC_X86_REG_CS)
@@ -633,7 +633,7 @@ def keycode(k):
 
 
 def parse_keys(fn):
-    """대본 (hosttest.c 와 같은 꼴): '틱 스캔16진' 또는 '틱 +키 [누름틱수]' (누름 뒤 뗌), '#' 주석"""
+    """script (same format as hosttest.c): 'tick hexscan' or 'tick +key [pressticks]' (release after press), '#' comments"""
     keys = []
     for ln in open(fn, encoding='utf-8'):
         p = ln.split('#')[0].split()

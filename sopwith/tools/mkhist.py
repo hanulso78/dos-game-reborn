@@ -1,9 +1,9 @@
-# 대조 시험용 키 기록(-v 파일) 만들기
-#   python tools/mkhist.py 씨앗 프레임수 출력.his [종류]
-# 종류  fly   : 이륙해서 오르내리며 쏘고 폭탄을 떨군다 (기본)
-#       wild  : 아무 키나 마구
-#       home  : 날다가 H 로 기지에 돌아간다
-# 기록 = 난수 씨앗(워드), 빈 워드, {gamecount, 키 비트} 쌍 (키가 바뀔 때만)
+# makes key recordings (-v files) for comparison tests
+#   python tools/mkhist.py seed frames output.his [kind]
+# kind  fly   : takes off, climbs and dives, fires and drops bombs (default)
+#       wild  : mashes random keys
+#       home  : flies, then returns to base with H
+# recording = random seed (word), empty word, {gamecount, key bits} pairs (only when keys change)
 import random, struct, sys
 
 K_ACCEL, K_DEACC, K_FLAPU, K_FLAPD, K_FLIP, K_SHOT = 1, 2, 4, 8, 0x10, 0x20
@@ -15,7 +15,7 @@ def gen(seed, n, kind):
     keys = [0] * n
     f = 1
     if kind != 'wild':
-        for k in range(4):                     # 이륙: 가속 네 번
+        for k in range(4):                     # takeoff: accelerate four times
             keys[f + 2 * k] = K_ACCEL
         f += 12
     while f < n:

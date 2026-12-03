@@ -1,14 +1,14 @@
 /* ============================================================================
- *  swcomm.h  -  여럿이 하기 (네트워크 M, 직렬선 A)
+ *  swcomm.h  -  multiplayer (network M, serial A)
  * ----------------------------------------------------------------------------
- *  원본의 네트워크 판은 여러 PC 가 같은 디스크(공유 드라이브)의 섹터를 int 13h
- *  로 직접 읽고 쓰며 키를 주고받았고(코드 69A1..80BA), 직렬선 판은 COM 포트
- *  인터럽트로 주고받았다(80BA..8E8A, 883B..8E8A).  둘 다 오늘의 도스박스에서
- *  쓸 수 없는 하드웨어에 매여 있어 이 판에는 옮기지 않았다.
+ *  The original's network version had several PCs exchange keys by reading and writing
+ *  sectors of the same disk (shared drive) directly with int 13h (code 69A1..80BA), and the serial
+ *  version used COM port interrupts (80BA..8E8A, 883B..8E8A).  Both are tied to hardware
+ *  unavailable in today's DOSBox, so they were not ported to this version.
  *
- *  원본에도 "부팅 디스크 판"(데이터 0010 이 0 이 아님)이 M, A 를 감추는 길이
- *  있다.  NETPLAY 를 0 으로 두어 그 길을 탄다.  게임 규칙 안에서 여럿이 판을
- *  가르는 곳(playmode == PLAYMULT ...)은 원본대로 남겨 두었다.
+ *  The original also has a "boot disk edition" path (data 0010 nonzero) that hides M and A.
+ *  NETPLAY is set to 0 to take that path.  Places inside the game rules that branch on
+ *  multiplayer (playmode == PLAYMULT ...) are kept as in the original.
  * ========================================================================== */
 #ifndef SWCOMM_H
 #define SWCOMM_H
@@ -17,7 +17,7 @@
 
 #define NETPLAY     0
 
-extern unsigned char multbuff[512];     /* 25EF 주고받는 블록 ([0] = 사람 수) */
+extern unsigned char multbuff[512];     /* 25EF block exchanged ([0] = number of players) */
 
 void multupdate(void);                  /* 71DE */
 void asynupdate(void);                  /* 8257 */

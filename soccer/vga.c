@@ -1,12 +1,12 @@
 /* ============================================================================
- *  vga.c  -  EGA 평면 메모리 흉내
+ *  vga.c  -  EGA planar memory emulation
  * ----------------------------------------------------------------------------
- *  원판 그림 드라이버(EGAIO.EXE)는 모드 0Dh (320x200 16색, 줄 40 바이트) 에서 그래픽
- *  제어기(3CEh)와 시퀀서(3C4h)를 직접 다룬다: 쓰기 방식 0/1/2, 비트마스크, 래치 복사.
- *  tools/emu.py 의 VGA 클래스와 한 동작씩 같다.  화면에 내보내는 일은 플랫폼 몫이다.
+ *  The original graphics driver (EGAIO.EXE) drives the graphics controller (3CEh) and sequencer (3C4h)
+ *  directly in mode 0Dh (320x200 16 colors, 40 bytes per row): write modes 0/1/2, bit mask, latch copies.
+ *  Behaves step for step like the VGA class in tools/emu.py.  Putting it on screen is the platform's job.
  *
- *  네 평면을 32비트 낱말 하나에 섞어 둔다 (바이트 p = 평면 p).  레지스터 값은 바뀔 때
- *  32비트 가면으로 미리 풀어 둔다 (지도 가면, 비트마스크, set/reset).
+ *  The four planes are interleaved in one 32-bit word (byte p = plane p).  Register values are pre-expanded
+ *  into 32-bit masks when they change (map mask, bit mask, set/reset).
  * ========================================================================== */
 #include <string.h>
 #include "cpu.h"
@@ -16,7 +16,7 @@
 #define latch_off V.latch_off
 #endif
 #ifdef SOCDBG
-uint8_t vkind[0x10000 * 8];     /* 시험판: 점마다 그린 문맥 종류 */
+uint8_t vkind[0x10000 * 8];     /* test build: context kind that drew each pixel */
 extern int socvga_kind(void);
 #endif
 
@@ -24,7 +24,7 @@ vga_t V;
 unsigned long vga_nrb, vga_nwb;
 uint32_t vga_spread[256][2];
 uint32_t vga_sp4[4][256][2], vga_sp8[4][256][2];
-static uint32_t lanes4[16];     /* 4 비트 -> 평면마다 0x00/0xFF */
+static uint32_t lanes4[16];     /* 4 bits -> 0x00/0xFF per plane */
 
 static void recalc(void)
 {
@@ -96,7 +96,7 @@ uint8_t vga_rb(uint32_t off)
 #ifdef SOCVGA
     latch_off = off;
 #endif
-    if (V.rmode) {              /* 읽기 방식 1: 색 비교 */
+    if (V.rmode) {              /* read mode 1: color compare */
         uint8_t cc = V.gc[2], dc = V.gc[7], r = 0xFF;
         int p;
         for (p = 0; p < 4; p++)
@@ -113,13 +113,13 @@ uint32_t vga_oldw;
 #ifdef SOCDBG
 unsigned long vga_wbk[16], vga_rbk[16];
 extern int socvga_kind(void);
-#endif              /* 256색: 이번 쓰기 전의 평면 낱말 (그림자가 아래 색을 보려고) */
+#endif              /* 256 colors: plane word before this write (so the shadow can see the color beneath) */
 
 void vga_wb(uint32_t off, uint8_t v)
 {
     uint32_t la = V.latch, d, mm = V.mm32, bm = V.bm32, old = V.vp[off];
 #ifdef SOCVGA
-    uint8_t aff = 0;            /* 이 쓰기가 건드린 점 (왼쪽 점 = 0x80) */
+    uint8_t aff = 0;            /* pixels touched by this write (left pixel = 0x80) */
 #endif
 #ifdef VGACOUNT
     vga_nwb++;
@@ -128,7 +128,7 @@ void vga_wb(uint32_t off, uint8_t v)
 #ifdef SOCDBG
     vga_wbk[socvga_kind() & 15]++;
 #endif
-    if (V.fastw == 2) {         /* 흔한 경우: 방식 0 단순 쓰기 */
+    if (V.fastw == 2) {         /* common case: mode 0 simple write */
         V.vp[off] = (old & ~mm) | (v * 0x01010101u & mm);
 #ifdef SOCVGA
         if (socvga_on && mm) {
@@ -157,7 +157,7 @@ void vga_wb(uint32_t off, uint8_t v)
         d = (v * 0x01010101u & ~V.esr32) | (V.sr32 & V.esr32);
     else if (V.wmode == 2)
         d = lanes4[v & 15];
-    else {                      /* 방식 3 */
+    else {                      /* mode 3 */
         uint32_t bm2 = bm & v * 0x01010101u, res = (V.sr32 & bm2) | (la & ~bm2);
         V.vp[off] = (old & ~mm) | (res & mm);
 #ifdef SOCVGA
@@ -226,12 +226,12 @@ uint32_t vga_start(void)
     return (uint32_t)V.crtc[0xC] << 8 | V.crtc[0xD];
 }
 
-/* 가로 미세 스크롤 (속성 레지스터 13h): 줄마다 41 바이트를 풀어 pan 점만큼 왼쪽으로 민다.
- * 실외 게임은 두 쪽을 번갈아 보이며 쪽마다 pan 을 바꾼다 (안 따르면 배경이 선수보다 0..7 점 뒤처져 보인다).
- * 실외 경기는 CRTC 1 (가로 표시 끝) 을 25h 로 줄여 38 바이트 (304 점) 만 보인다: 왼쪽 8 점은 검은 칸,
- * 오른쪽은 새 타일을 미리 그리는 숨은 칸.  그대로 보이면 좌우에 검은 띠가 생기므로 경기장 (0..175 줄) 은
- * 쓸 수 있는 296 점을 320 점으로 가로로 늘리고, 점수판 (176 줄 ~) 은 늘리지 않고 가운데로 (바탕이 검정) */
-static int16_t run_d[64], run_s[64], run_n[64];      /* 늘이기: 이어진 토막 (dst, src, 길이) */
+/* horizontal fine scrolling (attribute register 13h): unpack 41 bytes per row and shift left by pan pixels.
+ * The outdoor game alternates between two pages and changes pan per page (if not followed, the background lags the players by 0..7 pixels).
+ * Outdoor matches shrink CRTC 1 (horizontal display end) to 25h so only 38 bytes (304 pixels) show: the left 8 pixels are a black column,
+ * the right side is a hidden column where new tiles are drawn ahead.  Shown as is, black bands appear left and right, so the pitch (rows 0..175)
+ * stretches the usable 296 pixels horizontally to 320, and the scoreboard (rows 176 ~) is centered without stretching (black background) */
+static int16_t run_d[64], run_s[64], run_n[64];      /* stretching: contiguous runs (dst, src, length) */
 static int nrun;
 
 void vga_line_map(const uint8_t *line, uint8_t *dst, int y, int pan)
@@ -241,7 +241,7 @@ void vga_line_map(const uint8_t *line, uint8_t *dst, int y, int pan)
         memcpy(dst, line + pan, 320);
         return;
     }
-    if (!nrun) {                /* 점 x <- 8 + x * 296 / 320: 원본이 1 씩 느는 동안을 한 토막으로 */
+    if (!nrun) {                /* pixel x <- 8 + x * 296 / 320: one run while the source advances by 1 */
         int prev = -2;
         for (x = 0; x < 320; x++) {
             int sx = 8 + x * 296 / 320;
@@ -303,7 +303,7 @@ void ega_rgb(int c, uint8_t *rgb)
     rgb[2] = (uint8_t)(b * 85);
 }
 
-/* 지도 가면 레지스터 (3C5, 색인 2) 에 쓴 것과 같게 (socfast.c) */
+/* same as writing the map mask register (3C5, index 2) (socfast.c) */
 void vga_seq_mapmask(uint8_t v)
 {
     V.seq[2] = v;

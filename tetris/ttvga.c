@@ -1,13 +1,13 @@
 /* ============================================================================
- *  ttvga.c  -  개선판(TETVGA): 같은 게임 코드가 그린 CGA 화면을 256색으로
+ *  ttvga.c  -  remaster (TETVGA): the CGA screen drawn by the same game code, in 256 colors
  * ----------------------------------------------------------------------------
- *  게임 코드는 손대지 않는다.  대신 메모리 바이트마다 '색표' COL[] 을 두고,
- *  그림의 출처에 미리 256색을 적어 둔다:
- *    - 배경 그림 열두 장 (BKGR0..9, SLC, TETRIS.TTL): TTVGA.DAT 에 다시 칠해 둔 것을
- *      파일을 읽는 자리(또는 눌림을 푼 자리)에 그대로 적는다.
- *    - 조각 칸 여덟 개 (DS:003F..00BF): 보석처럼 그린 8x8 색.
- *  게임이 그 바이트를 옮기면(movs, lods/stos) 색표도 같이 따라간다(cpu.h).
- *  화면을 낼 때는 색표가 있는 점은 그 색으로, 없는 점은 원래 CGA 색으로 칠한다.
+ *  The game code is untouched.  Instead a 'color table' COL[] is kept per memory byte,
+ *  and 256 colors are written in advance at the source of the graphics:
+ *    - twelve background pictures (BKGR0..9, SLC, TETRIS.TTL): the versions repainted in TTVGA.DAT are
+ *      written as is where the file is read (or where it is unpacked).
+ *    - the eight piece cells (DS:003F..00BF): 8x8 colors drawn like gems.
+ *  When the game moves those bytes (movs, lods/stos), the color table follows along (cpu.h).
+ *  On output, pixels with a color table entry use that color, the rest the original CGA color.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,11 +22,11 @@ uint32_t vga_ms;
 #define NPIC 16
 static int npic;
 static char picname[NPIC][16];
-static uint8_t *picdata[NPIC];          /* 320x200 팔레트 번호 */
-static uint8_t tiles[8][64];            /* 조각 칸 8x8 */
-static char cur_name[16];               /* 마지막으로 연 그림 파일 */
+static uint8_t *picdata[NPIC];          /* 320x200 palette indices */
+static uint8_t tiles[8][64];            /* piece cells 8x8 */
+static char cur_name[16];               /* last picture file opened */
 
-/* 색표가 없는 점: 원판 CGA 모드 5 의 네 색 */
+/* pixels without a color table entry: the four colors of the original CGA mode 5 */
 static uint8_t fallback[4];
 
 static uint8_t nearest(int r, int g, int b)
@@ -44,7 +44,7 @@ static uint8_t nearest(int r, int g, int b)
     return (uint8_t)bi;
 }
 
-/* tools/mkvga.py 의 pack() 을 되돌린다 */
+/* reverses pack() in tools/mkvga.py */
 static void unpack(const uint8_t *src, uint32_t n, uint8_t *dst, uint32_t dn)
 {
     uint32_t i = 0, o = 0;
@@ -108,21 +108,21 @@ int vga_load(const char *path)
         free(buf);
     }
     fclose(f);
-    /* 색표 없는 점에 쓸 CGA 네 색 */
+    /* the four CGA colors for pixels without a color table entry */
     fallback[0] = nearest(0, 0, 0);
     fallback[1] = nearest(0, 42, 42);
     fallback[2] = nearest(42, 0, 0);
     fallback[3] = nearest(42, 42, 42);
     for (k = 0; k < 4; k++)
         if (fallback[k] == 0)
-            fallback[k] = 16;               /* 0 번은 '색 없음' 이라 쓰지 않는다 */
+            fallback[k] = 16;               /* index 0 means 'no color' and is not used */
     return npic > 0;
 }
 
-/* ---- 색표 붙이기 -------------------------------------------------------------- */
+/* ---- attaching color tables -------------------------------------------------------------- */
 #define PIXCOL(c, k) (uint32_t)((uint32_t)(c) << (8 * (k)))
 
-/* 조각 칸 여덟 개 (DS:003F 부터 16 바이트씩) */
+/* the eight piece cells (16 bytes each from DS:003F) */
 void vga_reset(void)
 {
     int t, y, b, k;
@@ -153,7 +153,7 @@ static int find_pic(const char *name)
     return -1;
 }
 
-/* 그림 한 장(16000 바이트, 한 줄 80 바이트)을 lin 자리에 색표로 적는다 */
+/* write one picture (16000 bytes, 80 bytes per row) as a color table at lin */
 static void tag_pic(uint32_t lin, int p)
 {
     const uint8_t *s;
@@ -179,13 +179,13 @@ void vga_file_read(const char *name, uint32_t lin, uint32_t pos, uint32_t n)
             cur_name[k] = name[k];
         cur_name[k] = 0;
     }
-    /* 눌리지 않은 그림(BKGR0, SLC, TETRIS.TTL)은 바로 그림판(DS:01F2)에 들어간다 */
+    /* uncompressed pictures (BKGR0, SLC, TETRIS.TTL) go straight into the drawing buffer (DS:01F2) */
     if (n >= 16000)
         tag_pic(LIN(DSEG, screen_buf), find_pic(cur_name));
 }
 
-/* 눌림 풀기(04B1) 가 끝나면 ES:0000 에 배경 그림 한 장이 들어 있다.
-   놀이 한 판(145F) 에 들고 나는 것으로 배경음악을 고른다. */
+/* When the unpack (04B1) finishes, ES:0000 holds one background picture.
+   Background music is chosen by entering and leaving one game (145F). */
 static int in_game, over_pending;
 
 void vga_enter(uint16_t fn)
@@ -206,7 +206,7 @@ void vga_leave(uint16_t fn)
     }
 }
 
-/* 원판의 소리 끄기 깃발 (S 키로 켜고 끈다) */
+/* the original's sound off flag (toggled with the S key) */
 int music_muted(void)
 {
     return RB(DSEG, 0x5CBC) == 1;
@@ -214,10 +214,10 @@ int music_muted(void)
 
 int vga_music(void)
 {
-    if (in_game)                        /* 판마다 그 판의 곡 (원판 Tetris Classic 과 같게) */
+    if (in_game)                        /* each game gets its own song (like the original Tetris Classic) */
         return MUS_L1 + (RB(DSEG, 0x4078) % 10);
     if (over_pending) {
-        if (music_done(MUS_OVER))       /* 끝 곡은 한 번만 */
+        if (music_done(MUS_OVER))       /* the game-over song only once */
             over_pending = 0;
         else
             return MUS_OVER;
@@ -225,10 +225,10 @@ int vga_music(void)
     return MUS_TITLE;
 }
 
-/* 글자(1E3C)는 AND/OR 로 그려서 색표가 따라오지 않는다.  한 줄(2 바이트 = 8 점)을
-   그린 바로 뒤에 불러, 글자가 된 점만 색을 적는다.  원판이 쓰던 CGA 색(마스크
-   DS:5CD0)에 맞춰 금빛/붉은빛/푸른빛을 고른다. */
-static uint32_t text_keep[2];       /* 글자를 그리기 전 그 자리의 색표 */
+/* Text (1E3C) is drawn with AND/OR, so the color table does not follow.  Called right after one row
+   (2 bytes = 8 pixels) is drawn, it writes colors only for pixels that became text.  Gold/red/blue is chosen
+   to match the CGA color the original used (mask DS:5CD0). */
+static uint32_t text_keep[2];       /* color table at that spot before the text was drawn */
 
 void vga_text_save(void)
 {
@@ -245,7 +245,7 @@ void vga_text_pix(void)
     uint8_t col;
     int b, k;
 
-    {   /* 바탕이 밝으면 짙은 글자, 어두우면 금빛 - 어느 배경에서나 읽히게 */
+    {   /* dark text on a light background, gold on a dark one - legible on any background */
         int lum = 0, n = 0, i;
         for (b = 0; b < 2; b++)
             for (k = 0; k < 4; k++) {
@@ -255,19 +255,19 @@ void vga_text_pix(void)
                     n++;
                 }
             }
-        if (n && lum / n > 78)                  /* 밝은 바탕 (63*3 = 189 이 가장 밝다) */
-            col = 16 + 17 * 12 + 2;             /* crimson 짙은 색 */
+        if (n && lum / n > 78)                  /* light background (63*3 = 189 is the brightest) */
+            col = 16 + 17 * 12 + 2;             /* crimson, dark */
         else if (mask == 0x5555)
-            col = 16 + 3 * 12 + 9;              /* ice: 푸른 글자 */
+            col = 16 + 3 * 12 + 9;              /* ice: blue text */
         else if (mask == 0xAAAA)
-            col = 16 + 8 * 12 + 9;              /* orange: 호박빛 */
+            col = 16 + 8 * 12 + 9;              /* orange: amber */
         else
-            col = 16 + 9 * 12 + 10;             /* gold: 밝은 금빛 */
+            col = 16 + 9 * 12 + 10;             /* gold: bright gold */
         (void)i;
     }
     for (b = 0; b < 2; b++) {
-        uint8_t v = b ? AH : AL;                /* 방금 켠 점들 (글자 모양 & 색 마스크) */
-        uint32_t c = text_keep[b];              /* 글자가 아닌 점은 있던 색 그대로 */
+        uint8_t v = b ? AH : AL;                /* pixels just turned on (glyph shape & color mask) */
+        uint32_t c = text_keep[b];              /* non-text pixels keep their previous color */
         for (k = 0; k < 4; k++) {
             int p = (v >> (6 - 2 * k)) & 3;
             if (p)
@@ -277,7 +277,7 @@ void vga_text_pix(void)
     }
 }
 
-/* ---- 화면 내기 ---------------------------------------------------------------- */
+/* ---- screen output ---------------------------------------------------------------- */
 void vga_render(uint8_t *out)
 {
     int y, x, k;

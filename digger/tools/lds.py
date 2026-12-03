@@ -1,5 +1,5 @@
-# 로더 데이터 세그먼트 보기:  python tools/lds.py SEG OFF LEN [w|s]
-#   w = 16비트 낱말, s = 0 으로 끝나는 글자열들, 없으면 hex+ascii
+# View the loader data segment:  python tools/lds.py SEG OFF LEN [w|s]
+#   w = 16-bit words, s = zero-terminated strings, otherwise hex+ascii
 import sys, os, struct
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 HERE = os.path.dirname(os.path.abspath(__file__))

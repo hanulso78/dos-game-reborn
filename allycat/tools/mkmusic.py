@@ -1,32 +1,32 @@
 # -*- coding: utf-8 -*-
-"""ALLEYVGA.EXE 배경음악 - 애드립(OPL2) VGM 곡을 만들어 SOUND.DAT 하나로 묶는다.
+"""ALLEYVGA.EXE background music - builds AdLib (OPL2) VGM songs and bundles them into a single SOUND.DAT.
 
-   쓰는 법 :  python tools/mkmusic.py [만들 폴더] [--vgm]   (기본: allycat 폴더)
-              --vgm 을 주면 묶기 전의 VGM 파일도 따로 남긴다 (들어 보기용)
+   Usage :  python tools/mkmusic.py [output folder] [--vgm]   (default: the allycat folder)
+              with --vgm, the VGM files before bundling are also kept separately (for listening)
 
-   SOUND.DAT 구조 (korea, kv 판과 같은 틀, 표시만 다르다)
+   SOUND.DAT layout (same frame as the korea and kv versions, only the tag differs)
        0..7    "ACSND10" + 0
-       8..9    곡 수
-       10..    곡마다 20바이트  이름 12 / 시작 위치 4 / 길이 4
-       그 뒤   VGM 자료
+       8..9    song count
+       10..    20 bytes per song  name 12 / start offset 4 / length 4
+       then    VGM data
 
-   곡 (musvgm.c 의 순서와 같다)
-       ACTITLE  타이틀        원판 타이틀 곡(주제와 변주)의 편곡 - 가락은 제 음역에 두고
-                              변주마다 악기, 화음, 베이스, 스윙 리듬을 바꿔 쌓는다
-       ACALLEY  골목          스윙 재즈 (되풀이)
-       ACROOM   방 1,3,4,5,6  살금살금 A 단조 (되풀이)
-       ACFISH   어항 속       물속 왈츠 (되풀이)
-       ACLOVE   사랑의 방     느린 발라드 (되풀이)
-       ACHEARTS 판을 깼을 때  원판 "사랑의 곡" 자료 (되풀이)
-       ACWIN    골목에 돌아와 그림 틀   원판 판 끝 곡 자료
-       ACBONUS  방을 깼을 때  짧은 팡파르
-       ACSAD    방에서 나왔을 때  원판 곡 자료
-       ACCAUGHT 잡혔을 때      와와와와-
+   Songs (same order as in musvgm.c)
+       ACTITLE  title         arrangement of the original title tune (theme and variations) - melody kept in its own range,
+                              each variation stacking different instruments, harmony, bass and swing rhythm
+       ACALLEY  alley         swing jazz (looped)
+       ACROOM   rooms 1,3,4,5,6  sneaky A minor (looped)
+       ACFISH   in the fishbowl  underwater waltz (looped)
+       ACLOVE   love room     slow ballad (looped)
+       ACHEARTS level cleared  the original "love tune" data (looped)
+       ACWIN    back in the alley, picture frame   the original end-of-level tune data
+       ACBONUS  room cleared  short fanfare
+       ACSAD    left a room   the original tune data
+       ACCAUGHT caught        wah-wah-wah-wah-
 """
 import os, struct, sys, math
 
 SR = 44100
-TICK = SR * 65536 / 1193182.0           # BIOS 시계 한 틱 (약 55ms) 의 샘플 수
+TICK = SR * 65536 / 1193182.0           # samples per BIOS clock tick (about 55ms)
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 EXE = open(os.path.join(ROOT, 'allycat.exe'), 'rb').read()
@@ -41,8 +41,8 @@ def div_to_midi(div):
     return None if div == 0 else int(round(69 + 12 * math.log2(1193182.0 / div / 440.0)))
 
 
-# ---------------------------------------------------------------- 음색 ------
-# (모듈레이터 20 40 60 80 E0), (캐리어 20 40 60 80 E0), C0
+# ---------------------------------------------------------------- Instruments ------
+# (modulator 20 40 60 80 E0), (carrier 20 40 60 80 E0), C0
 P_BASS    = ((0x20, 0x1D, 0xB4, 0x0F, 0x00), (0x21, 0x00, 0xC3, 0x0F, 0x00), 0x3E)
 P_UPRIGHT = ((0x01, 0x15, 0xF6, 0x58, 0x00), (0x01, 0x00, 0xF4, 0x58, 0x00), 0x0A)
 P_PIZZ    = ((0x01, 0x1C, 0xF8, 0x7A, 0x00), (0x01, 0x02, 0xF6, 0x7A, 0x00), 0x08)
@@ -58,7 +58,7 @@ P_GLOCK   = ((0x06, 0x1F, 0xF6, 0x44, 0x00), (0x01, 0x06, 0xF4, 0x44, 0x00), 0x0
 P_PLUCK   = ((0x01, 0x1B, 0xF6, 0x56, 0x00), (0x01, 0x08, 0xF4, 0x57, 0x00), 0x0A)
 P_PAD     = ((0x21, 0x22, 0x54, 0x24, 0x00), (0x21, 0x10, 0x53, 0x25, 0x00), 0x0C)
 P_STRINGS = ((0x31, 0x1C, 0x51, 0x13, 0x00), (0x21, 0x10, 0x52, 0x14, 0x00), 0x0E)
-# 리듬부
+# Rhythm section
 P_BD      = ((0x00, 0x0B, 0xD8, 0x0F, 0x00), (0x00, 0x04, 0xF5, 0x0F, 0x00), 0x38)
 P_HH_SD   = ((0x01, 0x10, 0xF8, 0x0F, 0x00), (0x01, 0x0A, 0xF7, 0x0F, 0x00), 0x39)
 P_TOM_CY  = ((0x04, 0x08, 0xF7, 0x0F, 0x00), (0x0E, 0x10, 0xC9, 0x0F, 0x00), 0x3D)
@@ -91,7 +91,7 @@ def midi(name):
 
 
 def seq(text):
-    """'E5/4 B4/2 r/2 ...' -> [(시작, 길이, midi 또는 None)]"""
+    """'E5/4 B4/2 r/2 ...' -> [(start, length, midi or None)]"""
     out, t = [], 0
     for tok in text.split():
         name, ln = tok.split('/')
@@ -101,7 +101,7 @@ def seq(text):
     return out, t
 
 
-# ---------------------------------------------------------------- 악보 틀 ---
+# ---------------------------------------------------------------- Score frame ---
 class Song:
     def __init__(self, bpm=None, div=4, tick_samples=None):
         self.tick_samples = tick_samples if tick_samples else SR * 60.0 / bpm / div
@@ -197,7 +197,7 @@ def render(song, name):
                 v.w(0xB0 + e[3], 0x20 | blk << 2 | fn >> 8)
                 last_b0[e[3]] = blk << 2 | fn >> 8
             elif kind == 'off':
-                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # 음높이는 두고 키만 뗀다
+                v.w(0xB0 + e[3], last_b0.get(e[3], 0))     # keep the pitch, release only the key
             elif kind == 'drum':
                 mask |= e[3]
             elif kind == 'tompitch':
@@ -225,7 +225,7 @@ def render(song, name):
         struct.pack_into('<I', hdr, 0x1C, DATA + loop_offset - 0x1C)
         struct.pack_into('<I', hdr, 0x20, v.samples - int(round(song.loop_tick * song.tick_samples)))
     struct.pack_into('<I', hdr, 0x34, DATA - 0x34)
-    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 클럭
+    struct.pack_into('<I', hdr, 0x50, 3579545)                 # YM3812 clock
     print('%-12s %6d bytes  %5.1fs%s' % (name, DATA + len(v.d),
           v.samples / SR, '  (loop)' if loop_offset is not None else ''))
     return name, bytes(hdr) + bytes(v.d)
@@ -245,7 +245,7 @@ def bundle(path, songs):
     print('%s  %d bytes, %d songs' % (os.path.basename(path), len(head) + len(body), len(songs)))
 
 
-# ---------------------------------------------------------------- 도움 함수 --
+# ---------------------------------------------------------------- Helpers --
 CHORD = {
     'C6': ('E4', 'G4', 'A4'), 'A7': ('C#4', 'E4', 'G4'), 'Dm7': ('F4', 'A4', 'C5'),
     'G7': ('F4', 'G4', 'B4'), 'F6': ('F4', 'A4', 'D5'), 'F#dim': ('F#4', 'A4', 'C5'),
@@ -266,7 +266,7 @@ def put_lines(s, t, lines, ch, bar, shift=0, gap=0.12):
 
 
 def chords_of(bars):
-    """'C6' 또는 'Dm7 G7' (반 마디씩) -> [(마디 안 시작 비율, 길이 비율, 이름)]"""
+    """'C6' or 'Dm7 G7' (half a bar each) -> [(start fraction in bar, length fraction, name)]"""
     out = []
     for b, text in enumerate(bars):
         names = text.split()
@@ -275,28 +275,28 @@ def chords_of(bars):
     return out
 
 
-# ---------------------------------------------------------------- 타이틀 ----
+# ---------------------------------------------------------------- Title ----
 def song_title():
-    """타이틀: 원판 타이틀 곡의 편곡.
+    """Title: arrangement of the original title tune.
 
-       원판(틱마다 한 음, DS:538C)은 4마디 주제 하나를 여덟 번 변주하는데, 변주마다
-       한 옥타브씩 올라가 끝에는 G7 까지 간다 (PC 스피커 한 음으로 변화를 주려고).
-       여기서는 가락을 C5 둘레에 두고, 변주마다 악기/화음/베이스/리듬을 바꿔 쌓는다.
-       박자와 길이(한 박 6틱, 한 마디 24틱, 모두 845틱)는 원판과 같다.
+       The original (one note per tick, DS:538C) varies one 4-bar theme eight times, each variation
+       going up an octave until it reaches G7 at the end (to get variety from a single PC speaker voice).
+       Here the melody stays around C5, and each variation stacks different instruments/harmony/bass/rhythm.
+       Tempo and length (6 ticks per beat, 24 ticks per bar, 845 ticks in all) are the same as the original.
 
-         0   주제       클라리넷, 2박 베이스, 브러시
-         96  변주 1     뮤트 트럼펫, 스윙 시작
-         192 변주 2     비브라폰 + 색소폰, 걷는 베이스
-         288 변주 3     트럼펫 (옥타브 뛰기), 끝에 탐 채움
-         384 변주 4     피아노 (화음을 섞은 가락)
-         480 변주 5     색소폰 + 비브라폰 겹침
-         582 B          주제를 트롬본이 낮게, 트럼펫은 원판의 높은 대선율을 내려서
-         762 끝맺음     원판의 분산화음을 좁혀 비브라폰으로, 떨림음 뒤 C 로 마친다
+         0   theme      clarinet, two-beat bass, brushes
+         96  var. 1     muted trumpet, swing begins
+         192 var. 2     vibraphone + saxophone, walking bass
+         288 var. 3     trumpet (octave leaps), tom fill at the end
+         384 var. 4     piano (melody mixed with chords)
+         480 var. 5     saxophone + vibraphone layered
+         582 B          theme low on trombone; trumpet plays the original's high countermelody transposed down
+         762 ending     the original's arpeggio narrowed onto vibraphone, ending on C after a trill
     """
     BAR = 24
     s = Song(tick_samples=TICK)
 
-    # ---- 가락 (원판 음을 옮겨 적고 옥타브만 내렸다) ----
+    # ---- melody (original notes transcribed, only the octave lowered) ----
     V = [
         (0, P_CLAR,
          "C5/6 C5/6 B4/6 B4/6 A4/4 B4/2 A4/4 G4/6 G4/2 G4/2 A4/2 B4/8 C5/12 B4/12 A4/4 G4/14"),
@@ -322,11 +322,11 @@ def song_title():
         s.patch(t, 0, patch)
         s.melody(t, text, 0, gap=0.3)
     s.patch(192, 1, P_SAX)
-    s.melody(192, V[2][2], 1, shift=-12, gap=0.3)            # 변주 2: 색소폰이 한 옥타브 아래
+    s.melody(192, V[2][2], 1, shift=-12, gap=0.3)            # var. 2: saxophone an octave lower
     s.patch(480, 1, P_VIBES)
-    s.melody(480, V[5][2], 1, gap=0.1)                       # 변주 5: 비브라폰 겹침
+    s.melody(480, V[5][2], 1, gap=0.1)                       # var. 5: vibraphone layered
 
-    # ---- 화음 (반 마디씩) ----
+    # ---- harmony (half a bar each) ----
     TONES = {'C': 'C E G', 'G7': 'G B D F', 'F': 'F A C', 'D7': 'D F# A C', 'C7': 'C E G Bb',
              'Dm7': 'D F A C', 'Cmaj7': 'C E G B', 'Bm7': 'B D F# A', 'A': 'A C# E'}
 
@@ -349,24 +349,24 @@ def song_title():
             b = start + k * 12
             chord = voicing(name)
             if start == 0:
-                hits = ((0, 6),)                                 # 주제: 박에 한 번씩만
+                hits = ((0, 6),)                                 # theme: only once per beat
             else:
-                hits = ((0, 4), (10, 2))                         # 찰스턴
+                hits = ((0, 4), (10, 2))                         # Charleston
             for st, ln in hits:
                 for v, m in enumerate(chord):
                     s.note(b + st, ln, 3 + v, m, gap=0.3)
             root = 36 + pcs(name)[0] % 12
             if root > 43:
-                root -= 12                                       # 베이스는 E1..G2
+                root -= 12                                       # bass is E1..G2
             fifth = root + 7
             if start < 192:
-                s.note(b, 10, 2, root, gap=0.5)                  # 2박 베이스
+                s.note(b, 10, 2, root, gap=0.5)                  # two-beat bass
             elif start < 576:
                 third = root + (pcs(name)[1] - pcs(name)[0]) % 12
-                s.note(b, 6, 2, root, gap=0.4)                   # 걷는 베이스
+                s.note(b, 6, 2, root, gap=0.4)                   # walking bass
                 s.note(b + 6, 6, 2, fifth if k % 2 == 0 else third, gap=0.4)
 
-    # ---- B: 주제는 낮게 (트롬본 + 베이스), 원판의 높은 대선율은 트럼펫으로 내려서 ----
+    # ---- B: theme low (trombone + bass), the original's high countermelody moved down to trumpet ----
     notes = []
     o = 0x538C
     while DSEG[o] != 0x66:
@@ -388,15 +388,15 @@ def song_title():
             s.note(i, max(1, min(cap, nxt - i)), ch, fold(m), gap=gap)
 
     def fold_high(m):
-        while m >= 84:                                           # C6 아래로
+        while m >= 84:                                           # below C6
             m -= 12
         return m
 
-    line(low, 1, 10, lambda m: m, 0.4)                           # 트롬본 C4..G3
-    line(low, 2, 10, lambda m: m - 24, 0.5)                      # 베이스 C2..G1
+    line(low, 1, 10, lambda m: m, 0.4)                           # trombone C4..G3
+    line(low, 2, 10, lambda m: m - 24, 0.5)                      # bass C2..G1
     line(high, 0, 4, fold_high, 0.25)
 
-    # ---- 끝맺음 ----
+    # ---- ending ----
     s.patch(762, 0, P_FLUTE)
     s.patch(762, 1, P_VIBES)
     s.melody(762, "G2/2 A#2/2 G2/2 A#2/2 B2/2 C2/12 B1/12 A1/6 G1/28 C2/15", 2, gap=0.4)
@@ -410,7 +410,7 @@ def song_title():
         for v, m in enumerate(voicing(name)):
             s.note(t, ln, 3 + v, m, gap=0.4)
 
-    # ---- 리듬 (스윙: 한 박 6틱, 둘째 8분음은 4틱 뒤) ----
+    # ---- rhythm (swing: 6 ticks per beat, the second eighth 4 ticks later) ----
     for bar in range(0, 768, BAR):
         full = bar >= 96
         for k in range(4):
@@ -430,7 +430,7 @@ def song_title():
         if bar % 96 == 0 and bar:
             s.drum(bar, CYM | BD)
     s.drum(582, CYM | BD)
-    for k, m in zip((372, 375, 378, 381), (52, 48, 45, 41)):     # 변주 3 끝의 탐
+    for k, m in zip((372, 375, 378, 381), (52, 48, 45, 41)):     # toms at the end of var. 3
         s.tom_pitch(k, m)
         s.drum(k, TOM)
     s.drum(772, CYM | BD)
@@ -441,7 +441,7 @@ def song_title():
     return s
 
 
-# ---------------------------------------------------------------- 골목 ------
+# ---------------------------------------------------------------- Alley ------
 ALLEY_BARS = ['C6', 'A7', 'Dm7', 'G7', 'C6', 'A7', 'Dm7 G7', 'C6',
               'F6', 'F#dim', 'C/G', 'A7', 'D7', 'G7', 'C6 A7', 'Dm7 G7']
 ALLEY_A = [
@@ -504,7 +504,7 @@ def swing_drums(s, t, bars, bar=12, fill=True, brush=False):
 
 
 def song_alley():
-    bar = 12                                    # 박마다 셋잇단 (스윙)
+    bar = 12                                    # triplets per beat (swing)
     s = Song(150, div=3)
     s.patch(0, 0, P_MUTED)
     s.patch(0, 1, P_SAX)
@@ -527,7 +527,7 @@ def song_alley():
     return s
 
 
-# ---------------------------------------------------------------- 방 --------
+# ---------------------------------------------------------------- Rooms --------
 ROOM_BARS = ['Am', 'Am', 'Dm', 'E7', 'Am', 'Am', 'F E7', 'Am']
 ROOM_ROOT = {'Am': ('A2', 'E2'), 'Dm': ('D2', 'A1'), 'E7': ('E2', 'B1'), 'F': ('F2', 'C2')}
 ROOM_MEL = [
@@ -583,7 +583,7 @@ def song_room():
     return s
 
 
-# ---------------------------------------------------------------- 어항 ------
+# ---------------------------------------------------------------- Fishbowl ------
 FISH_BARS = ['F', 'Dm', 'Bb', 'C7', 'F', 'Am', 'Bb C7', 'F']
 FISH_ROOT = {'F': 'F2', 'Dm': 'D2', 'Bb': 'Bb1', 'C7': 'C2', 'Am': 'A1'}
 FISH_MEL = ["C5/8 A4/4", "D5/8 F5/4", "F5/6 D5/2 Bb4/4", "C5/12",
@@ -591,7 +591,7 @@ FISH_MEL = ["C5/8 A4/4", "D5/8 F5/4", "F5/6 D5/2 Bb4/4", "C5/12",
 
 
 def song_fish():
-    bar = 12                                    # 3/4, 박마다 넷
+    bar = 12                                    # 3/4, four per beat
     s = Song(92, div=4)
     s.patch(0, 0, P_FLUTE)
     s.patch(0, 1, P_GLOCK)
@@ -619,7 +619,7 @@ def song_fish():
     return s
 
 
-# ---------------------------------------------------------------- 사랑의 방 --
+# ---------------------------------------------------------------- Love room --
 LOVE_BARS = ['C', 'Am', 'Dm7', 'G7', 'Em', 'A7', 'Dm7 G7', 'C']
 LOVE_ROOT = {'C': 'C2', 'Am': 'A1', 'Dm7': 'D2', 'G7': 'G1', 'Em': 'E2', 'A7': 'A1'}
 LOVE_MEL = ["G4/3 C5/3 E5/5 D5/1", "C5/6 A4/6", "F4/3 A4/3 D5/5 C5/1", "B4/9 r/3",
@@ -627,7 +627,7 @@ LOVE_MEL = ["G4/3 C5/3 E5/5 D5/1", "C5/6 A4/6", "F4/3 A4/3 D5/5 C5/1", "B4/9 r/3
 
 
 def song_love():
-    bar = 12                                    # 느린 스윙 (박마다 셋)
+    bar = 12                                    # slow swing (three per beat)
     s = Song(84, div=3)
     s.patch(0, 0, P_SAX)
     s.patch(0, 1, P_VIBES)
@@ -654,9 +654,9 @@ def song_love():
     return s
 
 
-# ---------------------------------------------------------------- 원판 짧은 곡 --
+# ---------------------------------------------------------------- Original short tunes --
 def tick_tune(entries, ticks_per):
-    """원판처럼: 틱마다 한 값, 앞과 같으면 끈다, 0 이면 끈다 -> [(시작 틱, 길이, midi)]"""
+    """Like the original: one value per tick, off if same as before, off if 0 -> [(start tick, length, midi)]"""
     out = []
     prev = None
     for k, div in enumerate(entries):
@@ -666,7 +666,7 @@ def tick_tune(entries, ticks_per):
             continue
         prev = div
         out.append([t, ticks_per, div_to_midi(div)])
-    # 끈 자리가 없으면 다음 음까지 이어진다
+    # without an off spot, the note lasts until the next note
     for k in range(len(out) - 1):
         out[k][1] = out[k + 1][0] - out[k][0]
     return out

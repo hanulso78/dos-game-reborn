@@ -1,16 +1,16 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 옮긴 Off-Road 를 진짜 PC 에서 돌린다
+ *  sys_dos.c  -  DOS (djgpp) platform: runs the translated Off-Road on a real PC
  * ----------------------------------------------------------------------------
- *  화면    안내 화면은 글자 모드 3 (M[B8000] 글자+속성을 그대로 옮긴다), 게임은 CGA 모드 4.
- *          원판판(ORC.EXE)은 진짜 모드 4 로 M[B8000] 을 옮겨 보이고, 256색판(ORVGA.EXE)은
- *          모드 13h 에 orvga.c 가 그린 것을 보인다.  프레임 끝(폴 지점)에서만 보인다 -> 깜빡임 없음.
- *  속도    원판은 CPU 속도로 돈다 (처음에 고른 기계에 따라 프레임마다 빈 되돌이 [004C] 번).
- *          옮긴 코드가 센 8088 클럭(or_cyc)과 빈 되돌이 횟수(or_spins)를, 고른 기계의 빠르기로
- *          시간으로 바꿔 그만큼 흐르게 기다린다 -> 그 기계에서 원판이 돌던 빠르기.
- *  자판    IRQ1 을 직접 받아 스캔 코드를 모았다가 폴 지점에서 BIOS 자판 버퍼로 (자동 반복 그대로).
- *          Ctrl+Q : 바로 끝.
- *  시험    ORTEST=대본 : "틱 +키 [누름틱]" / "틱 스캔16진" / "틱 shot 이름" / "틱 quit"
- *          (시간을 맞추지 않고 빨리 돈다 -> 호스트 시험판과 같은 결과; ORREAL=1 이면 시간 맞춤)
+ *  Screen  info screens are text mode 3 (M[B8000] chars+attributes copied as-is), the game is CGA mode 4.
+ *          The original build (ORC.EXE) shows M[B8000] in real mode 4, the 256-color build (ORVGA.EXE)
+ *          shows what orvga.c drew in mode 13h.  Shown only at frame end (poll point) -> no flicker.
+ *  Speed   the original runs at CPU speed ([004C] empty loop iterations per frame depending on the machine chosen at start).
+ *          The 8088 clocks counted by the translated code (or_cyc) and the empty loop count (or_spins) are converted to
+ *          time at the chosen machine's speed and waited out -> the speed the original ran at on that machine.
+ *  Keys    IRQ1 is taken directly and scan codes are collected, then fed to the BIOS keyboard buffer at poll points (auto-repeat as-is).
+ *          Ctrl+Q : quit immediately.
+ *  Test    ORTEST=script : "tick +key [hold-ticks]" / "tick scan-hex" / "tick shot name" / "tick quit"
+ *          (runs fast without timing -> same results as the host test build; ORREAL=1 enables timing)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +29,7 @@
 #include "orvga.h"
 #endif
 
-static int gfx;                 /* 0 글자, 4/5 CGA, 0x13 VGA */
+static int gfx;                 /* 0 text, 4/5 CGA, 0x13 VGA */
 static uint8_t vbuf[64000];
 static uclock_t t_run0;
 static long st_pres, st_behind;
@@ -42,7 +42,7 @@ static uint8_t shown_color = 0xFF;
 static uint8_t shown_text[4000];
 static uint16_t shown_cursor = 0xFFFF;
 
-/* ---- 자판 IRQ1 ---------------------------------------------------------------- */
+/* ---- keyboard IRQ1 -------------------------------------------------------------- */
 #define KQ 256
 static volatile uint8_t kq[KQ];
 static volatile unsigned kq_head, kq_tail;
@@ -97,11 +97,11 @@ static void kb_remove(void)
     _farpokew(_dos_ds, 0x41A, _farpeekw(_dos_ds, 0x41C));
 }
 
-/* ---- 시험 대본 ------------------------------------------------------------------ */
+/* ---- test script ---------------------------------------------------------------- */
 static int test_on, real_test;
 static struct {
     uint32_t t;
-    int what;           /* 'k' 키, 's' 찍기, 'q' 끝 */
+    int what;           /* 'k' key, 's' shot, 'q' quit */
     int sc;
     char name[16];
 } tev[8192];
@@ -174,7 +174,7 @@ static void test_init(const char *fn)
     test_on = 1;
 }
 
-/* ---- 화면 ----------------------------------------------------------------------- */
+/* ---- screen ----------------------------------------------------------------------- */
 static void bios_mode(int m)
 {
     __dpmi_regs r;
@@ -254,7 +254,7 @@ static void present(void)
                 outportb(0x3C9, (uint8_t)(p[i] >> 2));
             shown_pal = orvga_palgen();
         }
-        /* 일반 메모리에서 합성하고 한 번에 옮긴다 (비디오 메모리에 점마다 쓰면 느리다) */
+        /* composite in conventional memory and copy at once (writing video memory per dot is slow) */
         d = frame_dst();
         if (!orvga_present(vbuf))
             return;
@@ -279,7 +279,7 @@ static void present(void)
         shown_color = or_cga_color;
     }
 #ifndef ORVGA
-    /* 바뀐 64 바이트 토막만 옮긴다 (cpu.h MWB 가 표시): 화면 메모리 쓰기는 ISA 에서 느리다 */
+    /* copy only changed 64-byte chunks (marked by cpu.h MWB): screen memory writes are slow on ISA */
     {
         int k, any = 0;
         for (k = 0; k < 256; k++) {
@@ -371,9 +371,9 @@ static void save_bmp(const char *name)
     fclose(f);
 }
 
-/* ---- 속도: 고른 기계 흉내 ------------------------------------------------------ */
-/* [004C] (빈 되돌이 횟수) 로 고른 기계를 안다.  work = 8088 4.77MHz 대비 빠르기,
- * spin = 빈 되돌이 한 번 (loop $) 의 시간 (마이크로초) */
+/* ---- speed: emulate the chosen machine ------------------------------------------ */
+/* The chosen machine is known from [004C] (empty loop count).  work = speed relative to an 8088 4.77MHz,
+ * spin = time of one empty loop iteration (loop $) (microseconds) */
 static const struct { uint16_t delay; double work, spin_us; const char *name; } MACH[] = {
     {1, 1.0, 17 / 4.77, "IBM PC/XT 4.77MHz"},
     {5000, 1.68, 17 / 8.0, "XT-TURBO 8MHz"},
@@ -381,7 +381,7 @@ static const struct { uint16_t delay; double work, spin_us; const char *name; } 
     {20000, 4.1, 8 / 10.0, "AT-TURBO 10MHz"},
     {50000, 8.0, 11 / 16.0, "PS/2 386 16MHz"},
 };
-static uclock_t pace_t;          /* 원판이라면 지금쯤이었을 시각 */
+static uclock_t pace_t;          /* the time it would be now on the original */
 static uint32_t pace_cyc, pace_spins;
 
 static void pace(void)
@@ -405,7 +405,7 @@ static void pace(void)
         return;
     pace_t += (uclock_t)(us * UCLOCKS_PER_SEC / 1e6);
     now = uclock();
-    if (now > pace_t + UCLOCKS_PER_SEC / 4) {       /* 너무 뒤처짐 (느린 PC): 기준을 다시 잡는다 */
+    if (now > pace_t + UCLOCKS_PER_SEC / 4) {       /* too far behind (slow PC): reset the reference */
         st_behind++;
         pace_t = now;
     }
@@ -413,7 +413,7 @@ static void pace(void)
         ;
 }
 
-/* ---- 플랫폼 ---------------------------------------------------------------------- */
+/* ---- platform -------------------------------------------------------------------- */
 static void leave(int code)
 {
     text_mode();
@@ -436,7 +436,7 @@ static uclock_t t_tick_end, st_game;
 static long st_ngame;
 static void plat_tick2(uint32_t tick);
 
-/* 틱 사이 = 게임 계산 시간 (화면 내보내기, 기다림 빼고) 을 잰다 (ORLOG) */
+/* Measure time between ticks = game computation time (excluding screen output and waiting) (ORLOG) */
 void plat_tick(uint32_t tick)
 {
     if (t_tick_end && tick > 50) {
@@ -483,8 +483,8 @@ static void plat_tick2(uint32_t tick)
             return;
         }
     }
-    /* 느린 PC: 원판 시각보다 15ms 넘게 뒤처졌으면 이번 화면은 건너뛴다 (게임 빠르기는 그대로,
-     * 화면만 성기게).  그래도 세 프레임에 한 번은 보인다 */
+    /* Slow PC: if more than 15ms behind the original's time, skip this frame's display (game speed unchanged,
+     * only the display gets sparser).  Still shown at least once every three frames */
     if (uclock() > pace_t + UCLOCKS_PER_SEC * 15 / 1000 && nskip < 2) {
         nskip++;
         st_skip++;
@@ -496,7 +496,7 @@ static void plat_tick2(uint32_t tick)
 
 void plat_spin(void)
 {
-    /* 긴 빈 되돌이 (트럭이 부서진 뒤 쉼): 그만큼 기다린다 */
+    /* Long empty loop (pause after the truck crashes): wait that long */
     if (or_spins - pace_spins > 200000) {
         pace();
         present();
@@ -510,9 +510,9 @@ int plat_key(uint32_t tick)
             return tev[tpos++].sc;
         return -1;
     }
-    /* 원판은 프레임마다 BIOS 버퍼에서 키를 하나만 꺼낸다.  누르고 있는 키의 자동 반복이 버퍼에
-     * 쌓이면 새로 누른 키(오른쪽을 누른 채 위 = 점프)가 그 뒤로 밀리거나 가득 차서 버려진다.
-     * 그래서 자동 반복(이미 눌린 키의 누름 코드)은 BIOS 버퍼가 비었을 때만 넣는다. */
+    /* The original takes only one key per frame from the BIOS buffer.  If auto-repeat of a held key fills
+     * the buffer, a newly pressed key (up while holding right = jump) gets pushed behind or dropped when full.
+     * So auto-repeat (make code of an already held key) is queued only when the BIOS buffer is empty. */
     while (kq_tail != kq_head) {
         static uint8_t held[128];
         int k = kq[kq_tail];
@@ -521,7 +521,7 @@ int plat_key(uint32_t tick)
             held[k & 0x7F] = 0;
         else if (held[k]) {
             if (M[0x41A] != M[0x41C])
-                continue;               /* 반복인데 아직 앞 키가 남았다: 버림 */
+                continue;               /* repeat while the previous key is still queued: drop */
         } else
             held[k] = 1;
         return k;

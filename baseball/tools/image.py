@@ -1,8 +1,8 @@
-# 메모리 그림: 원판 EXE (압축 없는 MZ) 를 LOADSEG 에 올린 모습
-#   IMG[선형 - LOADSEG*16] 로 본다.  재배치 값은 모두 "LOADSEG 기준" (실제 세그먼트 = LOADSEG + 값)
+# Memory image: the original EXE (uncompressed MZ) as loaded at LOADSEG
+#   Accessed as IMG[linear - LOADSEG*16].  Relocated values are all "relative to LOADSEG" (real segment = LOADSEG + value)
 #
-#   BBGAME=ball -> BALL.EXE   (경기 본체)
-#   BBGAME=sel  -> SELECT.EXE (팀/선수 고르기)
+#   BBGAME=ball -> BALL.EXE   (main game)
+#   BBGAME=sel  -> SELECT.EXE (team/player selection)
 import os, struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +29,7 @@ def load_mz(fn):
 GH, GIMG, GREL = load_mz(os.path.join(ROOT, 'orig', EXE))
 IMG = bytearray(GIMG) + bytearray(16)
 RELOC = set(GREL)
-GSEG_SYS = GH[11]           # 시작 CS
+GSEG_SYS = GH[11]           # initial CS
 CEND = len(GIMG)
 
 

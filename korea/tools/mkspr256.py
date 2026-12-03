@@ -1,42 +1,42 @@
 # -*- coding: utf-8 -*-
-"""KOREA.PTN (16x16 흑백 글자 256개) 를 색칠해서 KOREA256.SPR 을 만든다.
+"""Colors KOREA.PTN (256 mono 16x16 glyphs) to make KOREA256.SPR.
 
-   쓰는 법 :  python mkspr256.py [KOREA.PTN] [KOREA256.SPR] [--preview 폴더]
+   Usage :  python mkspr256.py [KOREA.PTN] [KOREA256.SPR] [--preview folder]
 
-   KOREA256.SPR 구조 (66,312 바이트)
+   KOREA256.SPR layout (66,312 bytes)
        0..7        "KOR256S" + 0
-       8..775      팔레트 256색 x (R,G,B)  VGA DAC 값 0..63
-       776..       글자 256개 x 16x16 = 256 바이트씩, 한 픽셀 = 팔레트 번호
+       8..775      palette 256 colors x (R,G,B)  VGA DAC values 0..63
+       776..       256 glyphs x 16x16 = 256 bytes each, one pixel = palette index
 
-   팔레트 0..127 만 그림에 쓰고, 128..255 는 그 반대색(63-값)을 거꾸로
-   채운다 (팔레트[255-i] = 63 - 팔레트[i]).  그래서 원본처럼 화면 바이트를
-   0xFF 로 XOR 하면 반전된 색이 되고, 한 번 더 XOR 하면 제자리로 온다
-   (편집기 커서, TURBO 아이템의 번쩍임).
+   Only palette 0..127 is used in the images; 128..255 is filled in reverse with the
+   inverse colors (63-value) (palette[255-i] = 63 - palette[i]).  So XORing screen bytes
+   with 0xFF as the original did gives the inverted color, and XORing once more restores it
+   (editor cursor, TURBO item flash).
 
-   --preview 를 주면 ../data.c 의 화면 문자열로 메뉴/게임/편집기 화면을
-   PNG 로 그려 본다 (PIL 필요).
+   --preview draws the menu/game/editor screens as PNG from the screen strings
+   in ../data.c (needs PIL).
 """
 import os, re, struct, sys
 
-# ---------------------------------------------------------------- 팔레트 ----
+# ---------------------------------------------------------------- palette ---
 PAL = [(0, 0, 0)] * 256          # 0..255 RGB 0..255
 
 def setc(i, rgb):
     PAL[i] = tuple(max(0, min(255, int(round(v)))) for v in rgb)
 
-# 0..15 회색
+# 0..15 grays
 for i in range(16):
     setc(i, (i * 17, i * 17, i * 17))
 
-# 16 + 색상*12 + 밝기(0 어두움..11 밝음)
-HUES = [(230, 30, 40),    # 0 빨강
-        (250, 130, 20),   # 1 주황
-        (250, 220, 30),   # 2 노랑
-        (40, 200, 60),    # 3 초록
-        (30, 200, 220),   # 4 하늘
-        (40, 90, 240),    # 5 파랑
-        (150, 60, 230),   # 6 보라
-        (240, 60, 190)]   # 7 분홍
+# 16 + hue*12 + brightness (0 dark..11 bright)
+HUES = [(230, 30, 40),    # 0 red
+        (250, 130, 20),   # 1 orange
+        (250, 220, 30),   # 2 yellow
+        (40, 200, 60),    # 3 green
+        (30, 200, 220),   # 4 sky blue
+        (40, 90, 240),    # 5 blue
+        (150, 60, 230),   # 6 purple
+        (240, 60, 190)]   # 7 pink
 RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE, PINK = range(8)
 
 for h, base in enumerate(HUES):
@@ -77,10 +77,10 @@ setc(STEEL,       (90, 132, 190))
 setc(STEEL_LIGHT, (180, 220, 255))
 setc(WHITE_WARM,  (255, 248, 232))
 
-for i in range(128):                       # 반대색 거울
+for i in range(128):                       # inverse-color mirror
     PAL[255 - i] = tuple(255 - v for v in PAL[i])
 
-# ---------------------------------------------------------------- 글꼴 ------
+# ---------------------------------------------------------------- font ------
 def load_ptn(path):
     d = open(path, 'rb').read()
     glyphs = []
@@ -88,7 +88,7 @@ def load_ptn(path):
         m = []
         for r in range(16):
             w = d[c * 32 + r * 2] | d[c * 32 + r * 2 + 1] << 8
-            # 화면에는 낮은 바이트가 왼쪽, 각 바이트는 비트7 이 왼쪽
+            # on screen the low byte is on the left, and bit 7 of each byte is leftmost
             bits = [(w >> (7 - b)) & 1 for b in range(8)] + \
                    [(w >> (15 - b)) & 1 for b in range(8)]
             m.append(bits)
@@ -107,38 +107,38 @@ def new():
 def fill(bg):
     return [[bg] * 16 for _ in range(16)]
 
-# ---------------------------------------------------------------- 칠하기 ----
+# ---------------------------------------------------------------- coloring --
 def gem(m, hue, lift=0):
-    """블록: 유리 벽돌
-       - 몸통은 위가 밝고 아래로 갈수록 짙어지는 반투명 유리 (원본 무늬는 옅게 비친다)
-       - 왼쪽 위에서 오른쪽 아래로 비스듬히 지나가는 굵고 가는 빛줄기 두 개
-       - 오른쪽 아래 안쪽은 빛이 모여 다시 밝아진다 (유리 속 굴절)
-       - 테두리: 위/왼쪽은 하얗게 빛나고 아래/오른쪽은 어둡게 꺾인다"""
+    """Blocks: glass bricks
+       - the body is translucent glass, bright at the top and darker toward the bottom (the original pattern shows through faintly)
+       - two light streaks, one thick and one thin, running diagonally from top left to bottom right
+       - inside the bottom right, light gathers and it brightens again (refraction in the glass)
+       - border: top/left glows white, bottom/right breaks off dark"""
     g = new()
     for y in range(16):
         for x in range(16):
             d = x + y
-            s = 7 - y // 5 + lift                      # 위가 밝은 몸통
-            s += 1 if m[y][x] else 0                   # 원본 무늬는 한 단계만
-            if 5 <= d <= 8:                            # 굵은 빛줄기
+            s = 7 - y // 5 + lift                      # body brighter at the top
+            s += 1 if m[y][x] else 0                   # original pattern only one step
+            if 5 <= d <= 8:                            # thick light streak
                 s = 10 + (1 if d in (6, 7) else 0)
-            elif d == 11:                              # 가는 빛줄기
+            elif d == 11:                              # thin light streak
                 s = max(s, 9)
-            elif d >= 22:                              # 오른쪽 아래 속빛
+            elif d >= 22:                              # inner light at bottom right
                 s += 2
             g[y][x] = H(hue, s)
-    for i in range(16):                                # 테두리
+    for i in range(16):                                # border
         g[i][0] = g[0][i] = H(hue, 11)
         g[i][1] = g[1][i] = H(hue, 9 + lift)
         g[i][15] = g[15][i] = H(hue, 2)
         g[i][14] = g[14][i] = H(hue, 4)
-    g[0][0] = g[0][1] = g[1][0] = 15                   # 모서리 하이라이트
+    g[0][0] = g[0][1] = g[1][0] = 15                   # corner highlight
     g[15][0] = g[0][15] = H(hue, 7)
     g[14][1] = g[1][14] = H(hue, 6)
     return g
 
 def sprite(m, hue, bg, lift=0, outline=True):
-    """작은 그림: 위는 밝고 아래로 갈수록 진하게, 둘레에 어두운 테"""
+    """Small picture: bright at the top, darker toward the bottom, dark rim around it"""
     g = fill(bg)
     for y in range(16):
         for x in range(16):
@@ -149,7 +149,7 @@ def sprite(m, hue, bg, lift=0, outline=True):
     return g
 
 def text(m, hue_top, hue_bottom, bg=PANEL_BG):
-    """글자: 세로 그러데이션 + 오른쪽 아래 그림자"""
+    """Text: vertical gradient + shadow at the bottom right"""
     g = fill(bg)
     for y in range(16):
         for x in range(16):
@@ -161,7 +161,7 @@ def text(m, hue_top, hue_bottom, bg=PANEL_BG):
     return g
 
 def person(m):
-    """사람 칸: 금색 액자, 하늘색 배경, 살색 얼굴/팔, 빨간 윗옷, 파란 바지"""
+    """Person cell: gold frame, sky-blue background, skin-colored face/arms, red top, blue pants"""
     g = new()
     for y in range(16):
         for x in range(16):
@@ -195,7 +195,7 @@ def board_empty(m):
     return g
 
 def ornament(m):
-    """판 둘레 장식: 굵은 줄은 금색, 무늬는 강철색"""
+    """Board surround decoration: thick lines gold, patterns steel"""
     g = fill(PATTERN_B)
     for y in range(16):
         for x in range(16):
@@ -209,24 +209,24 @@ def ornament(m):
                 g[y][x] = STEEL_DARK if neighbors_on(m, x, y) >= 2 else PATTERN_B
     return g
 
-# ---- 게임판 / 미리보기 창 테두리 (원본 사슬 무늬 대신 반듯한 금색 기둥) ----
+# ---- Game board / preview window border (straight gold pillars instead of the original chain pattern) ----
 OUTLINE = 1
 TUBE = [OUTLINE, GOLD_DARK, GOLD, GOLD_LIGHT, GOLD_LIGHT, GOLD, GOLD, GOLD,
         GOLD, GOLD, GOLD, GOLD_DARK, GOLD_DARK, H(ORANGE, 3), H(ORANGE, 2), OUTLINE]
 
 def rail_vertical():
-    """세로 기둥: 가로로 원기둥 명암, 한 칸(16)마다 이음매"""
+    """Vertical pillar: cylinder shading across, a seam every cell (16)"""
     g = new()
     for y in range(16):
         for x in range(16):
             g[y][x] = TUBE[x]
     for x in range(1, 15):
-        g[15][x] = H(ORANGE, 2)                        # 이음매 그림자
+        g[15][x] = H(ORANGE, 2)                        # seam shadow
         g[0][x] = GOLD_LIGHT if 2 <= x <= 10 else g[0][x]
     return g
 
 def rail_horizontal():
-    """가로 받침: 세로로 원기둥 명암, 한 칸마다 이음매"""
+    """Horizontal base: cylinder shading vertically, a seam every cell"""
     g = new()
     for y in range(16):
         for x in range(16):
@@ -237,7 +237,7 @@ def rail_horizontal():
     return g
 
 def rail_corner():
-    """모서리 블록: 위/왼쪽 밝고 아래/오른쪽 어둡게, 가운데 못"""
+    """Corner block: top/left bright, bottom/right dark, a nail in the middle"""
     g = new()
     for y in range(16):
         for x in range(16):
@@ -256,7 +256,7 @@ def rail_corner():
     return g
 
 def rail_cap():
-    """기둥 윗머리: 세로 기둥 + 위쪽을 둥글게 막은 뚜껑"""
+    """Pillar top: vertical pillar + a cap rounding off the top"""
     g = rail_vertical()
     for x in range(16):
         g[0][x] = OUTLINE
@@ -265,7 +265,7 @@ def rail_cap():
     return g
 
 def rail_shadow(left):
-    """기둥 바깥쪽 띠: 기둥에 붙은 쪽이 밝은 차분한 강철색 그림자"""
+    """Band outside the pillar: calm steel-colored shade, bright on the side touching the pillar"""
     g = new()
     ramp = [PATTERN_B, PATTERN_B, PATTERN_B, PATTERN_B, PATTERN_A, PATTERN_A,
             STEEL_DARK, STEEL_DARK, STEEL_DARK, STEEL_DARK, STEEL, STEEL,
@@ -276,9 +276,9 @@ def rail_shadow(left):
     return g
 
 def frame_glyphs():
-    """글자 번호 -> 테두리 그림.  (쓰는 곳: data.c 게임/편집기 화면)
-         u p..q..r s t v    게임판:  u/v 바깥 띠, p 기둥 머리, q 기둥, r/t 아래 모서리, s 받침
-         w x / y z / { | }  미리보기 창: 위 모서리, 옆 기둥, 아래 모서리/받침"""
+    """Glyph number -> border picture.  (used in: data.c game/editor screens)
+         u p..q..r s t v    game board:  u/v outer band, p pillar top, q pillar, r/t bottom corners, s base
+         w x / y z / { | }  preview window: top corners, side pillars, bottom corners/base"""
     vert, horiz, corner = rail_vertical(), rail_horizontal(), rail_corner()
     return {
         ord('p'): rail_cap(), ord('q'): vert, ord('r'): corner, ord('s'): horiz,
@@ -288,8 +288,8 @@ def frame_glyphs():
     }
 
 def box_line(m):
-    """점수판/NEXT 창 이중 테두리.  원본은 바깥쪽에 한 칸 건너 한 점씩 찍은
-       점선이 있는데 256색에서는 지저분해 보여서 뺀다 (이웃이 없는 외딴 점)"""
+    """Double border of the scoreboard/NEXT window.  The original has a dotted line of every other
+       pixel on the outside, which looks messy in 256 colors, so it is removed (isolated pixels with no neighbors)"""
     m = [[m[y][x] and neighbors_on(m, x, y) > 0 for x in range(16)] for y in range(16)]
     g = fill(PANEL_BG)
     for y in range(16):
@@ -300,19 +300,19 @@ def box_line(m):
                 g[y][x] = GOLD_DARK if neighbors_on(m, x, y) >= 2 else PANEL_BG
     return g
 
-FLAG_TILES = [[0xD0 + i for i in range(9)],             # 스테이지 1 지도에 놓인 차례 (9x4)
+FLAG_TILES = [[0xD0 + i for i in range(9)],             # order placed on the stage 1 map (9x4)
               [0xD9 + i for i in range(9)],
               [0xE2 + i for i in range(9)],
               [0xEB + i for i in range(9)]]
-TAEGUK_BOX = (47, 15, 97, 49)                             # 태극이 걸친 픽셀 상자 (x0,y0,x1,y1)
-                                                          # 조각 3..5열 x 1..2행에 위아래 1줄씩 더
+TAEGUK_BOX = (47, 15, 97, 49)                             # pixel box covered by the taegeuk (x0,y0,x1,y1)
+                                                          # tiles cols 3..5 x rows 1..2, plus one line above and below
 
 def flag_all(glyphs):
-    """태극기 36조각을 한 장(144x64)으로 붙여서 한꺼번에 칠한다.
-       조각마다 따로 칠하면 조각 경계에서 이웃 점을 못 봐서 흰 점/파란 점이 섞인다.
-         - 흰 바탕, 검은 괘와 테두리
-         - 태극 상자 안에서 상자 가장자리와 흰 점으로 이어진 곳 = 원 바깥 (흰색)
-         - 원 안: 원본 체크무늬 = 빨강, 검정 = 파랑.  외딴 점은 주변 색으로 정리"""
+    """Joins the 36 Taegukgi tiles into one sheet (144x64) and colors them all at once.
+       Coloring each tile separately can't see neighbor pixels at tile edges, so white/blue dots get mixed in.
+         - white background, black trigrams and border
+         - inside the taegeuk box, areas connected by white pixels to the box edge = outside the circle (white)
+         - inside the circle: original checkerboard = red, black = blue.  Isolated pixels take the surrounding color"""
     W, Hh = 144, 64
     M = [[0] * W for _ in range(Hh)]
     for r, row in enumerate(FLAG_TILES):
@@ -334,7 +334,7 @@ def flag_all(glyphs):
     def at(x, y):
         return M[y][x] if 0 <= x < W and 0 <= y < Hh else 1
 
-    color = {}                                            # 원 안: 'R' 또는 'B'
+    color = {}                                            # inside the circle: 'R' or 'B'
     for y in range(y0, y1):
         for x in range(x0, x1):
             if (x, y) in outside:
@@ -342,7 +342,7 @@ def flag_all(glyphs):
             v = M[y][x]
             diff = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if at(x + dx, y + dy) != v)
             color[(x, y)] = 'R' if diff >= 3 else ('B' if not v else '?')
-    for _ in range(2):                                    # 외딴 점 정리: 주변 5x5 다수결
+    for _ in range(2):                                    # clean up isolated pixels: 5x5 majority vote
         nxt = {}
         for (x, y), cl in color.items():
             n = {'R': 0, 'B': 0}
@@ -378,17 +378,17 @@ def flag_all(glyphs):
             out[code] = g
     return out
 
-DROP_CX, DROP_CY, DROP_R = 7.5, 8.0, 6.3                  # 물방울/거품이 같이 쓰는 동그라미
+DROP_CX, DROP_CY, DROP_R = 7.5, 8.0, 6.3                  # circle shared by water drop/bubble
 
 def drop_disk():
-    """16x16 안의 동그라미 (True = 안쪽)"""
+    """Circle within 16x16 (True = inside)"""
     return [[((x + 0.5 - DROP_CX) ** 2 + (y + 0.5 - DROP_CY) ** 2) ** 0.5 <= DROP_R
              for x in range(16)] for y in range(16)]
 
 def water_drop():
-    """물방울: 동그랗고 투명한 방울.
-       왼쪽 위에서 빛이 들어와 흰 하이라이트, 오른쪽 아래 가장자리는 짙고
-       바닥 안쪽에는 빛이 모인 밝은 반사"""
+    """Water drop: a round, transparent drop.
+       Light comes in from the top left giving a white highlight, the bottom-right edge is dark,
+       and inside the bottom is a bright reflection where light gathers"""
     g = fill(PANEL_BG)
     disk = drop_disk()
     for y in range(16):
@@ -398,19 +398,19 @@ def water_drop():
             px, py = x + 0.5, y + 0.5
             dd = ((px - DROP_CX) ** 2 + (py - DROP_CY) ** 2) ** 0.5
             light = ((px - 5.5) ** 2 + (py - 6.0) ** 2) ** 0.5
-            sh = 10 - light * 0.55                         # 빛 쪽이 밝게, 부드럽게
-            if DROP_R - dd < 1.2:                          # 가장자리
+            sh = 10 - light * 0.55                         # brighter toward the light, smoothly
+            if DROP_R - dd < 1.2:                          # edge
                 sh = 5 if (px + py > DROP_CX + DROP_CY) else 8
             g[y][x] = H(CYAN, int(round(max(sh, 4))))
-    for x, y in ((4, 4), (5, 4), (4, 5), (3, 5), (3, 6)):  # 하이라이트
+    for x, y in ((4, 4), (5, 4), (4, 5), (3, 5), (3, 6)):  # highlight
         g[y][x] = 15
-    for x, y in ((9, 12), (10, 11), (11, 10)):             # 바닥 안쪽 반사
+    for x, y in ((9, 12), (10, 11), (11, 10)):             # reflection inside the bottom
         g[y][x] = H(CYAN, 11)
     return g
 
 def water_bubble():
-    """빈 물방울(거품): 채워진 물방울과 같은 동그라미의 가장자리만 테로 그리고,
-       속은 테 안쪽만 살짝 비치게, 왼쪽 위에 흰 반사"""
+    """Empty water drop (bubble): only the edge of the same circle as the filled drop is drawn as a rim,
+       the inside shows faintly just inside the rim, white reflection at the top left"""
     g = fill(PANEL_BG)
     disk = drop_disk()
     def inside(x, y):
@@ -424,8 +424,8 @@ def water_bubble():
                 g[y][x] = H(CYAN, 9 if (x < DROP_CX and y < DROP_CY) else 6)
             elif disk[y][x] and any(ring[y + dy][x + dx]
                                     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                g[y][x] = H(BLUE, 2)                       # 테 안쪽만 살짝 비친다
-    for x, y in ((4, 4), (5, 4), (4, 5), (3, 5), (3, 6)):  # 물방울과 같은 자리 반사
+                g[y][x] = H(BLUE, 2)                       # faintly shows just inside the rim
+    for x, y in ((4, 4), (5, 4), (4, 5), (3, 5), (3, 6)):  # reflection at the same place as the water drop
         g[y][x] = 15
     return g
 
@@ -439,17 +439,17 @@ def build(glyphs):
 
     block_hue = [None, RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE]
     for k in range(1, 8):
-        put(k, gem(glyphs[k], block_hue[k], lift=1))            # 떨어지는 블록
-        put(0x60 + k, gem(glyphs[0x60 + k], block_hue[k]))       # 굳은 블록
+        put(k, gem(glyphs[k], block_hue[k], lift=1))            # falling block
+        put(0x60 + k, gem(glyphs[0x60 + k], block_hue[k]))       # settled block
 
     for c, hue in ((0x68, PINK), (0x69, GREEN), (0x6A, CYAN), (0x6B, BLUE), (0x6C, PURPLE)):
         put(c, gem(glyphs[c], hue, lift=-1))
     g = gem(glyphs[0x6D], ORANGE, lift=-2)
     put(0x6D, g)
-    put(0x6E, gem(glyphs[0x6E], YELLOW, lift=-1))               # 아이템 벽돌
+    put(0x6E, gem(glyphs[0x6E], YELLOW, lift=-1))               # item brick
 
-    # 첫 화면 로고용 무지개 벽돌 (원본에서 비어 있던 0x97..0x9E).
-    # 모양은 로고 글자 'e'(0x65) 와 같고 색만 다르다 - menu.c 가 글자마다 바꿔 찍는다
+    # Rainbow bricks for the title logo (0x97..0x9E, empty in the original).
+    # Same shape as the logo letter 'e' (0x65), only the color differs - menu.c draws them per letter
     for i, hue in enumerate((RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE, PINK)):
         put(0x97 + i, gem(glyphs[0x65], hue, lift=1))
 
@@ -477,7 +477,7 @@ def build(glyphs):
                     g[y][x] = H(hue, s + (1 if x + y < 14 else 0))
         put(0x12 + i, g)
 
-    for c in (0x1A, 0x95):                                        # 레이저
+    for c in (0x1A, 0x95):                                        # laser
         m = glyphs[c]
         g = fill(BOARD_BG if c == 0x1A else PANEL_BG)
         rows = [y for y in range(16) if any(m[y])]
@@ -492,7 +492,7 @@ def build(glyphs):
                     g[rows[-1] + 1][x] = H(CYAN, 3)
         put(c, g)
 
-    for c in range(0x1B, 0x20):                                   # 폭발
+    for c in range(0x1B, 0x20):                                   # explosion
         m = glyphs[c]
         g = fill(BOARD_BG)
         for y in range(16):
@@ -504,9 +504,9 @@ def build(glyphs):
                     g[y][x] = H(RED, 3)
         put(c, g)
 
-    for c in range(0x22, 0x28):                                   # 반짝임
+    for c in range(0x22, 0x28):                                   # sparkle
         put(c, sprite(glyphs[c], PINK, BOARD_BG, lift=1))
-    for c in range(0x28, 0x2D):                                   # 로켓 고리
+    for c in range(0x28, 0x2D):                                   # rocket ring
         put(c, sprite(glyphs[c], ORANGE, BOARD_BG, lift=1))
     put(0x2D, text(glyphs[0x2D], YELLOW, ORANGE))
     put(0x2E, text(glyphs[0x2E], YELLOW, ORANGE))
@@ -521,14 +521,14 @@ def build(glyphs):
     for c in range(0x41, 0x5B):
         put(c, text(glyphs[c], YELLOW, ORANGE))
 
-    for c, g in frame_glyphs().items():                         # 게임판/미리보기 창 테두리
+    for c, g in frame_glyphs().items():                         # game board/preview window border
         put(c, g)
     for c in range(0x80, 0x8B):
         put(c, box_line(glyphs[c]))
 
-    put(0x8B, water_bubble())                                    # 꺼진 등 / 목숨 잃을 때 빈칸
-    put(0x8C, water_drop())                                      # 켜진 등 / 목숨 잃을 때 찬 칸
-    put(0x8D, sprite(glyphs[0x8D], RED, PANEL_BG, lift=1))       # 목숨
+    put(0x8B, water_bubble())                                    # lamp off / empty cell on losing a life
+    put(0x8C, water_drop())                                      # lamp on / filled cell on losing a life
+    put(0x8D, sprite(glyphs[0x8D], RED, PANEL_BG, lift=1))       # life
 
     for c, g in flag_all(glyphs).items():
         put(c, g)
@@ -538,11 +538,11 @@ def build(glyphs):
     for i, c in enumerate(range(0xF5, 0xFD)):
         put(c, sprite(glyphs[c], rainbow[i], BOARD_BG, lift=1))
 
-    for i, c in enumerate(range(0xFD, 0x100)):                    # 메뉴 화살표
+    for i, c in enumerate(range(0xFD, 0x100)):                    # menu arrow
         put(c, sprite(glyphs[c], [YELLOW, ORANGE, RED][i], PANEL_BG, lift=1))
     return spr
 
-# ---------------------------------------------------------------- 저장 ------
+# ---------------------------------------------------------------- save ------
 def save(path, spr):
     with open(path, 'wb') as f:
         f.write(b'KOR256S\0')
@@ -552,10 +552,10 @@ def save(path, spr):
             for y in range(16):
                 f.write(bytes(spr[c][y]))
 
-# ---------------------------------------------------------------- 미리보기 ---
+# ---------------------------------------------------------------- preview ---
 def read_screens(data_c, defines=('KOREAVGA',)):
-    """data.c 의 화면 문자열을 읽는다.  #ifdef/#ifndef/#else/#endif 와 문자열
-       #define 은 KOREAVGA.EXE 로 빌드할 때처럼 풀어서 본다."""
+    """Reads the screen strings from data.c.  #ifdef/#ifndef/#else/#endif and string
+       #defines are resolved as when building KOREAVGA.EXE."""
     lines, macros, keep = [], {}, [True]
     for line in open(data_c, encoding='utf-8').read().splitlines():
         t = line.strip()
@@ -582,13 +582,13 @@ def read_screens(data_c, defines=('KOREAVGA',)):
     for name in ('menu_screen', 'editor_screen', 'play_screen'):
         body = re.search(name + r'\[25\]\[41\] = \{(.*?)\};', src, re.S).group(1)
         rows = []
-        for line in body.splitlines():                 # 한 줄 = 화면 한 행
+        for line in body.splitlines():                 # one line = one screen row
             for k, v in macros.items():
                 line = re.sub(r'\b%s\b' % k, lambda _m, v=v: v, line)
             lits = re.findall(r'"((?:[^"\\]|\\.)*)"', line.split('/*')[0])
             if not lits:
                 continue
-            lit = ''.join(lits)                        # 이어 붙인 문자열 상수
+            lit = ''.join(lits)                        # concatenated string constants
             out = bytearray()
             i = 0
             while i < len(lit):

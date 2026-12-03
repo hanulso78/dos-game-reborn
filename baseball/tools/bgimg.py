@@ -1,5 +1,5 @@
-# 배경 그림 (CGA 값 0..3 의 2차원 배열) 을 EXE 자료에서 바로 푼다
-#   BIG[id] : 0c72:id 에서 208x152 (화면 0,48 자리),  SMALL[id]: 0020:id 에서 104x152 (화면 216,48)
+# Unpacks background pictures (2-D arrays of CGA values 0..3) directly from the EXE data
+#   BIG[id] : 208x152 from 0c72:id (screen position 0,48),  SMALL[id]: 104x152 from 0020:id (screen 216,48)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('BBGAME', 'ball')

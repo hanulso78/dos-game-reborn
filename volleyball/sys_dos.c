@@ -1,16 +1,16 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼
+ *  sys_dos.c  -  DOS (djgpp) platform
  * ----------------------------------------------------------------------------
- *  화면    원본은 CGA 320x200 4 색(B800)에 바로 그렸다.  여기서는 VGA 모드 13h 를
- *          켜고 수직 귀선마다 cga[] 를 풀어 보여 준다 (색은 BGI CGAC3: 검정/청록/
- *          자홍/밝은 회색).  AVVGA 판은 vga.c 가 256 색 화면을 새로 합성한다.
- *  자판    메뉴에서는 도스 int 21h (kbhit 0Bh / getch 07h) 와 BIOS int 16h.
- *          경기 중에는 원본처럼 인터럽트 9 를 걸고 kbd_isr() 로 스캔코드를 넘긴다.
- *  조이스틱 포트 201h, 쥐 int 33h, 스피커 PIT 채널 2 - 원본과 같은 하드웨어.
- *  음악    -DAVMUSIC 일 때만: 애드립 배경음악 (avmusic.c, 지금 빌드에는 넣지 않는다).
- *          메뉴 = AVTITLE, 경기 중 = AVPLAY,
- *          누가 이겨 경기가 끝나면 AVWIN 한 번.  메뉴의 Sound Off 를 따른다.
- *          틀마다, 그리고 키를 기다리는 동안에도 music_poll().
+ *  Screen    The original drew directly to CGA 320x200 4 colors (B800).  Here VGA mode 13h is
+ *          set and cga[] is unpacked and shown at every vertical retrace (colors are BGI CGAC3: black/cyan/
+ *          magenta/light gray).  For the AVVGA version, vga.c composes a new 256-color screen.
+ *  Keyboard  In the menu, DOS int 21h (kbhit 0Bh / getch 07h) and BIOS int 16h.
+ *          During a match, interrupt 9 is hooked as in the original and scan codes go to kbd_isr().
+ *  Joystick port 201h, mouse int 33h, speaker PIT channel 2 - same hardware as the original.
+ *  Music   Only with -DAVMUSIC: AdLib background music (avmusic.c, not in the current build).
+ *          Menu = AVTITLE, in match = AVPLAY,
+ *          AVWIN once when someone wins and the match ends.  Follows Sound Off in the menu.
+ *          music_poll() every frame, and also while waiting for a key.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,7 +27,7 @@
 #ifdef AVVGA
 #include "vga.h"
 #endif
-#ifdef AVMUSIC                           /* 배경음악 (지금은 넣지 않는다: 사용자 요청) */
+#ifdef AVMUSIC                           /* background music (left out for now: user request) */
 #include "avmusic.h"
 #endif
 
@@ -38,12 +38,12 @@ static int gfx, kbd_on;
 static FILE *dat;
 static _go32_dpmi_seginfo old_int9, new_int9;
 
-/* ---- 화면 ------------------------------------------------------------------ */
+/* ---- Screen ---------------------------------------------------------------- */
 static u8 frame[64000];
 
-/* ---- 시험 모드: AVTEST=파일 (tools/dosshot.py) ------------------------------
- * 줄: "<틀> ch <16진>" 키, "<틀> sc <16진>" 스캔코드, "<틀> shot <이름>" 화면을 이름.BMP 로,
- *     "<틀> quit" 끝.  틀 = vsync 횟수 (hosttest 와 같다) */
+/* ---- Test mode: AVTEST=file (tools/dosshot.py) ------------------------------
+ * Lines: "<frame> ch <hex>" key, "<frame> sc <hex>" scan code, "<frame> shot <name>" screen to name.BMP,
+ *     "<frame> quit" ends.  frame = vsync count (same as hosttest) */
 static int tst, tframe, tnk, tik;
 static struct { int f, v; char t; char name[9]; } tq[4096];
 
@@ -143,7 +143,7 @@ static void set_palette(void)
         outportb(0x3c9, vga_pal[i]);
 }
 #else
-/* CGA 메모리를 VGA 에 (바뀐 줄만) */
+/* CGA memory to VGA (changed rows only) */
 static u8 shown[0x4000];
 static int shown_valid;
 
@@ -185,11 +185,11 @@ static void set_palette(void)
 static void test_frame(void);
 
 #ifdef AVMUSIC
-static int win_pending;                 /* 누가 이겨 끝났다: 팡파르 한 번 */
+static int win_pending;                 /* someone won and it ended: fanfare once */
 
 static void music_tick(void)
 {
-    music_mute(MENU_CUR(3) == 1);       /* 메뉴 "Sound Off" */
+    music_mute(MENU_CUR(3) == 1);       /* menu "Sound Off" */
     music_want(kbd_on ? MUS_PLAY : win_pending ? MUS_WIN : MUS_TITLE);
     if (!music_poll() && win_pending && !kbd_on)
         win_pending = 0;
@@ -229,7 +229,7 @@ void sys_setmode(int mode)
     }
 }
 
-/* ---- 자판 ------------------------------------------------------------------ */
+/* ---- Keyboard -------------------------------------------------------------- */
 int sys_kbhit(void)
 {
     __dpmi_regs r;
@@ -246,7 +246,7 @@ int sys_getch(void)
     __dpmi_regs r;
     if (tst)
         return tkey_pop() & 0xff;
-    while (!sys_kbhit())                /* 기다리는 동안에도 음악 */
+    while (!sys_kbhit())                /* music while waiting too */
         MUSIC();
     memset(&r, 0, sizeof r);
     r.h.ah = 0x07;
@@ -259,7 +259,7 @@ int sys_bioskey(void)
     __dpmi_regs r;
     if (tst)
         return tkey_pop();
-    for (;;) {                          /* int 16h 1: 키가 있나 (기다리는 동안 음악) */
+    for (;;) {                          /* int 16h 1: is there a key (music while waiting) */
         memset(&r, 0, sizeof r);
         r.h.ah = 0x01;
         __dpmi_int(0x16, &r);
@@ -293,7 +293,7 @@ void sys_hook_kbd(int on)
         kbd_on = 1;
     } else if (!on && kbd_on) {
 #ifdef AVMUSIC
-        {                               /* 점수로 끝났나 (15 점 이상, 2 점 차) */
+        {                               /* did it end on points (15 or more, lead of 2) */
             int a = SCORE(0), b = SCORE(1);
             win_pending = (a > 14 && a - b > 1) || (b > 14 && b - a > 1);
         }
@@ -304,7 +304,7 @@ void sys_hook_kbd(int on)
     }
 }
 
-/* ---- 그 밖의 하드웨어 --------------------------------------------------------- */
+/* ---- Other hardware -------------------------------------------------------- */
 u8 sys_inportb(u16 port) { return inportb(port); }
 void sys_outportb(u16 port, u8 v) { outportb(port, v); }
 
@@ -328,7 +328,7 @@ int sys_equip(void)
     return r.x.ax;
 }
 
-/* 터보 C sound()/nosound() 와 같게 */
+/* same as Turbo C sound()/nosound() */
 void sys_sound(unsigned hz)
 {
     unsigned d;

@@ -1,15 +1,15 @@
 /* ============================================================================
- *  hosttest.c  -  옮긴 C(skbcode.c)를 PC(mingw)에서 돌리는 대조 시험판
+ *  hosttest.c  -  comparison test build running the translated C (skbcode.c) on the PC (mingw)
  * ----------------------------------------------------------------------------
- *  tools/emu.py 와 똑같은 규칙으로 BIOS/DOS 를 흉내 낸다:
- *    - 시계(int 1Ah AH=0)는 읽을 때마다 한 틱
- *    - 키는 목록에서: (기다릴 폴 수, 키).  int 16h AH=1 이 "없음"을 그만큼 돌려준 뒤 낸다
- *    - 게임이 BIOS 자판 버퍼를 비우면(0:041C 쓰기) 들여다본 키를 버린다
- *    - 파일은 게임 폴더에서 읽기만 한다 (쓰기는 메모리 안에서만)
- *  인터럽트마다 레지스터를, 키 입력 때마다 메모리 CRC 를 기록한다 (emu.py 와 같은 형식)
+ *  Emulates BIOS/DOS with exactly the same rules as tools/emu.py:
+ *    - the clock (int 1Ah AH=0) advances one tick per read
+ *    - keys come from a list: (polls to wait, key).  Given after int 16h AH=1 has returned "none" that many times
+ *    - when the game empties the BIOS keyboard buffer (write to 0:041C) the peeked key is discarded
+ *    - files are only read from the game folder (writes stay in memory)
+ *  Logs the registers on every interrupt and a memory CRC on every key input (same format as emu.py)
  *
- *  hosttest 기록파일 모드(c/t) 키목록파일 [게임폴더]
- *     키목록: 줄마다 "기다릴폴수 키값(16진)"
+ *  hosttest logfile mode(c/t) keylistfile [gamefolder]
+ *     key list: per line "polls_to_wait key_value(hex)"
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +22,7 @@
 static const char *shotdir;
 static int nshot;
 
-/* 개선판 화면을 BMP 로 (키를 기다릴 때마다) */
+/* Remaster screen to BMP (every time a key is awaited) */
 static void vga_shot(void)
 {
     static uint8_t buf[64000];
@@ -71,7 +71,7 @@ static FILE *trace;
 static unsigned long nint, dumpat;
 static const char *gamedir = ".";
 
-/* ---- 키 ---- */
+/* ---- Keys ---- */
 static int nkeys, kp;
 static unsigned kwait[4096], kval[4096];
 static unsigned waitcnt, polls;
@@ -79,13 +79,13 @@ static int peeked, ext = -1;
 static char answers[2];
 static int nans;
 
-/* ---- 시계, 포트 ---- */
+/* ---- Clock, ports ---- */
 static uint32_t ticks;
 static uint8_t port61;
 static uint8_t vmode = 3;
 static int row, col;
 
-/* ---- 파일 ---- */
+/* ---- Files ---- */
 typedef struct {
     int used;
     uint8_t *data;
@@ -130,7 +130,7 @@ static int peek_key(int blocking)
 {
     if (kp >= nkeys)
         return -1;
-    if (kwait[kp] == 0xFFFFFFFFu)           /* 막고 읽을 때만 내는 키 */
+    if (kwait[kp] == 0xFFFFFFFFu)           /* key given only on a blocking read */
         return blocking ? (int)kval[kp] : -1;
     if (waitcnt < kwait[kp]) {
         waitcnt++;
@@ -203,7 +203,7 @@ void int16(void)
 
     trace_int(0x16);
 #ifdef SKBVGA
-    {   /* SKBSHOTPOLL=N: 들여다보기 N 번마다 화면도 */
+    {   /* SKBSHOTPOLL=N: a screen every N peeks too */
         static long every = -1, cnt;
         if (every < 0)
             every = getenv("SKBSHOTPOLL") ? atol(getenv("SKBSHOTPOLL")) : 0;
@@ -240,7 +240,7 @@ void int1a(void)
 {
     trace_int(0x1A);
 #ifdef SKBVGA
-    {   /* SKBSHOTTICK=N: 시계 읽기 N 번마다 화면도 */
+    {   /* SKBSHOTTICK=N: a screen every N clock reads too */
         static long every = -1, cnt;
         if (every < 0)
             every = getenv("SKBSHOTTICK") ? atol(getenv("SKBSHOTTICK")) : 0;
@@ -322,7 +322,7 @@ void int21(void)
         FILE *fp = NULL;
         long len = 0;
         uint8_t *data = NULL;
-        {   /* 도스 8.3: 이름 8 자, 확장자 3 자로 자른다 */
+        {   /* DOS 8.3: cut the name to 8 chars, the extension to 3 */
             char b[16], *q = b, *dot = strchr(nm, '.');
             int n = 0;
             while (nm[n] && nm[n] != '.' && n < 8)

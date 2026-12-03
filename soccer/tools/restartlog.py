@@ -1,5 +1,5 @@
-# 실외 재개(공 놓기) 루틴 03ab:25ad 가 불릴 때 틱, 재개 종류 [253c], 공 자리를 적는다
-#   SOCGAME=out python tools/restartlog.py 대본.txt 끝틱 [주소16진=25ad] [종류주소16진=253c]
+# Logs tick, restart kind [253c] and ball position whenever the outdoor restart (ball placement) routine 03ab:25ad is called
+#   SOCGAME=out python tools/restartlog.py script.txt endtick [addresshex=25ad] [kindaddresshex=253c]
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image, cover

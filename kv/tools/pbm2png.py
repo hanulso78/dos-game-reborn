@@ -1,4 +1,4 @@
-# 시험 빌드가 저장한 640x200 PBM 들을 한 장의 PNG 로 (줄 두 배)
+# Combines the 640x200 PBMs saved by the test build into one PNG (lines doubled)
 import sys
 from PIL import Image
 names = sys.argv[2:]

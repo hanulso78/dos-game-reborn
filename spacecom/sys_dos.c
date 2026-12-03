@@ -1,15 +1,15 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 옮긴 Space Commanders 를 진짜 PC 에서 돌린다
+ *  sys_dos.c  -  DOS (djgpp) platform: runs the translated Space Commanders on a real PC
  * ----------------------------------------------------------------------------
- *  화면    원판은 CGA 모드 4 (색) / 5 (흑백) 320x200 4색.  원판판(SC.EXE)은 진짜 모드 4/5 로
- *          M[B8000] 을 옮겨 보이고, 256색판(SCVGA.EXE)은 모드 13h 에 scvga.c 가 그린 것을 보인다.
- *  시계    원판은 PIT 0 을 910Hz 로 돌려 자기 int 8 로 센다.  옮긴 코드는 폴 지점에서 틱을
- *          흘리는데, 실제 1/910.8 초가 지났을 때만 허락한다 (plat_due, uclock).
- *  자판    IRQ1 을 직접 받아 스캔 코드(누름/뗌)를 모아 두었다가 폴 지점에서 게임의 int 9 로.
- *          Ctrl+Q : 바로 끝 (원판의 Ctrl+C 는 게임 끝 -> 메뉴).
- *  소리    스피커 (포트 42h/43h/61h 채널 2).  시험 모드이거나 SCNOSND=1 이면 끈다.
- *  시험    SCTEST=대본 : "틱 +키 [누름틱]" / "틱 스캔16진" / "틱 shot 이름" / "틱 quit"
- *          (시간을 맞추지 않고 빨리 돈다 -> 호스트 시험판과 같은 결과)
+ *  Screen   The original uses CGA mode 4 (color) / 5 (monochrome) 320x200 4 colors.  The original build (SC.EXE) shows
+ *           M[B8000] in a real mode 4/5, and the 256-color build (SCVGA.EXE) shows what scvga.c drew in mode 13h.
+ *  Clock    The original runs PIT 0 at 910Hz and counts in its own int 8.  The translated code advances ticks at
+ *           poll points, but only allows it when a real 1/910.8 s has passed (plat_due, uclock).
+ *  Keyboard Takes IRQ1 directly, collects scan codes (press/release), and passes them to the game's int 9 at poll points.
+ *           Ctrl+Q : quit immediately (the original's Ctrl+C is end game -> menu).
+ *  Sound    Speaker (ports 42h/43h/61h, channel 2).  Off in test mode or with SCNOSND=1.
+ *  Test     SCTEST=script : "tick +key [hold ticks]" / "tick scan-hex" / "tick shot name" / "tick quit"
+ *           (runs fast without timing -> same results as the host test build)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,7 +28,7 @@
 #include "scvga.h"
 #endif
 
-static int gfx;                 /* 0 글자, 4/5 CGA, 0x13 VGA */
+static int gfx;                 /* 0 text, 4/5 CGA, 0x13 VGA */
 static uint8_t vbuf[64000];
 static uclock_t t0, t_run0, last_present;
 static long st_pres, st_behind;
@@ -41,7 +41,7 @@ static uint8_t shown_color = 0xFF;
 
 #define TICK_UC(n) ((uclock_t)((double)(n) * UCLOCKS_PER_SEC / SC_HZ))
 
-/* ---- 자판 IRQ1 ---------------------------------------------------------------- */
+/* ---- Keyboard IRQ1 ---------------------------------------------------------------- */
 #define KQ 256
 static volatile uint8_t kq[KQ];
 static volatile unsigned kq_head, kq_tail;
@@ -94,15 +94,15 @@ static void kb_remove(void)
     _go32_dpmi_free_iret_wrapper(&new_kb);
     kb_on = 0;
     _farpokew(_dos_ds, 0x41A, _farpeekw(_dos_ds, 0x41C));
-    /* 원판이 켜 둔 Scroll Lock 등은 BIOS 가 모르므로 불빛만 끈다 */
+    /* the BIOS does not know about Scroll Lock etc. turned on by the original, so just turn off the lights */
     _farpokeb(_dos_ds, 0x417, (uint8_t)(_farpeekb(_dos_ds, 0x417) & 0x8F));
 }
 
-/* ---- 시험 대본 ------------------------------------------------------------------ */
-static int test_on, real_test;       /* real_test: 대본을 쓰되 시간은 실제로 (SCREAL=1, 속도 재기) */
+/* ---- Test script ------------------------------------------------------------------ */
+static int test_on, real_test;       /* real_test: use the script but in real time (SCREAL=1, speed measurement) */
 static struct {
     uint32_t t;
-    int what;           /* 'k' 키, 's' 찍기, 'q' 끝 */
+    int what;           /* 'k' key, 's' shot, 'q' quit */
     int sc;
     char name[16];
 } tev[8192];
@@ -175,7 +175,7 @@ static void test_init(const char *fn)
     test_on = 1;
 }
 
-/* ---- 화면 ----------------------------------------------------------------------- */
+/* ---- Screen ----------------------------------------------------------------------- */
 static void bios_mode(int m)
 {
     __dpmi_regs r;
@@ -255,7 +255,7 @@ static void present(void)
         shown_color = sc_cga_color;
     }
 #ifndef SCVGA
-    /* 바뀐 80 바이트 토막만 옮긴다 (cpu.h MWB 가 표시): 화면 메모리 쓰기는 ISA 에서 느리다 */
+    /* copy only the changed 80-byte chunks (marked by MWB in cpu.h): video memory writes are slow on ISA */
     {
         int k, any = 0;
         for (k = 0; k < 205; k++) {
@@ -351,7 +351,7 @@ static void save_bmp(const char *name)
     fclose(f);
 }
 
-/* ---- 플랫폼 ---------------------------------------------------------------------- */
+/* ---- Platform ---------------------------------------------------------------------- */
 static void leave(int code)
 {
     text_mode();
@@ -379,7 +379,7 @@ int plat_due(uint32_t tick)
         leave(0);
     want = t0 + TICK_UC(tick);
     now = uclock();
-    if (now > want + UCLOCKS_PER_SEC / 4) {        /* 너무 뒤처짐: 기준을 다시 잡는다 */
+    if (now > want + UCLOCKS_PER_SEC / 4) {        /* too far behind: reset the reference */
         st_behind++;
         t0 = now - TICK_UC(tick);
         return 1;
@@ -387,7 +387,7 @@ int plat_due(uint32_t tick)
     return now >= want;
 }
 
-/* 화면은 1/70 초쯤마다 (바뀐 것이 없어 안 보였어도 그 안에는 다시 보지 않는다) */
+/* The screen about every 1/70 s (even if nothing was shown because nothing changed, do not look again within that time) */
 static void maybe_present(void)
 {
     static uclock_t last_try;
@@ -446,7 +446,7 @@ void plat_sound(uint16_t port, uint8_t v)
     if (no_sound)
         return;
     if (port == 0x43 && (v & 0xC0) != 0x80)
-        return;                 /* 채널 2 만 */
+        return;                 /* channel 2 only */
     outportb(port, v);
 }
 
@@ -467,7 +467,7 @@ void plat_delay(uint32_t cycles)
     do
         maybe_present();
     while (uclock() < want);
-    /* 기다린 만큼 원판 시계도 흐르지 않았던 셈: 틱 기준을 옮기지 않는다 (원판도 이 동안 틱이 흘렀다) */
+    /* the original clock did not run during the wait either: do not move the tick reference (ticks passed in the original too during this time) */
 }
 
 void plat_bios_text(uint8_t ah, uint8_t al, uint16_t dx)
@@ -513,7 +513,7 @@ int main(int argc, char **argv)
         printf("SCVGA.DAT not found - running with CGA colours\n");
 #endif
     if (!test_on)
-        bios_mode(3);               /* 깨끗한 글자 화면에서 "색 모니터?" 물음 */
+        bios_mode(3);               /* "color monitor?" question on a clean text screen */
     kb_install();
     t_run0 = t0 = uclock();
     sc_init();

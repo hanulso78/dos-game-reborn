@@ -1,4 +1,4 @@
-# 그림 일부를 확대해 10점 격자와 좌표를 그린다:  python tools/gridview.py 화면 x0 y0 x1 y1 [배율] [출력]
+# Enlarges part of a picture and draws a 10-pixel grid with coordinates:  python tools/gridview.py screen x0 y0 x1 y1 [scale] [output]
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageDraw

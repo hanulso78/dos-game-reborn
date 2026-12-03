@@ -1,18 +1,18 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 원본이 하드웨어를 만지던 곳
+ *  sys_dos.c  -  DOS (djgpp) platform: where the original touched the hardware
  * ----------------------------------------------------------------------------
- *  화면    원본은 CGA 320x200 4 색(B800)에 바로 그렸다.  cga[] 를 VGA 모드 13h 로
- *          풀어 보여 준다.  색은 흉내 낸 CGA 색 선택 레지스터(3D9)를 따른다
- *          (로더의 int 10h 0Bh 도 여기로 온다).
- *  자판    인터럽트 9 를 게임이 걸면 보호 모드 처리기에서 포트 60h 를 읽어
- *          kbd_isr() 로 넘긴다 (원본 0E48).
- *  타이머  인터럽트 8 에 이어 건다(chain).  게임이 걸었을 때는 timer_isr()
- *          (원본 0397: 스피커 펄스, 소리 한 걸음)를 부른다.  게임은 PIT 0 의
- *          속도를 바꾸므로 BIOS 시계도 따라 빨라지지만, 난수가 쓰는 BIOS 틱은
- *          원본처럼 게임이 타이머를 건 순간의 값으로 멈춰 보인다.
- *  스피커  PIT 채널 2, 포트 61h, PIT 채널 0 속도는 실제 포트로 보낸다.
- *  빠르기  원본의 빈 고리(023F: 100 번 도는 고리 한 단위)와 일의 양(그린 수 x 5
- *          단위)을 XT 의 시간으로 바꿔 기다린다.  한 단위 = xt_unit_us / speed.
+ *  Screen  the original drew directly in CGA 320x200 4 colors (B800).  cga[] is expanded to VGA mode 13h
+ *          and shown.  Colors follow the emulated CGA color select register (3D9)
+ *          (the loader's int 10h 0Bh also lands here).
+ *  Keys    when the game hooks interrupt 9, the protected-mode handler reads port 60h
+ *          and passes it to kbd_isr() (original 0E48).
+ *  Timer   chained onto interrupt 8.  When the game has hooked it, timer_isr()
+ *          (original 0397: speaker pulse, one sound step) is called.  The game changes the PIT 0
+ *          rate, so the BIOS clock speeds up too, but the BIOS tick used for random numbers
+ *          appears frozen at the value from when the game hooked the timer, as in the original.
+ *  Speaker PIT channel 2, port 61h and the PIT channel 0 rate go to the real ports.
+ *  Speed   the original's empty loops (023F: one unit = a loop of 100 iterations) and amount of work (number drawn x 5
+ *          units) are converted to XT time and waited out.  One unit = xt_unit_us / speed.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,7 +46,7 @@ static volatile int kbd_on, tmr_on, game_tmr;
 static volatile u8 last_sc;
 static u8 frozen_tick;
 
-/* ---- 흉내 낸 CGA 레지스터 ---------------------------------------------------- */
+/* ---- emulated CGA registers ---------------------------------------------------- */
 static u8 cga_mode = 0x0a, cga_colsel = 0x30, bios_pal = 0x30;
 static int pal_dirty = 1;
 
@@ -54,23 +54,23 @@ static int pal_dirty = 1;
 static volatile u32 pit0_div = 65536;
 static int pit0_hi;
 static u8 pit0_lo;
-volatile u32 pit_clock;                 /* 지금까지 흐른 PIT 클록 (1193182 Hz) */
+volatile u32 pit_clock;                 /* PIT clocks elapsed so far (1193182 Hz) */
 
-/* ---- 시간 -------------------------------------------------------------------
- * CPU 빠르기와 상관없이 일정한 빠르기: PIT 채널 0 을 시계로 쓴다.
- * 게임은 채널 0 을 모드 3 (0x36) 으로 두는데, 모드 3 은 카운터가 두 번씩 내려가 읽기가
- * 번거로워 하드웨어에는 모드 2 (0x34) 로 보낸다 (인터럽트 주기는 같다).
- * 지금 시각 = 인터럽트마다 더한 클록 + 이번 주기 안에서 흐른 카운트.
+/* ---- time -------------------------------------------------------------------
+ * Constant speed regardless of CPU speed: PIT channel 0 is used as the clock.
+ * The game sets channel 0 to mode 3 (0x36), but in mode 3 the counter counts down twice, making reads
+ * awkward, so mode 2 (0x34) is sent to the hardware (same interrupt period).
+ * Current time = clocks added at each interrupt + counts elapsed within this period.
  */
 static u32 pit_now(void)
 {
     u32 c, cnt, div, el;
     u8 lo, hi, irr;
     disable();
-    outportb(0x43, 0x00);               /* 채널 0 카운터 잡기 */
+    outportb(0x43, 0x00);               /* latch channel 0 counter */
     lo = inportb(0x40);
     hi = inportb(0x40);
-    outportb(0x20, 0x0a);               /* PIC IRR: 아직 처리 안 된 인터럽트 0? */
+    outportb(0x20, 0x0a);               /* PIC IRR: interrupt 0 not yet serviced? */
     irr = inportb(0x20);
     c = pit_clock;
     div = pit0_div;
@@ -79,7 +79,7 @@ static u32 pit_now(void)
     if (cnt == 0 || cnt > div)
         cnt = div;
     el = div - cnt;
-    if ((irr & 1) && el < div / 2)      /* 한 바퀴 돌았는데 아직 더하지 않았다 */
+    if ((irr & 1) && el < div / 2)      /* wrapped around but not yet added */
         el += div;
     return c + el;
 }
@@ -97,7 +97,7 @@ void sys_wait_us(u32 us)
     wait_until(pit_now() + US2PIT(us));
 }
 
-/* ---- 포트 ------------------------------------------------------------------- */
+/* ---- ports ------------------------------------------------------------------- */
 void sys_out(u16 port, u8 v)
 {
     switch (port) {
@@ -109,13 +109,13 @@ void sys_out(u16 port, u8 v)
         pal_dirty = 1;
         break;
     case 0x3d4:
-    case 0x3d5:                         /* CRTC 가로 위치 (Ctrl+화살표): VGA 에는 보내지 않는다 */
-    case 0x3f2:                         /* 디스켓 모터 */
+    case 0x3d5:                         /* CRTC horizontal position (Ctrl+arrow): not sent to VGA */
+    case 0x3f2:                         /* diskette motor */
         break;
     case 0x43:
         if ((v & 0xc0) == 0) {
             pit0_hi = 0;
-            if ((v & 0x0e) == 0x06)     /* 채널 0 모드 3 -> 모드 2 (읽기 좋게, 주기는 같다) */
+            if ((v & 0x0e) == 0x06)     /* channel 0 mode 3 -> mode 2 (easier to read, same period) */
                 v = (v & 0xf1) | 0x04;
         }
         outportb(0x43, v);
@@ -148,9 +148,9 @@ u8 sys_in(u16 port)
     return 0xff;
 }
 
-static int started;                     /* sys_startup 뒤 (그 전은 글자 모드) */
-static int raw_mode;                    /* 모드 13h 를 바로 쓰는 중 (로더의 VGA 첫 그림) */
-static int cga_view = 1;                /* 개선판: 게임 밖(로더)은 CGA 화면을 그대로 */
+static int started;                     /* after sys_startup (text mode before that) */
+static int raw_mode;                    /* writing mode 13h directly (the loader's VGA opening picture) */
+static int cga_view = 1;                /* remaster: outside the game (loader) the CGA screen is shown as-is */
 
 void sys_int10_setmode(int mode)
 {
@@ -173,7 +173,7 @@ void sys_int10_palette(int bh, int bl)
     pal_dirty = 1;
 }
 
-/* ---- 인터럽트 ------------------------------------------------------------- */
+/* ---- interrupts ------------------------------------------------------------- */
 static void kbd_handler(void)
 {
     u8 sc = inportb(0x60), v = inportb(0x61);
@@ -184,8 +184,8 @@ static void kbd_handler(void)
     kbd_isr(sc);
 }
 
-/* 타이머: BIOS 로 넘기지 않는다 (게임이 PIT 를 빠르게 돌리면 실모드 전환이 너무 잦다).
-   BIOS 시계(0040:006C)는 여기서 18.2 Hz 로 올려 준다. */
+/* Timer: not passed to the BIOS (when the game runs the PIT fast, real-mode switches get too frequent).
+   The BIOS clock (0040:006C) is advanced here at 18.2 Hz. */
 static u32 bios_acc;
 
 static void tmr_handler(void)
@@ -247,7 +247,7 @@ static void timer_remove(void)
     _go32_dpmi_set_protected_mode_interrupt_vector(8, &old_int8);
     _go32_dpmi_free_iret_wrapper(&new_int8);
     tmr_on = 0;
-    outportb(0x43, 0x36);               /* BIOS 빠르기, 모드 3 으로 */
+    outportb(0x43, 0x36);               /* BIOS rate, to mode 3 */
     outportb(0x40, 0);
     outportb(0x40, 0);
     outportb(0x61, inportb(0x61) & 0xfc);
@@ -269,7 +269,7 @@ void sys_reboot(void)
     exit(0);
 }
 
-/* ---- 화면 ------------------------------------------------------------------ */
+/* ---- screen ------------------------------------------------------------------ */
 static const u8 cga16[16][3] = {
     { 0, 0, 0 }, { 0, 0, 42 }, { 0, 42, 0 }, { 0, 42, 42 }, { 42, 0, 0 }, { 42, 0, 42 }, { 42, 21, 0 }, { 42, 42, 42 },
     { 21, 21, 21 }, { 21, 21, 63 }, { 21, 63, 21 }, { 21, 63, 63 }, { 63, 21, 21 }, { 63, 21, 63 }, { 63, 63, 21 }, { 63, 63, 63 }
@@ -288,7 +288,7 @@ static void set_palette(void)
     } else {
         c[1] = 2 + hi; c[2] = 4 + hi; c[3] = 6 + hi;
     }
-    if (!(cga_mode & 8))                /* 화면 꺼짐 */
+    if (!(cga_mode & 8))                /* screen off */
         c[0] = c[1] = c[2] = c[3] = 0;
     outportb(0x3c8, 0);
     for (i = 0; i < 4; i++) {
@@ -300,7 +300,7 @@ static void set_palette(void)
 }
 
 #ifdef DIGVGA
-/* 개선판: 256색 화면을 합성해 VGA 에 */
+/* Remaster: composite the 256-color screen to VGA */
 static u8 curpal[768], newpal[768];
 static int curpal_ok;
 
@@ -315,8 +315,8 @@ void sys_present(int force)
         return;
     last_present = now;
     scr_dirty = 0;
-    /* 화면을 먼저 합성한다 (편집기 판은 그리면서 흙 팔레트를 고른다) */
-    if (cga_view) {                     /* 로더 화면: CGA 네 색의 뜻을 읽어 256색으로 (vga_ui.c) */
+    /* composite the screen first (the editor level picks the dirt palette while drawing) */
+    if (cga_view) {                     /* loader screen: read the meaning of the four CGA colors into 256 colors (vga_ui.c) */
         vga_uiview(frame, ld_ev.active);
         if (ld_ev.active)
             vga_ldview(frame);
@@ -324,7 +324,7 @@ void sys_present(int force)
         vga_compose(frame);
     vga_palette(newpal, (cga_mode & 8) && !cga_view ? cga_colsel : 0);
     if (cga_view && !ld_ev.active)
-        vga_uipalette(newpal);          /* 로더 화면: 192..255 를 로더 색으로 */
+        vga_uipalette(newpal);          /* loader screen: 192..255 to loader colors */
     if (!(cga_mode & 8))
         memset(newpal, 0, 768);
     pal_dirty = 0;
@@ -338,7 +338,7 @@ void sys_present(int force)
     dosmemput(frame, 64000, 0xa0000);
 }
 #else
-/* CGA 메모리를 VGA 에 (바뀐 바이트만) */
+/* CGA memory to VGA (changed bytes only) */
 void sys_present(int force)
 {
     int y, xb;
@@ -354,7 +354,7 @@ void sys_present(int force)
     for (y = 0; y < 200; y++) {
         u16 base = (y & 1) * 0x2000 + (y >> 1) * 80;
         int x0 = 80, x1 = -1;
-        /* 한 줄 80 바이트를 4 바이트씩 견준다 */
+        /* compare an 80-byte row 4 bytes at a time */
         for (xb = 0; xb < 80; xb += 4) {
             u32 a = *(u32 *)(cga + base + xb);
             int k;
@@ -385,16 +385,16 @@ void sys_frame(void)
     sys_present(1);
 }
 
-/* ---- 빠르기 ----------------------------------------------------------------
- * 원본은 기계가 빠르면 빨라졌다.  여기서는 원본이 시간을 쓰던 곳마다 "XT 에서 걸렸을
- * 시간 / speed" 만큼 마감 시각을 뒤로 미루고, PIT 시계로 그 시각까지 기다린다:
- *   023F 빈 고리 한 단위       8088 에서 100 x 약 100 클록 = 2 ms (XT 한 틀 = 40 단위 = 80 ms)
- *   그린 것 하나(incpenalty)   원본은 일이 8 보다 적으면 (8-일)x5 단위를 채웠다 = 5 단위
- * 마감 시각을 이어 쌓으므로 그리는 데 걸린 시간은 빠르기에 끼지 않는다.
+/* ---- speed ----------------------------------------------------------------
+ * The original got faster on faster machines.  Here, wherever the original spent time, the deadline is pushed back by
+ * "time it would take on an XT / speed", and the PIT clock is used to wait until that time:
+ *   one 023F empty loop unit   100 x about 100 clocks on an 8088 = 2 ms (one XT frame = 40 units = 80 ms)
+ *   one drawn item (incpenalty) the original filled (8-work)x5 units when work was below 8 = 5 units
+ * The deadlines accumulate, so the time spent drawing does not count against the speed.
  */
-#define XT_UNIT_US 2000                 /* 8088: 고리 한 바퀴 약 100 클록 (8비트 버스, 명령 가져오기 포함) */
-int speed_x10 = 15;                     /* XT 의 몇 배 (x10).  로더의 "1.5 XT" */
-int speed_extra_ms;                     /* 로더 F2/F4 */
+#define XT_UNIT_US 2000                 /* 8088: about 100 clocks per loop iteration (8-bit bus, including instruction fetch) */
+int speed_x10 = 15;                     /* multiple of XT (x10).  The loader's "1.5 XT" */
+int speed_extra_ms;                     /* loader F2/F4 */
 static u32 deadline;
 static int deadline_ok;
 
@@ -403,7 +403,7 @@ static u32 unit_us(u32 n)
     return (u32)((u64)n * XT_UNIT_US * 10 / speed_x10);
 }
 
-/* 마감 시각을 us 만큼 미루고 거기까지 기다린다 (너무 뒤졌으면 지금부터 다시) */
+/* Push the deadline back by us and wait until then (if too far behind, restart from now) */
 static void advance(u32 us)
 {
     u32 now = pit_now();
@@ -424,13 +424,13 @@ void sys_delay(int n)
 
 void sys_delay_loop(int n)
 {
-    /* 66E1 안의 빈 고리 (n 번, 8088 에서 한 번 약 20 클록 = 4.2 us) */
+    /* empty loop inside 66E1 (n times, about 20 clocks each on an 8088 = 4.2 us) */
     advance((u32)((u64)n * 42 / speed_x10));
 }
 
 void sys_pulse(u16 n)
 {
-    /* 스피커 펄스: loop $ 한 번 = 8088 에서 17 클록 = 3.56 us (인터럽트 안) */
+    /* speaker pulse: one loop $ = 17 clocks on an 8088 = 3.56 us (inside the interrupt) */
     u32 t = pit_now() + (u32)n * 425 / 100;
     while ((i32)(pit_now() - t) < 0)
         ;
@@ -442,7 +442,7 @@ void sys_idle(void)
     ld_poll();
 }
 
-/* 틀 자리: 일의 양(그린 수)만큼 시간을 쓴다 */
+/* Frame point: spend time according to the amount of work (number drawn) */
 void sys_test_step(void);
 
 void sys_point(int kind)
@@ -456,11 +456,11 @@ void sys_point(int kind)
     ld_poll();
 }
 
-/* ---- 시작과 끝 -------------------------------------------------------------- */
+/* ---- startup and shutdown -------------------------------------------------- */
 void sys_startup(void)
 {
     __dpmi_regs r;
-    outportb(0x43, 0x34);               /* PIT 0: 모드 2, 65536 (BIOS 빠르기) */
+    outportb(0x43, 0x34);               /* PIT 0: mode 2, 65536 (BIOS rate) */
     outportb(0x40, 0);
     outportb(0x40, 0);
     pit0_div = 65536;
@@ -500,14 +500,14 @@ void sys_invalidate(void)
 #endif
 }
 
-/* ---- 시험 모드: DIGTEST=스크립트 ------------------------------------------------
- *   줄: "<틀> key <스캔코드16진>"  "<틀> shot <이름>"  "<틀> quit"
- *   틀 = sys_point 를 지난 수 (게임 틀, 타이틀 걸음).  화면은 이름.BMP (320x200 8비트)
+/* ---- test mode: DIGTEST=script ------------------------------------------------
+ *   lines: "<frame> key <scancode-hex>"  "<frame> shot <name>"  "<frame> quit"
+ *   frame = number of sys_point passes (game frames, title steps).  Screens go to name.BMP (320x200 8-bit)
  */
 static struct { int f; char op; int v; char name[12]; } tscr[512];
 static int ntscr, tpos, tframe, testmode;
 static FILE *tlog;
-/* 로더 키: "b key <bioskey 16진>"  "b shot <이름>"  "b quit" - bioskey 가 차례로 쓴다 */
+/* Loader keys: "b key <bioskey hex>"  "b shot <name>"  "b quit" - consumed in order by bioskey */
 static struct { char op; int v; char name[12]; } bscr[256];
 static int nbscr, bpos, bpeeked;
 
@@ -518,7 +518,7 @@ static void save_bmp(const char *name)
     FILE *f;
     int y, i;
     u32 sz = 54 + 1024 + 64000;
-    if (!started) {                     /* 글자 모드: 화면 글자를 이름.TXT 로 */
+    if (!started) {                     /* text mode: screen text to name.TXT */
         u8 t[4000];
         sprintf(fn, "%.8s.TXT", name);
         dosmemget(0xb8000, 4000, t);
@@ -590,7 +590,7 @@ void sys_test_init(void)
     fclose(f);
 }
 
-/* sys_point 마다 부른다 */
+/* Called at every sys_point */
 void sys_test_step(void)
 {
     if (!testmode)
@@ -624,7 +624,7 @@ void sys_test_step(void)
     }
 }
 
-/* ---- 로더 ------------------------------------------------------------------- */
+/* ---- loader ------------------------------------------------------------------- */
 u32 sys_pit_now(void)
 {
     return pit_now();
@@ -640,7 +640,7 @@ int sys_is_vga(void)
 {
     __dpmi_regs r;
     memset(&r, 0, sizeof r);
-    r.x.ax = 0x1a00;                    /* 디스플레이 조합 (VGA BIOS 만 AL=1A) */
+    r.x.ax = 0x1a00;                    /* display combination (only VGA BIOS returns AL=1A) */
     __dpmi_int(0x10, &r);
     return r.h.al == 0x1a;
 }
@@ -669,7 +669,7 @@ void sys_delay_ms(int ms)
 void sys_beep(void)
 {
     outportb(0x43, 0xb6);
-    outportb(0x42, 0x36);               /* 약 880 Hz */
+    outportb(0x42, 0x36);               /* about 880 Hz */
     outportb(0x42, 0x05);
     outportb(0x61, inportb(0x61) | 3);
     sys_delay_ms(120);
@@ -681,7 +681,7 @@ long biostime0(void)
     return (long)_farpeekl(_dos_ds, 0x46c);
 }
 
-/* 시험 모드의 로더 키: 찍기/끝내기는 하고, 키면 그 값 */
+/* Loader keys in test mode: performs shots/quit, returns the value for keys */
 static int bscript(int take)
 {
     while (testmode && bpos < nbscr) {
@@ -746,7 +746,7 @@ int bioskey(int cmd)
     return r.h.al;
 }
 
-/* 자판 버퍼 비우기 (시험 모드: 이미 본(bioskey(1)) 키만 버린다) */
+/* Empty the keyboard buffer (test mode: drop only keys already seen by bioskey(1)) */
 void sys_kbflush(void)
 {
     __dpmi_regs r;
@@ -764,7 +764,7 @@ void sys_kbflush(void)
     }
 }
 
-/* findfirst/findnext (보통 파일) */
+/* findfirst/findnext (regular files) */
 #include <dir.h>
 static struct ffblk ffb;
 
@@ -784,7 +784,7 @@ int ld_findnext(char *name)
     return 0;
 }
 
-/* 글자 화면 80x25 (글자, 속성) 을 바로 쓴다 (로더 도움말) */
+/* Write the 80x25 text screen (char, attribute) directly (loader help) */
 void sys_textscreen(const u8 *cells)
 {
     dosmemput(cells, 4000, 0xb8000);

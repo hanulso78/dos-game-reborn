@@ -1,25 +1,25 @@
 # -*- coding: utf-8 -*-
-"""아타리(POKEY) VGM 을 애드립(OPL2, YM3812) VGM 으로 옮긴다.
+"""Converts Atari (POKEY) VGM to AdLib (OPL2, YM3812) VGM.
 
-   python tools/vgm2opl.py "vgz/02 Loginska.vgz" out.vgm [-v 세기]
+   python tools/vgm2opl.py "vgz/02 Loginska.vgz" out.vgm [-v volume]
 
-   원본은 Atari Games 테트리스(1988, Brad Fuller) 음악으로 POKEY 두 개를 쓴다.
-   AUDCTL=0x78 이라 칩마다 16비트 채널 둘(1.79MHz)씩, 모두 네 성부다.
-      가락 높이 : f = 1789790 / (2 * (AUDF16 + 7))          (16비트, 1.79MHz)
-      소리 크기 : AUDC 아래 4비트 (0..15),  위 3비트 = 찌그러짐 (A0 이면 맑은 소리)
-   이것을 OPL2 채널 0..3 에 그대로 실어, 기다림(wait)은 원본 그대로 옮긴다.
-   음량은 캐리어 감쇠(40h)로, 새 음은 키 온으로 낸다 (POKEY 는 엔벨로프가 없고
-   드라이버가 음량을 직접 그리므로, 소리내기 틀은 '바로 최대, 끝까지 유지' 로 둔다).
+   The source is the music of Atari Games Tetris (1988, Brad Fuller), using two POKEYs.
+   AUDCTL=0x78, so two 16-bit channels (1.79MHz) per chip, four voices in all.
+      pitch     : f = 1789790 / (2 * (AUDF16 + 7))          (16-bit, 1.79MHz)
+      volume    : low 4 bits of AUDC (0..15),  top 3 bits = distortion (A0 is a pure tone)
+   These go straight onto OPL2 channels 0..3, and waits are carried over unchanged.
+   Volume via carrier attenuation (40h), new notes via key on (POKEY has no envelope
+   and the driver draws the volume directly, so the patch is 'instant max, sustained to the end').
 """
 import gzip, struct, sys, math
 
-PC = 1789790.0                      # POKEY 클럭 (아케이드 기판)
+PC = 1789790.0                      # POKEY clock (arcade board)
 OP1 = [0x00, 0x01, 0x02, 0x08, 0x09, 0x0A, 0x10, 0x11, 0x12]
 OP2 = [0x03, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x13, 0x14, 0x15]
 
 
 def fnum_block(f):
-    """소리 높이(Hz) -> OPL2 의 (F-Number, 블록)"""
+    """pitch (Hz) -> OPL2 (F-Number, block)"""
     for blk in range(8):
         fn = int(round(f * (1 << (20 - blk)) / 49716.0))
         if fn < 1024 and (fn >= 300 or blk == 7):
@@ -28,7 +28,7 @@ def fnum_block(f):
 
 
 class Out:
-    """OPL2 VGM 쓰기 (기다림은 원본 그대로)"""
+    """write OPL2 VGM (waits unchanged)"""
 
     def __init__(self):
         self.d = bytearray()
@@ -47,11 +47,11 @@ class Out:
             self.d += bytes((0x61, n & 0xFF, n >> 8))
 
 
-#  소리틀: 캐리어만 울린다 (모듈레이터는 죽임).  물결 3 = 뾰족한 소리 (칩튠 느낌)
+#  patch: only the carrier sounds (modulator silenced).  Waveform 3 = sharp tone (chiptune feel)
 def patch(o, ch, noise=False):
     m, c = OP1[ch], OP2[ch]
-    o.w(0x20 + m, 0x21 if not noise else 0x2F)      # EG 유지, 배음 1 (잡음은 15)
-    o.w(0x40 + m, 0x3F if not noise else 0x08)      # 모듈레이터 죽임 (잡음은 살짝)
+    o.w(0x20 + m, 0x21 if not noise else 0x2F)      # EG sustain, multiple 1 (15 for noise)
+    o.w(0x40 + m, 0x3F if not noise else 0x08)      # modulator silenced (a little for noise)
     o.w(0x60 + m, 0xF0)
     o.w(0x80 + m, 0x0F)
     o.w(0xE0 + m, 0x00)
@@ -59,12 +59,12 @@ def patch(o, ch, noise=False):
     o.w(0x40 + c, 0x3F)
     o.w(0x60 + c, 0xF0)
     o.w(0x80 + c, 0x0F)
-    o.w(0xE0 + c, 0x03 if not noise else 0x00)      # 3 = 뾰족한 물결
-    o.w(0xC0 + ch, 0x00 if not noise else 0x0E)     # 잡음은 되먹임 크게
+    o.w(0xE0 + c, 0x03 if not noise else 0x00)      # 3 = sharp waveform
+    o.w(0xC0 + ch, 0x00 if not noise else 0x0E)     # high feedback for noise
 
 
 def level(vol, boost):
-    """POKEY 음량 0..15 -> OPL 감쇠 0..63 (0 이 가장 큼)"""
+    """POKEY volume 0..15 -> OPL attenuation 0..63 (0 is loudest)"""
     if vol <= 0:
         return 63
     db = 20.0 * math.log10(vol / 15.0)
@@ -90,7 +90,7 @@ def convert(data, boost=6, chans=4):
     loop_samples = struct.unpack('<I', data[0x20:0x24])[0]
 
     o = Out()
-    o.w(0x01, 0x20)                 # 물결 고르기 켜기
+    o.w(0x01, 0x20)                 # enable waveform select
     o.w(0x08, 0x00)
     o.w(0xBD, 0x00)
     for ch in range(chans):
@@ -131,7 +131,7 @@ def convert(data, boost=6, chans=4):
             flush()
             o.loop = len(o.d)
         c = data[p]
-        if c == 0xBB:                                   # POKEY 쓰기
+        if c == 0xBB:                                   # POKEY write
             a, val = data[p + 1], data[p + 2]
             chip = 1 if (a & 0x80) else 0
             r = a & 0x0F
@@ -182,7 +182,7 @@ def convert(data, boost=6, chans=4):
         else:
             p += 1
     flush()
-    for i in range(chans):                              # 끝: 모두 키 오프
+    for i in range(chans):                              # end: key off on all
         o.w(0xB0 + i, 0x00)
     o.d += b'\x66'
 
@@ -196,7 +196,7 @@ def convert(data, boost=6, chans=4):
         struct.pack_into('<I', hdr, 0x1C, DATA + o.loop - 0x1C)
         struct.pack_into('<I', hdr, 0x20, loop_samples)
     struct.pack_into('<I', hdr, 0x34, DATA - 0x34)
-    struct.pack_into('<I', hdr, 0x50, 3579545)          # YM3812 클럭
+    struct.pack_into('<I', hdr, 0x50, 3579545)          # YM3812 clock
     return bytes(hdr) + bytes(o.d)
 
 

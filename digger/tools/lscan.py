@@ -1,5 +1,5 @@
-# 로더 (DLOAD.EXE 를 푼 DIGGER.BIN, Turbo C huge 모델) 코드 흐름 따라가기
-#   함수 = far 호출 대상 + 인터럽트 처리 + 진입점.  주소는 파일 이미지 기준 seg:off
+# Follow the code flow of the loader (DIGGER.BIN unpacked from DLOAD.EXE, Turbo C huge model)
+#   functions = far call targets + interrupt handlers + entry point.  Addresses are seg:off relative to the file image
 import struct, sys, os, re
 from capstone import *
 from capstone.x86 import *
@@ -20,12 +20,12 @@ def W(a):
     return B[a] | B[a + 1] << 8
 
 
-code = {}          # 선형 주소 -> (seg, ins)
-funcs = {}         # 선형 주소 -> (seg, off)
+code = {}          # linear address -> (seg, ins)
+funcs = {}         # linear address -> (seg, off)
 labels = set()
 jtabs = {}
 far_targets = set()
-# far call 대상 모두
+# all far call targets
 for a in RELOC:
     if a >= 3 and B[a - 3] == 0x9A:
         off = W(a - 2)
@@ -33,7 +33,7 @@ for a in RELOC:
         far_targets.add((seg, off))
 roots = set(far_targets)
 roots.add((H[11], H[10]))
-# 로더가 거는 인터럽트 처리 (0630 모듈, 0744 모듈)
+# interrupt handlers installed by the loader (0630 module, 0744 module)
 roots |= {(0x0630, 0x0090), (0x0630, 0x01CE), (0x0630, 0x01F8), (0x0630, 0x01FF), (0x0630, 0x0206), (0x0630, 0x020D),
           (0x0744, 0x06BF), (0x0744, 0x07C0), (0x0744, 0x0809), (0x0744, 0x0885)}
 EXTRA = os.environ.get('LROOTS', '')
@@ -72,7 +72,7 @@ while work:
             if mn == 'jmp':
                 break
         elif mn == 'jmp' and op and op[0].type == X86_OP_MEM:
-            # Turbo C switch: jmp cs:[bx+tab]  (앞에 cmp bx,n / ja / shl bx,1)
+            # Turbo C switch: jmp cs:[bx+tab]  (preceded by cmp bx,n / ja / shl bx,1)
             m = op[0].mem
             if ins.reg_name(m.segment) == 'cs' and m.base:
                 tab = m.disp & 0xffff

@@ -1,5 +1,5 @@
-# 명령마다 추적 대조: 에뮬레이터 쪽 기록 (_trace_emu.txt) 을 만들고 hosttest -DBBTRACE 의 _trace_host.txt 와 견준다
-#   BBGAME=ball python tools/itrace.py 대본 틱수 [명령수]
+# Per-instruction trace comparison: makes the emulator-side log (_trace_emu.txt) and compares it with hosttest -DBBTRACE's _trace_host.txt
+#   BBGAME=ball python tools/itrace.py script ticks [instructions]
 import sys, os, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import image, emu
@@ -26,7 +26,7 @@ def hk(mu, addr, size, ud):
         return
     vals = [mu.reg_read(x) for x in RR]
     if last[0] >= 0 and addr == last[0] + 1 and image.IMG[last[0] - L] == 0x9F:
-        vals[0] = (vals[0] & 0xC1FF) | 0x0200          # lahf 가면 (emu.py 의 갈고리가 이 뒤에 돈다)
+        vals[0] = (vals[0] & 0xC1FF) | 0x0200          # lahf mask (emu.py's hook runs after this)
     last[0] = addr
     cnt[0] += 1
     out.write('%05X %s\n' % (addr - L, ' '.join('%04X' % v for v in vals)))

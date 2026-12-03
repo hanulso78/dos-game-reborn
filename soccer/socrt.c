@@ -1,12 +1,12 @@
 /* ============================================================================
- *  socrt.c  -  옮긴 코드의 런타임: 메모리 초기화, BIOS/DOS 흉내, 포트, 폴 지점 IRQ
+ *  socrt.c  -  runtime for the translated code: memory init, BIOS/DOS emulation, ports, poll-point IRQs
  * ----------------------------------------------------------------------------
- *  tools/emu.py 와 한 동작씩 같게 한다 (같은 키 대본이면 폴마다 레지스터와 메모리가 같다).
+ *  Behaves step for step like tools/emu.py (same key script -> same registers and memory at every poll).
  *
- *  시계: 원판은 PIT 를 120Hz 로 맞추고 int 8 처리기에서 게임 시계와 소리를 돌린다.
- *  옮긴 C 는 인터럽트를 아무 때나 넣을 수 없으므로 '폴 지점' (인터럽트만이 풀 수 있는
- *  대기 루프) 에서만 넣는다:  넣을 것이 없으면 틱이 하나 흐르고 (plat_tick: 도스판은
- *  여기서 실제 시간을 맞춘다) 타이머 IRQ 가 대기가 된다.  자판 스캔 코드가 있으면 먼저 int 9.
+ *  Clock: the original sets the PIT to 120Hz and runs the game clock and sound in its int 8 handler.
+ *  The translated C cannot take interrupts at arbitrary moments, so they are injected only at 'poll points'
+ *  (wait loops only an interrupt can release):  if nothing is pending, one tick elapses (plat_tick: the DOS build
+ *  syncs to real time here) and the timer IRQ becomes pending.  A pending scan code gets int 9 first.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -85,7 +85,7 @@ void soc_init(int game, int adapter)
     M[0x488] = 0x09;
     M[0x489] = 0x11;
     M[0xFFFFE] = 0xFC;
-    /* PSP, 환경, 명령 꼬리 ([80]=6, " E", SOCCER.COM 자료 far 포인터 0E00:0000) */
+    /* PSP, environment, command tail ([80]=6, " E", far pointer to SOCCER.COM data 0E00:0000) */
     M[PSPSEG * 16] = 0xCD;
     M[PSPSEG * 16 + 1] = 0x20;
     w16(PSPSEG * 16 + 2, MEMTOP + 1);
@@ -122,7 +122,7 @@ void soc_run(void)
         soc_run_in();
 }
 
-/* ---- 잘못 ---- */
+/* ---- errors ---- */
 void soc_fault(uint32_t at, int why)
 {
     char b[120];
@@ -140,7 +140,7 @@ uint32_t soc_unknown(uint32_t key)
     return 0;
 }
 
-/* ---- 폴 지점 / IRQ ---- */
+/* ---- poll points / IRQ ---- */
 static int hooked(int n)
 {
     return r16(n * 4 + 2) != BIOSSEG;
@@ -191,7 +191,7 @@ void irq_leave(void)
 {
 }
 
-/* ---- 포트 ---- */
+/* ---- ports ---- */
 void io_out(uint16_t port, uint8_t v)
 {
     switch (port) {
@@ -328,12 +328,12 @@ static void int21(void)
         }
         break;
     case 0x4B:
-        /* AL=3 오버레이 (?GAIO.EXE): 이미 그림에 올려 두었다 */
+        /* AL=3 overlay (?GAIO.EXE): already placed in the image */
         if (AL != 3 || r16(LIN(ES_, BX)) != DRVSEG)
             plat_fatal("soccer: unexpected exec");
         break;
-    case 0x3C:                  /* 만들기 (컨트롤 패널 SAVE - DISK) -> 저장 폴더 */
-    case 0x3D: {                /* 열기: 쓰기면 저장 폴더, 읽기면 저장 폴더 다음 자료 폴더 */
+    case 0x3C:                  /* create (control panel SAVE - DISK) -> save folder */
+    case 0x3D: {                /* open: for writing, save folder; for reading, save folder then data folder */
         char path[300];
         FILE *f;
         int h = -1;
@@ -341,7 +341,7 @@ static void int21(void)
         if (AH == 0x3C)
             f = fopen(path, "w+b");
         else if (AL & 3) {
-            /* 쓰기로 열기: 저장 폴더에 없으면 자료 폴더 것을 복사해 둔다 (원본은 그대로) */
+            /* open for writing: if missing in the save folder, copy the data folder's file there (the original stays untouched) */
             if (!(f = fopen(path, "r+b")) && strcmp(plat_savedir, plat_datadir)) {
                 char src[300];
                 FILE *g;
@@ -391,7 +391,7 @@ static void int21(void)
     case 0x3F:
         if (BX < 32 && handles[BX]) {
             uint32_t a = LIN(DS_, DX);
-            fseek(handles[BX], 0, SEEK_CUR);          /* 읽기/쓰기 바꿀 때 */
+            fseek(handles[BX], 0, SEEK_CUR);          /* when switching between read and write */
             AX = (uint16_t)fread(M + a, 1, CX, handles[BX]);
         } else {
             AX = 6;

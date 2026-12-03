@@ -1,10 +1,10 @@
-# 코드 훑기: 함수 시작점, 명령, 인라인 분기표를 모은다 (image.py 의 그림)
-#   code[선형주소] = capstone 명령 (주소 = 세그먼트*16+오프셋, LOADSEG 기준; 코드는 모두 세그먼트 0000)
-#   funcs[함수 선형주소] = 그 함수의 CS
+# Code scan: collects function entry points, instructions and inline branch tables (from image.py's image)
+#   code[linear address] = capstone instruction (address = segment*16+offset, relative to LOADSEG; all code is in segment 0000)
+#   funcs[function linear address] = that function's CS
 #
-#   0F54 는 "call 0F54 / dw 대상, 대상, ..." 꼴의 분기표 함수다: 복귀 주소 뒤의 낱말표에서
-#   AL 번째를 골라 그 주소로 ret 한다.  그래서 call 0F54 뒤는 명령이 아니라 표이고, 표의 길이는
-#   '가장 작은 대상 주소' 앞까지다 (표 바로 뒤가 첫 대상 코드).
+#   0F54 is a branch-table function of the form "call 0F54 / dw target, target, ...": it picks entry AL from the
+#   word table after the return address and rets to that address.  So what follows call 0F54 is a table, not code, and the table
+#   extends up to the 'smallest target address' (the first target's code follows right after the table).
 import struct, os, sys
 from capstone import Cs, CS_ARCH_X86, CS_MODE_16
 from capstone.x86 import *
@@ -37,9 +37,9 @@ iseg = {}
 INLINE = {}
 RETSITE = {}
 funcs = {}
-jtabs = {}                  # 간접 jmp 주소 -> [대상 선형 ...]
-ncalls = {}                 # 간접 near call 주소 -> [대상 선형 ...]
-swtabs = {}                 # call 0F54 주소 -> [대상 선형 ...]
+jtabs = {}                  # indirect jmp address -> [target linear ...]
+ncalls = {}                 # indirect near call address -> [target linear ...]
+swtabs = {}                 # call 0F54 address -> [target linear ...]
 problems = []
 pending = []
 IND_SITES = []
@@ -47,7 +47,7 @@ IND_SITES = []
 MANUAL_J = {}
 MANUAL_C = {}
 ROOTS = []
-LABELS = []                 # ret 으로 가는 곳 등 (dispatch 대상)
+LABELS = []                 # places reached by ret etc. (dispatch targets)
 
 
 def parse_roots():
@@ -84,7 +84,7 @@ def add_func(seg, off, why=''):
 
 
 def switch_table(a):
-    """call 0F54 (a) 뒤의 표"""
+    """Table after call 0F54 (a)"""
     t0 = a + 3
     tg = []
     lo = 0x10000
@@ -152,7 +152,7 @@ def walk(start, seg):
             a = nxt
 
 
-# 진입점 + 인터럽트 처리기 (int 8 = 0094, int 9 = 032C)
+# Entry point + interrupt handlers (int 8 = 0094, int 9 = 032C)
 add_func(image.GSEG_SYS, image.GH[10], 'entry')
 #
 #

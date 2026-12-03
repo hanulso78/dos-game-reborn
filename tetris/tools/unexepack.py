@@ -1,4 +1,4 @@
-# MS EXEPACK 풀기: MKDOOGIE.EXE -> MKD_UNP.EXE (재배치 복원된 일반 MZ)
+# MS EXEPACK unpacker: MKDOOGIE.EXE -> MKD_UNP.EXE (plain MZ with relocations restored)
 import struct, sys
 
 def unpack(d):
@@ -31,7 +31,7 @@ def unpack(d):
             raise Exception('bad op %x' % op)
         if op & 1:
             break
-    # 재배치 표: "Packed file is corrupt" 뒤
+    # relocation table: after "Packed file is corrupt"
     k = img.find(b'Packed file is corrupt', eo) + 22
     rel = []
     for sec in range(16):
@@ -39,7 +39,7 @@ def unpack(d):
         for i in range(n):
             o = struct.unpack('<H', img[k:k + 2])[0]; k += 2
             rel.append((o, sec * 0x1000))
-    # 새 MZ 작성
+    # write the new MZ
     nh = 0x20 + ((len(rel) * 4 + 15) // 16) * 16
     hsz = nh
     total = hsz + len(out)

@@ -1,14 +1,14 @@
-/* draw.c - 글자, 숫자, 난수, 타이틀 그림, 스프라이트 그림 고르기  (원본 CS:117B..2BC1)
+/* draw.c - text, numbers, random numbers, title picture, sprite image selection  (original CS:117B..2BC1)
  *
- * 그림은 모두 DS 안에 있다 (그림, 가림 그림 쌍의 DS 오프셋).
- * 스프라이트 번호: 0 디거, 1..7 금자루, 8..13 몬스터, 14 보너스(체리), 15 총알.
+ * All images are inside DS (DS offsets of image/mask pairs).
+ * Sprite numbers: 0 digger, 1..7 gold bags, 8..13 monsters, 14 bonus (cherry), 15 bullet.
  */
 #include "dig.h"
 #ifdef DIGVGA
 #include "vga.h"
 #endif
 
-/* 11E4: 글자 하나 (12x13 점, 0x27 바이트씩) */
+/* 11E4: one character (12x13 dots, 0x27 bytes each) */
 void outchar(int c, i16 x, i16 y, int col)
 {
     u16 g;
@@ -27,7 +27,7 @@ void outchar(int c, i16 x, i16 y, int col)
     spr_glyph(x, y, g, col);
 }
 
-/* 11A4: 글줄 (DS 오프셋), 글자마다 12 점 */
+/* 11A4: text line (DS offset), 12 dots per character */
 void outtext(u16 s, i16 x, i16 y, int col)
 {
     i16 i = 0;
@@ -38,14 +38,14 @@ void outtext(u16 s, i16 x, i16 y, int col)
     }
 }
 
-/* 1681: 숫자 하나 */
+/* 1681: one digit */
 static void outdigit(i16 d, i16 x, i16 y, int col)
 {
     if ((u16)d < 10)
         spr_glyph(x, y, 0xaac + d * 0x27, col);
 }
 
-/* 15BA: 16비트 수를 w 자리로 (앞자리의 0 은 가장 윗자리 하나만 빈칸) */
+/* 15BA: 16-bit number in w digits (of the leading zeros only the topmost digit becomes a blank) */
 void writenum(i16 n, i16 x, i16 y, i16 w, int col)
 {
     i16 xp = (w - 1) * 12 + x;
@@ -59,7 +59,7 @@ void writenum(i16 n, i16 x, i16 y, i16 w, int col)
     }
 }
 
-/* 1617: 32비트 수를 w 자리로 */
+/* 1617: 32-bit number in w digits */
 void writelong(i32 n, i16 x, i16 y, i16 w, int col)
 {
     i16 xp = (w - 1) * 12 + x;
@@ -73,7 +73,7 @@ void writelong(i32 n, i16 x, i16 y, i16 w, int col)
     }
 }
 
-/* 17C1: BIOS 틱 카운터의 낮은 바이트 */
+/* 17C1: low byte of the BIOS tick counter */
 static int biostick(void)
 {
     u16 seg = g_peekseg;
@@ -84,7 +84,7 @@ static int biostick(void)
     return r;
 }
 
-/* 177F: 0..n 사이의 난수 (DS:0CA7 의 256 바이트 표) */
+/* 177F: random number in 0..n (256-byte table at DS:0CA7) */
 i16 randno(i16 n)
 {
     u16 c = DU(0xda7) + 1;
@@ -94,7 +94,7 @@ i16 randno(i16 n)
     return ((u16)(DB(0xca7 + b) * (u16)(n + 1)) >> 8) & 0xff;
 }
 
-/* 17EB: 타이틀 그림 (DS:0DAC 의 RLE, FE n b = b 를 n 번) */
+/* 17EB: title picture (RLE at DS:0DAC, FE n b = b repeated n times) */
 void drawtitle(void)
 {
     u16 si = 0xdac, di = 0;
@@ -122,7 +122,7 @@ void drawtitle(void)
     }
 }
 
-/* 20F6: 디거, 보너스, 총알 스프라이트 만들기 */
+/* 20F6: create the digger, bonus and bullet sprites */
 static void createdigger(void)
 {
     DW(0x2702) = 1;
@@ -147,7 +147,7 @@ static void initdigger(void)
 #define MONANIM(n)  DW(0x16cc + 2 * (n))
 #define MONADIR(n)  DW(0x16d8 + 2 * (n))
 
-/* 1826: 판을 새로 시작할 때 스프라이트 만들기 (로더가 xor ax,ax 를 int 61 로 바꿨다) */
+/* 1826: create sprites when starting a new level (the loader replaced xor ax,ax with int 61) */
 void createsprites(void)
 {
     static const u16 save[6] = { 0x2598, 0x25d4, 0x2610, 0x264c, 0x2688, 0x26c4 };
@@ -165,7 +165,7 @@ void createsprites(void)
     }
 }
 
-/* 1A03: 죽은 뒤 판을 이어서 할 때 (로더가 xor ax,ax 를 int f3 으로 바꿨다) */
+/* 1A03: when continuing the level after death (the loader replaced xor ax,ax with int f3) */
 void initsprites(void)
 {
     int i;
@@ -177,7 +177,7 @@ void initsprites(void)
     initdigger();
 }
 
-/* 1B84: 몬스터 그리기 (nob=1 노빈, 0 호빈) */
+/* 1B84: draw a monster (nob=1 Nobbin, 0 Hobbin) */
 i16 drawmon(i16 n, i16 nob, i16 dir, i16 x, i16 y)
 {
     MONANIM(n) += MONADIR(n);
@@ -211,10 +211,10 @@ i16 drawmon(i16 n, i16 nob, i16 dir, i16 x, i16 y)
         }
         return spr_move(n + 8, x, y);
     }
-    return 0;                   /* 원본은 초기화 안 된 지역변수 (일어나지 않는다) */
+    return 0;                   /* in the original, an uninitialized local (never happens) */
 }
 
-/* 1DDB: 죽는 몬스터 */
+/* 1DDB: dying monster */
 i16 drawmondie(i16 n, i16 nob, i16 dir, i16 x, i16 y)
 {
     if (nob == 1) {
@@ -231,7 +231,7 @@ i16 drawmondie(i16 n, i16 nob, i16 dir, i16 x, i16 y)
     return 0;
 }
 
-/* 1E9D: 금자루 (t 0 가만히, 1..3 흔들림, 4..6 깨짐) */
+/* 1E9D: gold bag (t 0 still, 1..3 wobbling, 4..6 breaking) */
 i16 drawgold(i16 n, i16 t, i16 x, i16 y)
 {
     static const u16 img[7][2] = {
@@ -244,7 +244,7 @@ i16 drawgold(i16 n, i16 t, i16 x, i16 y)
     return spr_move(n, x, y);
 }
 
-/* 201A: 남은 목숨 그림 */
+/* 201A: remaining lives picture */
 void drawlife(i16 t, i16 x, i16 y)
 {
     switch (t) {
@@ -254,7 +254,7 @@ void drawlife(i16 t, i16 x, i16 y)
     }
 }
 
-/* 208A: 에메랄드 */
+/* 208A: emerald */
 void drawemerald(i16 x, i16 y)
 {
     spr_clearmisc(x, y, 4, 10);
@@ -262,7 +262,7 @@ void drawemerald(i16 x, i16 y)
     spr_drawmisc();
 }
 
-/* 20C0: 에메랄드 지우기 */
+/* 20C0: erase emerald */
 void eraseemerald(i16 x, i16 y)
 {
     spr_clearmisc(x, y, 4, 10);
@@ -270,7 +270,7 @@ void eraseemerald(i16 x, i16 y)
     spr_drawmisc();
 }
 
-/* 21CC..2334: 흙 파내기 (배경 지우기) */
+/* 21CC..2334: dig out dirt (erase background) */
 static void eatfield(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h)
 {
     spr_clearmisc(x, y, w, h);
@@ -285,7 +285,7 @@ void eatdown(i16 x, i16 y)    { eatfield(x - 4, y + 15, 0x27e4, 0x2809, 6, 6); }
 void eatbagdown(i16 x, i16 y) { eatfield(x - 4, y + 15, 0x282e, 0x285f, 6, 8); }
 void eatbagland(i16 x, i16 y) { eatfield(x - 4, y + 17, 0x2890, 0x28b5, 6, 6); }
 
-/* 237A: 흙 무늬 (판 종류 1..8) */
+/* 237A: dirt pattern (level type 1..8) */
 void drawbackg(i16 lev)
 {
     static const u16 img[8] = { 0x28da, 0x2904, 0x292e, 0x2958, 0x2982, 0x29ac, 0x29d6, 0x2a00 };
@@ -296,7 +296,7 @@ void drawbackg(i16 lev)
                 spr_misc(x, y, img[lev - 1], img[lev - 1] + 0x15, 5, 4);
 }
 
-/* 24C6: 총알 (t 0 날아감, 1..3 터짐) */
+/* 24C6: bullet (t 0 flying, 1..3 exploding) */
 i16 drawfire(i16 x, i16 y, i16 t)
 {
     switch (t) {
@@ -318,22 +318,22 @@ i16 drawfire(i16 x, i16 y, i16 t)
     return spr_move(15, x, y);
 }
 
-/* 260E: 보너스 (체리) */
+/* 260E: bonus (cherry) */
 void drawbonus(i16 x, i16 y)
 {
     spr_init(14, 0x2aec, 0x2b29, 4, 15, 0, 0);
     spr_draw(14, x, y);
 }
 
-/* 263F: 디거 (dir 0 오 2 위 4 왼 6 아래, 10..15 죽는 모습, f = 총알이 장전됨) */
+/* 263F: digger (dir 0 right 2 up 4 left 6 down, 10..15 death animation, f = bullet loaded) */
 i16 drawdigger(i16 dir, i16 x, i16 y, i16 f)
 {
-    /* [dir/2][anim][f] 그림 */
+    /* [dir/2][anim][f] images */
     static const u16 walk[4][3][2] = {
-        { { 0x2dc6, 0x2c58 }, { 0x2e40, 0x2cd2 }, { 0x2eba, 0x2d4c } },   /* 오른쪽 */
-        { { 0x33ba, 0x3210 }, { 0x3434, 0x328a }, { 0x34ea, 0x3340 } },   /* 위 */
-        { { 0x30a2, 0x2f34 }, { 0x311c, 0x2fae }, { 0x3196, 0x3028 } },   /* 왼쪽 */
-        { { 0x36d2, 0x3564 }, { 0x374c, 0x35de }, { 0x37c6, 0x3658 } },   /* 아래 */
+        { { 0x2dc6, 0x2c58 }, { 0x2e40, 0x2cd2 }, { 0x2eba, 0x2d4c } },   /* right */
+        { { 0x33ba, 0x3210 }, { 0x3434, 0x328a }, { 0x34ea, 0x3340 } },   /* up */
+        { { 0x30a2, 0x2f34 }, { 0x311c, 0x2fae }, { 0x3196, 0x3028 } },   /* left */
+        { { 0x36d2, 0x3564 }, { 0x374c, 0x35de }, { 0x37c6, 0x3658 } },   /* down */
     };
     static const u16 death[6] = { 0x3840, 0x38ba, 0x3934, 0x39ae, 0x3a28, 0x3aa2 };
     u16 img;
@@ -352,7 +352,7 @@ i16 drawdigger(i16 dir, i16 x, i16 y, i16 f)
         img = death[dir - 10];
         break;
     default:
-        return 0;               /* 원본은 초기화 안 된 지역변수 */
+        return 0;               /* in the original, an uninitialized local */
     }
     spr_init(0, img, img + 0x3d, 4, 15, 0, 0);
     return spr_move(0, x, y);

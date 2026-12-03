@@ -1,21 +1,21 @@
 /* ============================================================================
- *  graph256.c  -  256색 화면  ->  KVVGA.EXE   (graph.c 대신 링크한다)
+ *  graph256.c  -  256-color screen  ->  KVVGA.EXE   (linked instead of graph.c)
  * ----------------------------------------------------------------------------
- *  원판은 흑백 화면에 그림을 XOR 로 그렸다가 같은 자리에 한 번 더 XOR 해서
- *  지웠다.  색칠한 그림은 XOR 할 수 없으므로, 여기서는 화면에 "무엇을 어디에
- *  그렸는지" 목록(scene)을 들고 있다가 그 목록으로 화면을 다시 만든다.
- *      COPY      그 사각형을 덮는 그림 (가려진 그림은 목록에서 뺀다)
- *      XOR       같은 그림이 같은 자리에 있으면 지우기, 없으면 위에 겹쳐 그리기
- *      OR        위에 겹쳐 그리기 (글자)
- *      Line      색칠한 사각형 (한 줄씩 그리면 이어 붙인다)
- *      ClearViewPort / 빈 그림 COPY   배경으로 덮기
- *  게임 규칙은 화면을 읽지 않으므로 이렇게 바꿔도 동작은 같다.
+ *  The original drew images on a monochrome screen with XOR and erased them by XORing
+ *  once more at the same spot.  Colored images cannot be XORed, so here we keep a list (scene)
+ *  of "what was drawn where" and rebuild the screen from that list.
+ *      COPY      image covering its rectangle (hidden images are removed from the list)
+ *      XOR       erase if the same image is at the same spot, otherwise draw on top
+ *      OR        draw on top (text)
+ *      Line      filled rectangle (consecutive lines are merged)
+ *      ClearViewPort / COPY of a blank image   cover with background
+ *  The game logic never reads the screen, so behavior stays the same with this change.
  *
- *  색 그림은 KV256.SPR (tools/mkspr256.py).  그림은 흑백 비트맵 내용으로 찾는다
- *  - 원판은 실행 중에 스프라이트 비트맵을 바꿔 쓰기(벽 무늬, AND, 지우기) 때문.
- *  화면은 640x200 을 세로로 두 배 한 640x400 (그림도 세로 두 배로 그려 두었다).
- *      VESA 0x100  640x400 256색  /  VESA 0x101  640x480 가운데  /  모드 13h 320x200
- *  바뀐 곳(16x16 칸 단위)만 다시 합성해서 내보낸다.
+ *  Color images are in KV256.SPR (tools/mkspr256.py).  Images are looked up by their monochrome bitmap content
+ *  - because the original rewrites sprite bitmaps at run time (wall pattern, AND, erasing).
+ *  The screen is 640x200 doubled vertically to 640x400 (the images are also drawn at double height).
+ *      VESA 0x100  640x400 256 colors  /  VESA 0x101  centered in 640x480  /  mode 13h 320x200
+ *  Only changed areas (in 16x16 cells) are recomposed and output.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,16 +29,16 @@
 
 #define OUT_W       640
 #define OUT_H       400
-#define CELL        16                  /* 바뀐 곳 표시 칸 (화면 16x16) */
+#define CELL        16                  /* dirty-marking cell (16x16 on screen) */
 #define CELLS_X     (OUT_W / CELL)
 #define CELLS_Y     (OUT_H / CELL)
-#define LINE_COLOR  16                  /* mkspr256.py 가 16번에 금색을 넣어 둔다 - 선/사각형 색 */
+#define LINE_COLOR  16                  /* mkspr256.py puts gold at index 16 - line/rectangle color */
 
-unsigned char screen[SCREEN_H * SCREEN_BPL];    /* graph.c 와 이름을 맞춘 것 (쓰지 않음) */
+unsigned char screen[SCREEN_H * SCREEN_BPL];    /* same name as in graph.c (unused) */
 
-/* ---- 색칠한 스프라이트 ------------------------------------------------------ */
+/* ---- colored sprites ------------------------------------------------------ */
 typedef struct cspr {
-    int            w, h;                /* 흑백 크기 (색 그림은 w x 2h) */
+    int            w, h;                /* monochrome size (color image is w x 2h) */
     unsigned char *mono, *color;
     unsigned long  hash;
     struct cspr   *next;
@@ -51,14 +51,14 @@ static unsigned char backdrop[OUT_W * OUT_H];
 static unsigned char title_mono[CGA_MEM_SIZE];
 static unsigned char title_color[OUT_W * OUT_H];
 
-/* ---- 화면 목록 -------------------------------------------------------------- */
+/* ---- scene list -------------------------------------------------------------- */
 enum { IT_IMAGE, IT_RECT, IT_TITLE };
 
 typedef struct {
     unsigned char type, opaque, color;
-    unsigned char moving;               /* XOR 로 그린 것 - 가려져도 목록에 남긴다 */
-    short         sprno;                /* 스프라이트 번호 (-1 = 표 밖의 그림) - 시험판 기록용 */
-    short         x, y, w, h;           /* 원판 좌표 (640x200) */
+    unsigned char moving;               /* drawn with XOR - kept in the list even when covered */
+    short         sprno;                /* sprite number (-1 = image not in the table) - for test-build logging */
+    short         x, y, w, h;           /* original coordinates (640x200) */
     const cspr   *spr;
 } item;
 
@@ -73,12 +73,12 @@ static struct { const unsigned char *key; item_list list; } snaps[4];
 static unsigned char dirty[CELLS_Y][CELLS_X];
 static int any_dirty;
 
-/* ---- Graph 유닛 상태 ---------------------------------------------------------- */
+/* ---- Graph unit state ---------------------------------------------------------- */
 static int vp_x1, vp_y1, vp_x2, vp_y2, vp_clip;
 static int draw_color;
 
 /* ============================================================================
- *  VESA 출력 (korea/vid256.c 와 같은 방식)
+ *  VESA output (same method as korea/vid256.c)
  * ========================================================================== */
 typedef struct {
     unsigned short attributes;
@@ -291,7 +291,7 @@ static void load_spr(void)
     fclose(f);
 }
 
-/* 흑백 비트맵으로 색 그림 찾기.  없으면 흑백 그대로 밝은 회색으로 만들어 둔다 */
+/* Find the color image by monochrome bitmap.  If none, build one from the monochrome image in light gray */
 static const cspr *find_sprite(int w, int h, const unsigned char *mono)
 {
     int n = (w + 7) / 8 * h;
@@ -318,9 +318,9 @@ static const cspr *find_sprite(int w, int h, const unsigned char *mono)
 }
 
 /* ============================================================================
- *  화면 목록
+ *  Scene list
  * ========================================================================== */
-static void mark(int x, int y, int w, int h)         /* 원판 좌표 */
+static void mark(int x, int y, int w, int h)         /* original coordinates */
 {
     int cx0, cy0, cx1, cy1, cx, cy;
 
@@ -368,11 +368,11 @@ static void remove_at(int i)
 }
 
 /* ---------------------------------------------------------------------------
- *  사각형에 완전히 가려지는 그림은 뺀다.
- *  단, XOR 로 그린 움직이는 그림(플레이어, 미라, 단검)은 남긴다.  원판에서는
- *  가려진 뒤에도 게임이 같은 자리에 XOR 해서 "지우므로", 목록에서 빼 버리면
- *  그 지우기가 새로 그리기가 되어 잔상이 남는다.  남겨 두면 가려진 채로 있다가
- *  그 XOR 에서 조용히 빠진다.
+ *  Remove images completely covered by the rectangle.
+ *  But keep moving images drawn with XOR (player, mummy, dagger).  In the original,
+ *  the game "erases" them by XORing at the same spot even after they are covered, so removing them
+ *  from the list would turn that erase into a new draw and leave a ghost.  If kept, they stay hidden
+ *  and quietly drop out on that XOR.
  * ------------------------------------------------------------------------- */
 static void remove_covered(int x, int y, int w, int h, int upto)
 {
@@ -390,7 +390,7 @@ static void add_rect(int x, int y, int w, int h, int color, int opaque)
 {
     item *it;
 
-    if (scene.n > 0) {                       /* 바로 앞 사각형에 이어 붙인다 */
+    if (scene.n > 0) {                       /* merge with the rectangle just before */
         it = &scene.v[scene.n - 1];
         if (it->type == IT_RECT && it->color == color) {
             if (it->x == x && it->w == w && it->y + it->h == y) {
@@ -423,9 +423,9 @@ static void add_rect(int x, int y, int w, int h, int color, int opaque)
 
 #ifdef KV_TEST
 /* ============================================================================
- *  시험판: 원판 흑백 화면(graph.c 를 shadow_* 로 컴파일)을 나란히 그리고,
- *  화면을 내보낼 때마다 목록에 남은 움직이는 그림이 흑백 화면에도 있는지 본다.
- *  흑백 화면에서는 이미 지워졌는데 목록에 남아 있으면 = 잔상.  kvcheck.log 에 적는다.
+ *  Test build: draws the original monochrome screen (graph.c compiled as shadow_*) alongside,
+ *  and every time the screen is output, checks that the moving images left in the list are also on the monochrome screen.
+ *  Already erased on the monochrome screen but still in the list = ghost.  Logged to kvcheck.log.
  * ========================================================================== */
 extern unsigned char shadow_screen[SCREEN_H * SCREEN_BPL];
 void shadow_init(void);
@@ -444,7 +444,7 @@ static int ops_pos;
 static short reported[64][3];
 static int reported_n;
 
-static void note_op(int sprno, int x, int y, int op, int result)     /* result: 0 추가, 1 지움, 2 덮음 */
+static void note_op(int sprno, int x, int y, int op, int result)     /* result: 0 added, 1 erased, 2 covered */
 {
     ops[ops_pos].frame = frame_count;
     ops[ops_pos].sprno = (short)sprno;
@@ -460,7 +460,7 @@ static int overlaps(const item *a, const item *b)
     return a->x < b->x + b->w && b->x < a->x + a->w && a->y < b->y + b->h && b->y < a->y + a->h;
 }
 
-/* 목록을 흑백으로 그렸을 때 (x, y) 점.  idx = 그 근처에 걸친 항목 번호들 (순서대로) */
+/* Pixel (x, y) when the list is drawn in monochrome.  idx = indexes of entries overlapping near it (in order) */
 static int scene_bit(int x, int y, const int *idx, int n)
 {
     int i, v = 0;
@@ -504,7 +504,7 @@ static void check_scene(void)
 
         if (it->type != IT_IMAGE || !it->moving)
             continue;
-        for (j = i + 1; j < scene.n; j++)           /* 위에 덮인 것은 보이지 않으니 따지지 않는다 */
+        for (j = i + 1; j < scene.n; j++)           /* anything covered on top is invisible, so skip it */
             if (overlaps(it, &scene.v[j]) && scene.v[j].opaque)
                 mixed = 1;
         if (mixed)
@@ -512,7 +512,7 @@ static void check_scene(void)
         for (j = 0; j < scene.n && near_n < 4096; j++)
             if (overlaps(it, &scene.v[j]))
                 near[near_n++] = j;
-        /* 이 그림 자리에서 목록(흑백)은 켜졌는데 원판 흑백 화면은 꺼진 점 = 원판에는 없는 그림 */
+        /* At this image's spot, a pixel that is on in the list (monochrome) but off on the original screen = an image the original does not have */
         bpr = (s->w + 7) / 8;
         for (y = 0; y < it->h && it->y + y < SCREEN_H; y++)
             for (x = 0; x < s->w && it->x + x < SCREEN_W; x++)
@@ -555,7 +555,7 @@ static void check_scene(void)
 #endif
 
 /* ============================================================================
- *  Graph 유닛
+ *  Graph unit
  * ========================================================================== */
 void graph_init(void)
 {
@@ -590,7 +590,7 @@ void graph_touch(void)
     mark_all();
 }
 
-/* 새 판을 그리기 전에: 가려진 채 남아 있던 움직이는 그림을 모두 뺀다 (main.c start_round) */
+/* Before drawing a new round: remove all moving images left behind while covered (main.c start_round) */
 void graph_forget_moving(void)
 {
     int i;
@@ -600,14 +600,14 @@ void graph_forget_moving(void)
             remove_at(i);
 }
 
-/* 소울 스톤을 다 모았을 때 화면 반전 (원판은 화면 메모리를 뒤집어 썼다) */
+/* Screen inversion when all soul stones are collected (the original inverted video memory) */
 void graph_flash(int inverted)
 {
     flashed = inverted;
     set_palette(inverted);
 }
 
-/* i 번 항목 뒤에 그린 덮는 그림이 i 와 겹치나 */
+/* Does a covering image drawn after entry i overlap i */
 static int covered_later(int i)
 {
     const item *a = &scene.v[i];
@@ -645,24 +645,24 @@ void graph_put_image(int x, int y, const unsigned char *img, int op)
         h1 = SCREEN_H - 1 - y;
 
     w = (int)w1 + 1;
-    h = (img[2] | img[3] << 8) + 1;             /* 찾기는 자르기 전 크기로 */
+    h = (img[2] | img[3] << 8) + 1;             /* look up by the size before clipping */
     s = find_sprite(w, h, img + 4);
     h = (int)h1 + 1;
 
-    if (op == 1) {                              /* XOR: 같은 그림이 있으면 지운다 */
+    if (op == 1) {                              /* XOR: erase if the same image is there */
         for (i = scene.n - 1; i >= 0; i--) {
             it = &scene.v[i];
             if (it->type == IT_IMAGE && it->spr == s && it->x == x && it->y == y) {
                 if (it->opaque && covered_later(i)) {
-                    /* COPY 로 찍은 뒤 다른 COPY 가 그 위를 덮었으면 원판 화면에서 그 점들은
-                       이미 그 그림이 아니다 - 이 XOR 는 지우기가 아니라 위에 다시 그리기다
-                       (출구: 탐험가를 찍고, 열린 문으로 덮고, 탐험가를 다시 XOR) */
+                    /* If another COPY covered it after it was stamped with COPY, those pixels on the original
+                       screen are no longer that image - this XOR is not an erase but a redraw on top
+                       (exit: stamp the explorer, cover with the open door, XOR the explorer again) */
                     break;
                 }
                 if (it->opaque) {
-                    /* COPY 로 그린 것을 XOR 로 지움 = 그 사각형이 검게 된다.
-                       그 자리(목록 순서)에서 배경 사각형으로 바꾼다 - 뒤에 그린
-                       그림은 그대로 위에 보여야 한다 */
+                    /* Erasing a COPY-drawn image with XOR = that rectangle becomes black.
+                       Replace it with a background rectangle at that spot (list order) - images drawn
+                       later must still show on top */
                     it->type = IT_RECT;
                     it->color = 0;
                     it->spr = NULL;
@@ -716,7 +716,7 @@ void graph_line(int x1, int y1, int x2, int y2)
     if (y2 > cy2) y2 = cy2;
     if (x1 > x2 || y1 > y2)
         return;
-    /* 게임은 가로/세로 선만 긋는다 - 기울어진 선은 둘러싼 사각형으로 */
+    /* The game only draws horizontal/vertical lines - a slanted line becomes its bounding rectangle */
     add_rect(x1, y1, x2 - x1 + 1, y2 - y1 + 1, draw_color ? LINE_COLOR : 0, 1);
 }
 
@@ -756,7 +756,7 @@ void graph_clear_device(void)
     mark_all();
 }
 
-/* BIOS 스크롤 (제작진 화면) - 화면 전체를 lines*8 줄 올린다 */
+/* BIOS scroll (credits screen) - scroll the whole screen up by lines*8 lines */
 void graph_bios_scroll_up(int lines, int top, int left, int bottom, int right, int attr)
 {
     int i, dy;
@@ -778,7 +778,7 @@ void graph_bios_scroll_up(int lines, int top, int left, int bottom, int right, i
     mark_all();
 }
 
-/* Move(Mem[$B800:0], dst, n) - 지금 화면 목록을 dst 이름으로 기억해 둔다 */
+/* Move(Mem[$B800:0], dst, n) - remember the current scene list under the name dst */
 void graph_to_cga(unsigned char *dst, int n)
 {
     int i, slot = -1;
@@ -798,7 +798,7 @@ void graph_to_cga(unsigned char *dst, int n)
     snaps[slot].list.n = scene.n;
 }
 
-/* Move(src, Mem[$B800:0], n) - 기억해 둔 화면이면 되돌리고, 타이틀 그림이면 색 타이틀 */
+/* Move(src, Mem[$B800:0], n) - restore a remembered screen, or the color title if it is the title picture */
 void graph_from_cga(const unsigned char *src, int n)
 {
     int i;
@@ -829,11 +829,11 @@ void graph_from_cga(const unsigned char *src, int n)
 }
 
 /* ============================================================================
- *  합성해서 내보내기
+ *  Compose and output
  * ========================================================================== */
 static unsigned char band[CELL * OUT_W];
 
-/* 화면 y0 (출력 좌표) 에서 CELL 줄, x0..x1 */
+/* Screen y0 (output coordinates), CELL lines, x0..x1 */
 static void compose(int y0, int x0, int x1)
 {
     int i, x, y;
@@ -926,7 +926,7 @@ void graph_present(void)
     }
 }
 
-/* 시험판(KV_TEST): 지금 화면을 PPM 으로 */
+/* Test build (KV_TEST): current screen as PPM */
 void graph_dump(const char *name)
 {
     static unsigned char full[OUT_W * OUT_H];

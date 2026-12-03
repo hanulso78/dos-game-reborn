@@ -1,4 +1,4 @@
-# 원본 EXE 안의 마스크 스프라이트 보기
+# View the masked sprites inside the original EXE
 import os, struct
 from PIL import Image
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')

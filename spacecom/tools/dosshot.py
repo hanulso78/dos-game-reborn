@@ -1,7 +1,7 @@
 
-#   python tools/dosshot.py 대본.txt 결과.png [exe] [인자]
-#   대본 줄: "틱 +키 [누름]" / "틱 스캔16진" / "틱 shot 이름" / "틱 quit"
-#   환경: CYCLES (기본 max), SCDIR (다른 폴더, 예: release), KEEP=1 (BMP 남김), REAL=1 (시간 맞춤 켬)
+#   python tools/dosshot.py script.txt result.png [exe] [args]
+#   Script lines: "tick +key [hold]" / "tick scan-hex" / "tick shot name" / "tick quit"
+#   Environment: CYCLES (default max), SCDIR (another folder, e.g. release), KEEP=1 (keep BMPs), REAL=1 (enable timing)
 import os, sys, subprocess, glob, tempfile
 from PIL import Image
 

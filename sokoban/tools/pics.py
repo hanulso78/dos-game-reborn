@@ -1,4 +1,4 @@
-# 원판 그림 파일(RLE) 풀기 -> PNG 보기
+# Unpack original picture files (RLE) -> PNG for viewing
 import os, sys
 from PIL import Image
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')

@@ -1,10 +1,10 @@
 /* ============================================================================
- *  vidcga.c  -  원판 화면: CGA 320x200 4색을 VGA 모드 13h 에 그대로  -> ALLEY.EXE
+ *  vidcga.c  -  Original screen: CGA 320x200 4 colors shown as is in VGA mode 13h  -> ALLEY.EXE
  * ----------------------------------------------------------------------------
- *  CGA 메모리(vram)는 짝수 줄(0000..)과 홀수 줄(2000..)로 나뉘고 한 바이트에
- *  점 4개다.  이것을 320x200 한 점 한 바이트로 풀어 A0000 에 복사한다.
- *  색 0..3 은 VGA 팔레트 0..3 에 두고, 원본이 포트 3D9h 로 팔레트/밝기/바탕색을
- *  바꿀 때마다 팔레트만 새로 넣는다.
+ *  CGA memory (vram) is split into even lines (0000..) and odd lines (2000..), with 4 pixels
+ *  per byte.  This is unpacked to 320x200 at one byte per pixel and copied to A0000.
+ *  Colors 0..3 go in VGA palette 0..3, and whenever the original changes palette/intensity/background
+ *  through port 3D9h, only the palette is reloaded.
  * ========================================================================== */
 #include <stdio.h>
 #include <string.h>
@@ -18,7 +18,7 @@
 
 volatile int quit_requested;
 
-/* CGA 16색 (RGBI) - VGA DAC 6비트 */
+/* CGA 16 colors (RGBI) - VGA DAC 6-bit */
 const uint8_t cga_rgb[16][3] = {
     {0x00, 0x00, 0x00}, {0x00, 0x00, 0x2A}, {0x00, 0x2A, 0x00}, {0x00, 0x2A, 0x2A},
     {0x2A, 0x00, 0x00}, {0x2A, 0x00, 0x2A}, {0x2A, 0x15, 0x00}, {0x2A, 0x2A, 0x2A},
@@ -26,7 +26,7 @@ const uint8_t cga_rgb[16][3] = {
     {0x3F, 0x15, 0x15}, {0x3F, 0x15, 0x3F}, {0x3F, 0x3F, 0x15}, {0x3F, 0x3F, 0x3F},
 };
 
-/* 포트 3D9h 값 -> 네 색의 CGA 색 번호 */
+/* Port 3D9h value -> CGA color indices of the four colors */
 void cga_palette_colors(uint8_t sel, int out[4])
 {
     int hi = (sel & 0x10) ? 8 : 0;
@@ -76,7 +76,7 @@ void video_palette_changed(void)
 
 static uint8_t frame[64000];
 
-/* 320x200 8비트 BMP (팔레트는 6비트 DAC 값) */
+/* 320x200 8-bit BMP (palette is 6-bit DAC values) */
 void write_bmp(const char *name, const uint8_t *pixels, const uint8_t pal[][3], int colors)
 {
     char fn[80];
@@ -97,7 +97,7 @@ void write_bmp(const char *name, const uint8_t *pixels, const uint8_t pal[][3], 
     h[18] = 320 & 0xFF; h[19] = 320 >> 8;
     h[22] = 200;
     h[26] = 1; h[28] = 8;
-    h[46] = 0; h[47] = 1;                       /* 색 256 */
+    h[46] = 0; h[47] = 1;                       /* 256 colors */
     for (i = 0; i < colors; i++) {
         h[54 + i * 4] = (uint8_t)(pal[i][2] * 255 / 63);
         h[55 + i * 4] = (uint8_t)(pal[i][1] * 255 / 63);

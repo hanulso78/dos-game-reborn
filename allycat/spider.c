@@ -1,15 +1,15 @@
 /* ============================================================================
- *  spider.c  -  방 3: 책장과 거미
+ *  spider.c  -  Room 3: bookshelf and spider
  * ----------------------------------------------------------------------------
- *  원본 코드 3B30..3E88.
+ *  Original code 3B30..3E88.
  *
- *  책장 위쪽(y=18)에 물건 세 개가 있고 고양이가 닿으면 하나씩 없어진다.
- *  셋 다 없애면 방을 깬다.  천장의 거미는 고양이 위에 오면 줄을 타고 내려오고,
- *  고양이를 물면 "BYTE!" - 잡힌 것.  고양이는 책장 칸에 설 수 있다.
+ *  There are three objects on top of the bookshelf (y=18), and each disappears when the cat touches it.
+ *  Removing all three clears the room.  The spider on the ceiling comes down on its thread when above the cat,
+ *  and biting the cat means "BYTE!" - caught.  The cat can stand on the bookshelf shelves.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 3B30 */
+/* Original: 3B30 */
 void reset_shelf_targets(void)
 {
     shelf_targets_left = 3;
@@ -18,7 +18,7 @@ void reset_shelf_targets(void)
     shelf_target(2) = 1;
 }
 
-/* 원래: 3BA3  물건 하나 없애기 (배경색으로 덮는다) */
+/* Original: 3BA3  remove one object (cover it with the background color) */
 static void remove_shelf_target(int n)
 {
     shelf_target(n) = 0;
@@ -28,14 +28,14 @@ static void remove_shelf_target(int n)
         room_cleared = 1;
 }
 
-/* 원래: 3E38  거미 지우기 */
+/* Original: 3E38  erase the spider */
 static void erase_spider(void)
 {
     if (spider_hidden == 0)
         blit(spider_scr, SPIDER_SAVE, 0x0E03);
 }
 
-/* 원래: 3E14  거미 그리기 */
+/* Original: 3E14  draw the spider */
 static void draw_spider(void)
 {
     spider_scr = spider_new_scr;
@@ -44,7 +44,7 @@ static void draw_spider(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3B42  고양이가 책장 위 물건에 닿았나 (틱마다)
+ *  Original: 3B42  did the cat touch an object on top of the bookshelf (every tick)
  * ------------------------------------------------------------------------- */
 void touch_shelf_targets(void)
 {
@@ -72,7 +72,7 @@ void touch_shelf_targets(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3BDB  책장 그리기: 16줄 x 15칸 책 + 끝 조각.  책은 난수로 고른다.
+ *  Original: 3BDB  draw the bookshelf: 16 lines x 15 cells of books + end piece.  Books are chosen randomly.
  * ------------------------------------------------------------------------- */
 void draw_bookshelf(void)
 {
@@ -90,7 +90,7 @@ void draw_bookshelf(void)
             if (col > 0x1E)
                 break;
             if (col == 0x1E) {
-                tile = 0x20;                    /* 칸 끝 */
+                tile = 0x20;                    /* end of cell */
                 continue;
             }
             if (shelf_tile != 0x50 && !(rows & 1) && (uint8_t)random16() >= 0x40) {
@@ -105,7 +105,7 @@ void draw_bookshelf(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3C43  책장 칸에 설 수 있나 (x 0A4..118, 칸 높이마다)
+ *  Original: 3C43  can the cat stand on a shelf (x 0A4..118, at each shelf height)
  * ------------------------------------------------------------------------- */
 int spider_shelf_support(void)
 {
@@ -124,7 +124,7 @@ int spider_shelf_support(void)
     return 1;
 }
 
-/* 원래: 3C90 */
+/* Original: 3C90 */
 void reset_spider(void)
 {
     spider_y = 8;
@@ -135,7 +135,7 @@ void reset_spider(void)
     spider_frame = 0;
 }
 
-/* 원래: 3E52, 3E6E */
+/* Original: 3E52, 3E6E */
 static int spider_touches_broom(void)
 {
     return rects_overlap(spider_x, 0x18, spider_y, 0x0E, broom_x, 0x10, broom_y, 0x1E);
@@ -147,9 +147,9 @@ static int spider_touches_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3CB1  거미 움직이기 (2틱마다)
- *  천장(y=8)에서는 고양이 x 로 기어가고, 고양이 바로 위면 내려간다.
- *  고양이보다 내려갔거나 멀어지면 올라온다.
+ *  Original: 3CB1  move the spider (every 2 ticks)
+ *  On the ceiling (y=8) it crawls toward the cat's x and descends when right above the cat.
+ *  When it has gone lower than the cat or the cat moved away, it climbs back up.
  * ------------------------------------------------------------------------- */
 void move_spider(void)
 {

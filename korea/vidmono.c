@@ -1,25 +1,25 @@
 /* ============================================================================
- *  vidmono.c  -  흑백 화면 백엔드 (원판 그대로)  ->  KOREA.EXE
- *                (원래 KOR-GRP.C 의 허큘리스 부분)
+ *  vidmono.c  -  mono video backend (as in the original)  ->  KOREA.EXE
+ *                (original Hercules part of KOR-GRP.C)
  * ----------------------------------------------------------------------------
- *  원본이 한 일
- *      get_graph_driver  int 11h 장비 목록의 흑백 비트로 허큘리스/CGA 를 가렸다.
- *      mode_set          허큘리스 6845 CRTC 에 표(gtable/ttable)를 써서
- *                        640x400 그래픽(한 줄 80바이트, 4 뱅크 인터레이스)
- *                        또는 텍스트 모드로 바꿨다.
+ *  What the original did
+ *      get_graph_driver  told Hercules/CGA apart by the mono bit of the int 11h equipment list.
+ *      mode_set          wrote tables (gtable/ttable) to the Hercules 6845 CRTC to switch to
+ *                        640x400 graphics (80 bytes per line, 4-bank interlace)
+ *                        or text mode.
  *                            gtable = 31 28 29 08 68 02 64 65 02 03 02 01
  *                            ttable = 61 50 52 0F 19 06 19 19 02 0D 0B 0C
- *      grset             yad[i] = B000:0 + (i>>2)*80 + ((i&3)<<13)  (i = 화면 줄)
- *                        허큘리스면 mode_set(1), 아니면 BIOS 모드 5 (CGA 320x200)
- *      putptn_herc       16x16 글자를 16줄 그대로 찍었다.
- *      putptn_cga        같은 글자의 홀수 줄 8개만, 16비트를 2비트x8 픽셀로 찍었다.
- *                        (글꼴은 허큘리스용으로 그린 것이라 CGA 에서는 색이 뒤섞인다)
+ *      grset             yad[i] = B000:0 + (i>>2)*80 + ((i&3)<<13)  (i = screen line)
+ *                        mode_set(1) on Hercules, otherwise BIOS mode 5 (CGA 320x200)
+ *      putptn_herc       drew a 16x16 glyph as its 16 lines unchanged.
+ *      putptn_cga        drew only the 8 odd lines of the same glyph, 16 bits as 2-bit x 8 pixels.
+ *                        (the font was drawn for Hercules, so colors get mixed up on CGA)
  *
- *  이 판
- *      허큘리스 화면 메모리와 같은 모양의 버퍼(640x400, 1bpp, 한 줄 80바이트)에
- *      원본처럼 그리고, video_present 가 VGA 모드 12h(640x480 16색) 가운데로
- *      옮긴다.  모드 12h 기본 상태(쓰기 모드 0, 맵 마스크 0Fh)에서는 바이트를
- *      그대로 쓰면 1 비트가 흰색(15), 0 비트가 검정이 된다.
+ *  This version
+ *      Draws like the original into a buffer shaped like Hercules video memory (640x400, 1bpp,
+ *      80 bytes per line), and video_present copies it to the middle of VGA mode 12h (640x480 16 colors).
+ *      In the default mode 12h state (write mode 0, map mask 0Fh) writing bytes as-is makes
+ *      1 bits white (15) and 0 bits black.
  * ========================================================================== */
 #include <string.h>
 #include <fcntl.h>
@@ -31,13 +31,13 @@
 #include "korea.h"
 
 #define VGA_ADDR      0xA0000
-#define VGA_TOP       40         /* 480 줄 가운데에 400 줄 */
+#define VGA_TOP       40         /* 400 lines in the middle of 480 */
 
 const char font_file_name[] = "KOREA.PTN";
 
-static unsigned char   vram[SCREEN_H * BYTES_PER_LINE];   /* 원래 HVRAM (B000:0000) */
-static unsigned char  *scanline[SCREEN_H];                /* 원래 yad */
-static unsigned short  font[256][16];                     /* 원래 chr */
+static unsigned char   vram[SCREEN_H * BYTES_PER_LINE];   /* original HVRAM (B000:0000) */
+static unsigned char  *scanline[SCREEN_H];                /* original yad */
+static unsigned short  font[256][16];                     /* original chr */
 
 static void bios_set_mode(int mode)
 {
@@ -49,9 +49,9 @@ static void bios_set_mode(int mode)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: chrinit  (KOR-GRP.C:327, 15C5)
- *  KOREA.PTN (8192바이트) = 16x16 글자 256개, 글자마다 16줄 x 2바이트.
- *  512바이트(글자 16개)씩 16번 읽는다.  파일이 없으면 -1.
+ *  original: chrinit  (KOR-GRP.C:327, 15C5)
+ *  KOREA.PTN (8192 bytes) = 256 16x16 glyphs, 16 lines x 2 bytes per glyph.
+ *  Reads 512 bytes (16 glyphs) 16 times.  -1 if the file is missing.
  * ------------------------------------------------------------------------- */
 int load_font(void)
 {
@@ -75,7 +75,7 @@ int load_font(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: grset  (KOR-GRP.C:70, 0F1A)
+ *  original: grset  (KOR-GRP.C:70, 0F1A)
  * ------------------------------------------------------------------------- */
 void video_init(void)
 {
@@ -89,19 +89,19 @@ void video_init(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: textset  (KOR-GRP.C:88, 0F9F)
- *  원본은 허큘리스면 모드 7, 아니면 모드 3 으로 돌아갔다.
+ *  original: textset  (KOR-GRP.C:88, 0F9F)
+ *  The original returned to mode 7 on Hercules, otherwise mode 3.
  * ------------------------------------------------------------------------- */
 void video_shutdown(void)
 {
     memset(vram, 0, sizeof vram);
-    sound_off();                        /* 원본에 없던 것: 삑 소리가 남지 않게 */
+    sound_off();                        /* not in the original: so no beep is left playing */
     bios_set_mode(0x03);
 }
 
 /* ---------------------------------------------------------------------------
- *  원본에 없던 것.  원본은 화면 메모리에 바로 썼으므로 따로 할 일이 없었다.
- *  wait_tick 과 get_key 가 기다리기 전에 부른다.
+ *  Not in the original.  The original wrote to video memory directly, so there was nothing to do.
+ *  Called by wait_tick and get_key before waiting.
  * ------------------------------------------------------------------------- */
 void video_present(void)
 {
@@ -110,8 +110,8 @@ void video_present(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: putptn  (KOR-GRP.C:185, 1220)  ->  putptn_herc  (KOR-GRP.C:102, 0FD2)
- *  글자 칸 (x, y) 에 16x16 글자를 찍는다.  한 줄 16비트 = 화면 2바이트.
+ *  original: putptn  (KOR-GRP.C:185, 1220)  ->  putptn_herc  (KOR-GRP.C:102, 0FD2)
+ *  Draws a 16x16 glyph at character cell (x, y).  16 bits per line = 2 screen bytes.
  * ------------------------------------------------------------------------- */
 void put_glyph(int x, int y, int code)
 {
@@ -126,8 +126,8 @@ void put_glyph(int x, int y, int code)
 }
 
 /* ---------------------------------------------------------------------------
- *  원본에서 화면 메모리를 직접 XOR 하던 곳 (편집기 커서 put_cursor,
- *  TURBO 아이템 power_turbo_proc) 을 모은 것.
+ *  Gathers the places where the original XORed video memory directly (editor cursor put_cursor,
+ *  TURBO item power_turbo_proc).
  * ------------------------------------------------------------------------- */
 void invert_cells(int x, int y, int w, int h)
 {
@@ -141,9 +141,9 @@ void invert_cells(int x, int y, int w, int h)
 }
 
 /* ---------------------------------------------------------------------------
- *  원본 next_stage_put 이 화면 메모리에 직접 쓰던 부분.
- *  미리보기 창 안 (col, row) 칸 = 픽셀 (16 + col*8, 224 + row*8) 에
- *  8x8 무늬 한 바이트씩 8줄을 쓴다.
+ *  The part where the original next_stage_put wrote to video memory directly.
+ *  At cell (col, row) inside the preview window = pixel (16 + col*8, 224 + row*8),
+ *  writes 8 lines of one 8x8-pattern byte each.
  * ------------------------------------------------------------------------- */
 void put_preview_cell(int col, int row, unsigned char cell)
 {
@@ -157,8 +157,8 @@ void put_preview_cell(int col, int row, unsigned char cell)
 }
 
 /* ---------------------------------------------------------------------------
- *  창 스크롤용 (text.c).  글자 한 줄 = 화면 16줄.
- *  (원본은 창 아래 끝이 26 이라 yad[] 밖을 읽을 수 있었다 -> 화면 밖은 건너뛴다)
+ *  For window scrolling (text.c).  One text line = 16 screen lines.
+ *  (in the original the window bottom was 26, so it could read past yad[] -> off-screen lines are skipped)
  * ------------------------------------------------------------------------- */
 void copy_cell_row(int dst_row, int src_row, int x, int w)
 {
@@ -181,7 +181,7 @@ void clear_cell_row(int row, int x, int w)
 }
 
 /* ---------------------------------------------------------------------------
- *  부드러운 블록 이동은 256색판에만 있다.  흑백판은 원본처럼 판에 그대로 찍는다.
+ *  Smooth block movement exists only in the 256-color version.  The mono version stamps into the board as in the original.
  * ------------------------------------------------------------------------- */
 int  video_smooth_piece(void) { return 0; }
 int  video_has_color(void)    { return 0; }

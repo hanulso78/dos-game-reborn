@@ -1,16 +1,16 @@
 /* ============================================================================
- *  audiomix.c  -  플레이 영상의 소리: 애드립(OPL2) 음악 + PC 스피커 -> WAV
+ *  audiomix.c  -  Sound for gameplay videos: AdLib (OPL2) music + PC speaker -> WAV
  * ----------------------------------------------------------------------------
- *      audiomix events.bin SOUND.DAT out.wav 길이초
+ *      audiomix events.bin SOUND.DAT out.wav seconds
  *
- *  events.bin 은 movie render 가 남긴 사건 (시각 마이크로초, 종류, 값 둘):
- *      'M' 곡 번호, 처음부터    - musvgm.c 의 music_play (0 = 멈춤)
- *      'P' 1/0                 - 일시정지
- *      'S' 포트, 값             - PC 스피커 (42h, 43h, 61h)
+ *  events.bin holds the events left by movie render (time in microseconds, kind, two values):
+ *      'M' song number, from start - music_play in musvgm.c (0 = stop)
+ *      'P' 1/0                 - pause
+ *      'S' port, value          - PC speaker (42h, 43h, 61h)
  *
- *  OPL2 는 레지스터 뜻대로 간단히 흉내 낸다 (정확한 칩 복제는 아니다):
- *  위상 누산, 배수, 파형 4가지, 되먹임, FM/AM 연결, ADSR (EGT, KSR),
- *  TL, KSL, 떨림(AM/VIB), 리듬 모드 (BD, SD, TOM, CYM, HH).
+ *  OPL2 is emulated simply following the register meanings (not an exact chip clone):
+ *  phase accumulation, multiplier, 4 waveforms, feedback, FM/AM connection, ADSR (EGT, KSR),
+ *  TL, KSL, tremolo/vibrato (AM/VIB), rhythm mode (BD, SD, TOM, CYM, HH).
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,10 +26,10 @@ enum { EG_OFF, EG_ATTACK, EG_DECAY, EG_SUSTAIN, EG_RELEASE };
 
 typedef struct {
     int mult, ksr, egt, vib, am, tl, ksl, ar, dr, sl, rr, ws;
-    double phase;               /* 주기 단위 */
-    double env;                 /* 감쇠 dB (0 = 최대) */
+    double phase;               /* in periods */
+    double env;                 /* attenuation dB (0 = max) */
     int state;
-    double out1, out2;          /* 되먹임용 앞 출력 둘 */
+    double out1, out2;          /* previous two outputs for feedback */
 } opl_op;
 
 typedef struct {
@@ -42,11 +42,11 @@ static int reg_bd, wse;
 static double lfo_t;
 static uint32_t noise = 1;
 
-static const int slot_op[32] = {        /* 레지스터 슬롯 -> 연산자 번호 (없음 -1) */
+static const int slot_op[32] = {        /* register slot -> operator index (none -1) */
     0, 1, 2, 3, 4, 5, -1, -1, 6, 7, 8, 9, 10, 11, -1, -1,
     12, 13, 14, 15, 16, 17, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
 };
-/* 연산자 번호 -> (채널, 0 모듈레이터 / 1 캐리어) */
+/* Operator index -> (channel, 0 modulator / 1 carrier) */
 static const int op_ch[18]  = { 0, 1, 2, 0, 1, 2, 3, 4, 5, 3, 4, 5, 6, 7, 8, 6, 7, 8 };
 static const int op_car[18] = { 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1 };
 static int ch_op[9][2];
@@ -97,7 +97,7 @@ static void opl_write(int reg, int val)
         int old = reg_bd;
         reg_bd = val;
         if (val & 0x20) {
-            /* 리듬: BD = 채널 6 두 연산자, HH = 13(ch7 mod), SD = 16(ch7 car),
+            /* rhythm: BD = channel 6 both operators, HH = 13(ch7 mod), SD = 16(ch7 car),
                TOM = 14(ch8 mod), CYM = 17(ch8 car) */
             static const int bit_ops[5][2] = { { 13, -1 }, { 17, -1 }, { 14, -1 }, { 16, -1 }, { 12, 15 } };
             int b;
@@ -167,7 +167,7 @@ static void opl_write(int reg, int val)
     }
 }
 
-/* 연산자 한 개의 엔벨로프를 한 샘플 진행 */
+/* Advance one operator's envelope by one sample */
 static void env_step(opl_op *p, const opl_ch *c)
 {
     int ksn = c->block * 2 + ((c->fnum >> 9) & 1);
@@ -209,7 +209,7 @@ static void env_step(opl_op *p, const opl_ch *c)
     case EG_SUSTAIN:
         if (p->egt)
             return;
-        /* 타악기형: 누르고 있어도 RR 로 사라진다 */
+        /* percussive: fades out with RR even while held */
         /* fall through */
     case EG_RELEASE:
         rate = p->rr;
@@ -244,7 +244,7 @@ static double wave(int ws, double ph)
     return s;
 }
 
-/* 연산자 크기 (감쇠를 모두 더해 선형으로) */
+/* Operator amplitude (all attenuations summed, then linear) */
 static double op_amp(const opl_op *p, const opl_ch *c, double trem)
 {
     double db = p->env + p->tl * 0.75 + (p->am ? trem : 0);
@@ -440,7 +440,7 @@ static void song_poll(double now)
     }
 }
 
-/* 일시정지를 풀 때: 곡 머리의 음색 설정을 다시 보낸다 (musvgm.c 와 같다) */
+/* When unpausing: resend the instrument setup in the song header (same as musvgm.c) */
 static void song_resume(double now)
 {
     const uint8_t *b = song_data[cur].b;
@@ -454,7 +454,7 @@ static void song_resume(double now)
     next_sample += now - pause_at;
 }
 
-/* ---------------------------------------------------------------- 스피커 --- */
+/* ---------------------------------------------------------------- Speaker --- */
 static int pit_div = 0x10000, pit_lsb, pit_expect_lsb = 1;
 static uint8_t p61;
 static double spk_phase;
@@ -489,7 +489,7 @@ static double speaker_level(double dt)
     return spk_phase < 0.5 ? 1 : 0;
 }
 
-/* ---------------------------------------------------------------- 본체 ----- */
+/* ---------------------------------------------------------------- Main ----- */
 typedef struct { double t; int kind, a, b; } event;
 
 int main(int argc, char **argv)
@@ -539,7 +539,7 @@ int main(int argc, char **argv)
         const int OS = 16;
         int k;
 
-        /* 음악 사건 (이 샘플 시작 전) */
+        /* music events (before the start of this sample) */
         while (ei < nev && ev[ei].t <= t0 && ev[ei].kind != 'S') {
             if (ev[ei].kind == 'M') {
                 if (!(ev[ei].a == cur && !ev[ei].b))
@@ -559,21 +559,21 @@ int main(int argc, char **argv)
         song_poll((double)n);
         music = paused ? 0 : opl_sample();
 
-        /* 스피커: 한 샘플을 16 조각으로 나눠, 조각 안의 포트 사건을 시각대로 */
+        /* speaker: split one sample into 16 slices, apply port events within a slice in time order */
         for (k = 0; k < OS; k++) {
             double te = t0 + (t1 - t0) * (k + 1) / OS;
             while (ei < nev && ev[ei].t <= te) {
                 if (ev[ei].kind == 'S')
                     speaker_port(ev[ei].a, ev[ei].b);
                 else
-                    break;              /* 음악 사건은 다음 샘플에서 */
+                    break;              /* music events go in the next sample */
                 ei++;
             }
             spk += speaker_level((te - sub) / 1e6);
             sub = te;
         }
         spk /= OS;
-        /* 스피커: 직류 막기 + 살짝 둥글게 */
+        /* speaker: DC blocking + slight smoothing */
         hp_y = 0.995 * (hp_y + spk - hp_x);
         hp_x = spk;
         lp += (hp_y - lp) * 0.45;

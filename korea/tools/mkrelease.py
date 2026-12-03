@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""배포용 파일을 release 폴더에 만든다.
+"""Builds the distribution files in the release folder.
 
-   쓰는 법 :  python mkrelease.py          (먼저 make -f korea.mak 로 빌드)
+   Usage :  python mkrelease.py          (build first with make -f korea.mak)
 
-       release/KOREA/      KOREA.EXE    원판 그대로 (흑백, PC 스피커)
-       release/KOREAVGA/   KOREAVGA.EXE 256색 + 애드립 음악
-       release/korea.zip   두 폴더를 묶은 것
+       release/KOREA/      KOREA.EXE    original as-is (mono, PC speaker)
+       release/KOREAVGA/   KOREAVGA.EXE 256 colors + AdLib music
+       release/korea.zip   both folders bundled
 
-   README.TXT 는 도스에서 읽을 수 있게 CP949(완성형), CRLF 로 쓴다.
+   README.TXT is written in CP949 (KS X 1001) with CRLF so it can be read in DOS.
 """
 import os, shutil, zipfile
 

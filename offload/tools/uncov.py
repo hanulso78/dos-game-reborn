@@ -1,4 +1,4 @@
-# 실행 안 된 코드 구간 (tools/_blocks.txt 블록 시작 기준)
+# Code ranges never executed (based on block starts in tools/_blocks.txt)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan, image

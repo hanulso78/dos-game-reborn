@@ -1,19 +1,19 @@
 /* ============================================================================
- *  musvgm.c  -  배경음악, 애드립(OPL2) VGM 재생  ->  KVVGA.EXE
+ *  musvgm.c  -  background music, AdLib (OPL2) VGM playback  ->  KVVGA.EXE
  * ----------------------------------------------------------------------------
- *  원판은 타이머 인터럽트에서 PC 스피커로 한 곡을 되풀이했다.  이 판은
- *  tools/mkmusic.py 가 새로 지은 곡(SOUND.DAT)을 애드립으로 연주한다.
- *      SOUND.DAT   0..7 "KVSND10"+0,  8..9 곡 수,
- *                  곡마다 20바이트 (이름 12 / 시작 위치 4 / 길이 4), 그 뒤 VGM 자료
- *      KVTITLE  타이틀/메뉴 (되풀이)       KVGAME  게임 중 (되풀이)
- *      KVBEAT   게임 중 F3 (되풀이)         KVCLEAR 스테이지 깸
- *      KVDIE    죽음                        KVOVER  게임 끝
+ *  The original repeated one tune on the PC speaker from the timer interrupt.  This version
+ *  plays new tunes composed by tools/mkmusic.py (SOUND.DAT) on the AdLib.
+ *      SOUND.DAT   0..7 "KVSND10"+0,  8..9 song count,
+ *                  20 bytes per song (name 12 / start offset 4 / length 4), followed by VGM data
+ *      KVTITLE  title/menu (looped)        KVGAME  in game (looped)
+ *      KVBEAT   in game, F3 (looped)        KVCLEAR stage clear
+ *      KVDIE    death                       KVOVER  game over
  *
- *  게임 곡은 원판에서 음악이 울리던 때 - 타이머 처리기가 걸려 있을 때 - 만
- *  울린다.  F1 로 멈추거나, 지도를 보거나, 죽거나, 곡괭이로 옆을 파는 동안에는
- *  원판처럼 멈췄다가 이어서 울린다.  F3 을 누르면(원판: 음악 <-> 똑딱) 곡과
- *  타악기만 있는 판을 오간다.
- *  효과음은 원판 그대로 PC 스피커.  애드립이 없거나 파일이 없으면 조용히 넘어간다.
+ *  The game tune plays only when the original's music played - while the timer handler is
+ *  installed.  While paused with F1, viewing the map, dying or digging sideways with the pickaxe,
+ *  it stops like the original and then resumes.  Pressing F3 (original: music <-> tick-tock) switches between the tune
+ *  and a percussion-only version.
+ *  Sound effects are on the PC speaker as in the original.  Without an AdLib or the file, it silently does nothing.
  * ========================================================================== */
 #include <stdlib.h>
 #include <string.h>
@@ -44,8 +44,8 @@ typedef struct {
 
 static int        opl_found = -1;
 static vgm_stream track[TRACKS];
-static int        song = SONG_NONE;          /* music_play 로 고른 곡 */
-static int        sounding = TRACK_NONE;     /* 지금 칩에 흘려보내는 트랙 */
+static int        song = SONG_NONE;          /* tune chosen with music_play */
+static int        sounding = TRACK_NONE;     /* track currently being streamed to the chip */
 
 static void opl_wait(int n)
 {
@@ -108,7 +108,7 @@ static uclock_t samples_to_uclock(long n)
     return (uclock_t)((double)n * UCLOCKS_PER_SEC / 44100.0);
 }
 
-/* SOUND.DAT 목차에서 이름을 찾아 읽어 온다 */
+/* Find a name in the SOUND.DAT index and load it */
 static int stream_load(vgm_stream *s, const char *name)
 {
     unsigned char head[10], entry[20];
@@ -160,7 +160,7 @@ static void stream_rewind(vgm_stream *s)
     s->started = 1;
 }
 
-/* 시각이 된 명령을 칩에 보낸다.  끝나면 0 */
+/* Send the commands that are due to the chip.  0 when finished */
 static int stream_poll(vgm_stream *s)
 {
     uclock_t now = uclock();
@@ -221,7 +221,7 @@ static int ready(void)
     return opl_found;
 }
 
-/* 트랙 t 로 바꾼다.  restart 면 처음부터, 아니면 멈췄던 자리부터 */
+/* Switch to track t.  If restart, from the beginning; otherwise from where it stopped */
 static void switch_to(int t, int restart)
 {
     vgm_stream *s;
@@ -238,14 +238,14 @@ static void switch_to(int t, int restart)
         return;
     if (s->loaded < 0)
         return;
-    /* 음색이 곡 앞부분에만 있으므로, 이어서 울릴 때도 처음부터 다시 짚는다 */
+    /* The instruments are set only at the start of the tune, so even when resuming, replay them from the start */
     if (restart || !s->started || s->loop == 0) {
         stream_rewind(s);
     } else {
         long keep = s->pos;
         stream_rewind(s);
         s->next = uclock();
-        stream_poll(s);                         /* 머리의 음색 설정(첫 쉼까지)만 다시 보낸다 */
+        stream_poll(s);                         /* resend only the instrument setup at the head (up to the first rest) */
         s->pos = keep;
     }
     opl_write(0x01, 0x20);
@@ -254,7 +254,7 @@ static void switch_to(int t, int restart)
 }
 
 /* ---------------------------------------------------------------------------
- *  곡을 고른다.  SONG_GAME 은 타이머 처리기가 걸려 있을 때만 울린다.
+ *  Choose a tune.  SONG_GAME plays only while the timer handler is installed.
  * ------------------------------------------------------------------------- */
 void music_play(int which)
 {
@@ -274,7 +274,7 @@ void music_play(int which)
     }
 }
 
-/* 기다리는 곳(Delay, 키 읽기)에서 계속 부른다 */
+/* Called repeatedly from the waiting spots (Delay, key reads) */
 void music_poll(void)
 {
     if (opl_found != 1)

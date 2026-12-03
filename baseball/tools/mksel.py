@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""SELECT (팀 고르기) 화면의 256색 그림: 제목, 동네 건물, 얼굴 사진 (mkvga.py 가 부른다)
+"""256-color pictures for the SELECT (team selection) screens: title, neighborhood buildings, face photos (called by mkvga.py)
 
-   원본 그림은 tools/selimgs.py 가 에뮬레이터로 뽑은 sel/<종류>_<SI>.png (CGA 값) 와 .mask (그 그림이 쓴 점).
-   반환: [(종류 2=RLE/3=얼굴, DS>>8, SI, x0, y0, w, h, 점들)]
+   Source pictures are sel/<kind>_<SI>.png (CGA values) extracted by tools/selimgs.py with the emulator, plus .mask (pixels that picture wrote).
+   Returns: [(kind 2=RLE/3=face, DS>>8, SI, x0, y0, w, h, pixels)]
 """
 import os, sys, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,11 +30,11 @@ def bbox(mask):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-# ---------------------------------------------------------------------------- 제목
+# ---------------------------------------------------------------------------- title
 def title_art(a, mask):
     out = [[0] * 320 for _ in range(200)]
     m = {v: [[1 if a[y][x] == v else 0 for x in range(320)] for y in range(200)] for v in (1, 2, 3)}
-    # 글자 덩어리마다 위/아래 (세로 그러데이션 기준)
+    # top/bottom of each letter blob (basis of the vertical gradient)
     span = {}
     for v in (1, 2, 3):
         for vv, pts, bb in comps.components(m[v], (1,)):
@@ -44,7 +44,7 @@ def title_art(a, mask):
         for x in range(320):
             v = a[y][x]
             if v == 0:
-                # 밤하늘 + 로고 뒤 은은한 빛 + 별
+                # night sky + soft glow behind the logo + stars
                 t = y / 200.0
                 glow = max(0.0, 1.0 - math.hypot((x - 160) / 170.0, (y - 120) / 90.0))
                 k = 1.5 + t * 3 + glow * 4
@@ -55,14 +55,14 @@ def title_art(a, mask):
                 bb = span.get((x, y), (x, y, x, y))
                 t = (y - bb[1]) / max(1.0, bb[3] - bb[1])
                 el = edge_light(m[v], x, y, 320, 200)
-                if v == 1:          # BASEBALL 얼굴, EPYX, (c) : 금빛
+                if v == 1:          # BASEBALL face, EPYX, (c) : gold
                     c = P.idx('gold', 10.5 - t * 7 + el * 1.5 + (1 if (x + y) % 11 == 0 and t < 0.3 else 0))
-                elif v == 2:        # Street Sports : 루비
+                elif v == 2:        # Street Sports : ruby
                     c = P.idx('ruby', 8 - t * 5 + el * 2)
-                else:               # 입체 옆면
+                else:               # 3-D side faces
                     c = P.idx('bronze', 5 - t * 3 + el)
             out[y][x] = c
-    # 만든 이: CGA 검정 점 위에만 (원판 화면 모양은 그대로) - BIOS 8x8 글꼴, 은빛
+    # credits: only on CGA black pixels (original screen layout unchanged) - BIOS 8x8 font, silver
     font = open(os.path.join(HERE, '..', 'ROMFONT.BIN'), 'rb').read()
     text = 'VGA REMASTER BY IN-HAK MIN'
     tx, ty = (320 - len(text) * 8) // 2, 173
@@ -76,7 +76,7 @@ def title_art(a, mask):
     return out
 
 
-# ---------------------------------------------------------------------------- 동네 건물 (제목 뒤에 두 번에 나눠 그린다)
+# ---------------------------------------------------------------------------- neighborhood buildings (drawn in two parts behind the title)
 def street_art(a, mask):
     out = [[0] * 320 for _ in range(200)]
     comp_of = {}
@@ -120,13 +120,13 @@ def street_art(a, mask):
                 around = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if is_brick(x + dx, y + dy))
                 if horiz or vert or around >= 2:
                     c = P.idx('mortar', 1 + h2(x, y, 84) * 2)
-                elif y >= 184:                                                   # 보도
+                elif y >= 184:                                                   # sidewalk
                     c = P.idx('asphalt', 1 + h2(x, y, 87) * 2 + (1 if (x // 16 + (y // 8)) % 2 == 0 else 0))
-                elif y >= 70 and n <= 300 and (bb[3] - bb[1]) < 36:              # 아이들 옷/머리
+                elif y >= 70 and n <= 300 and (bb[3] - bb[1]) < 36:              # kids' clothes/hair
                     sh = ('denim', 'shirt', 'hair0', 'denim')[int(h2(comp_of[(x, y)], 0, 88) * 4)]
                     c = P.idx(sh, 2 + (1 if (x + y) % 4 == 0 else 0))
                 elif n >= 60 and (bb[2] - bb[0]) >= 8 and (bb[3] - bb[1]) >= 5:
-                    # 유리: 위는 하늘 비침, 비스듬한 빛줄
+                    # glass: sky reflection at the top, diagonal light streaks
                     t = (y - bb[1]) / max(1.0, bb[3] - bb[1])
                     k = 4 - t * 3.5
                     if ((x - bb[0]) + (y - bb[1]) * 2) % 17 < 2:
@@ -135,7 +135,7 @@ def street_art(a, mask):
                 else:
                     c = P.idx('shade', 1)
             elif v == 2:
-                if y >= 70 and n <= 400 and bb[3] - bb[1] < 36:                 # 아이들 얼굴/팔 (난간은 길다)
+                if y >= 70 and n <= 400 and bb[3] - bb[1] < 36:                 # kids' faces/arms (railings are long)
                     sk = ('skin0', 'skin1', 'skin2', 'skin3')[int(h2(comp_of[(x, y)], 0, 86) * 4)]
                     el = edge_light([[1 if (0 <= xx < 320 and 0 <= yy < 200 and a[yy][xx] == 2) else 0
                                       for xx in range(x - 1, x + 2)] for yy in range(y - 1, y + 2)], 1, 1, 3, 3)
@@ -152,8 +152,8 @@ def street_art(a, mask):
     return out
 
 
-# ---------------------------------------------------------------------------- 얼굴 사진 (92x70, 화면 왼쪽 위)
-# DS 0392 는 아이 16명 (SI 차례), 09e2 는 구장 미리보기/컴퓨터/동전/진행자 아이
+# ---------------------------------------------------------------------------- face photos (92x70, top left of screen)
+# DS 0392 holds the 16 kids (in SI order), 09e2 holds stadium previews/computer/coin/host kid
 FACE_SKIN = {}
 for _i, _s in enumerate(['skin0', 'skin1', 'skin1', 'skin2', 'skin0', 'skin0', 'skin2', 'skin3',
                          'skin1', 'skin0', 'skin0', 'skin1', 'skin1', 'skin2', 'skin0', 'skin2']):
@@ -165,9 +165,9 @@ def face_art(a, mask, kind, skin='skin0'):
     w, h = x1 - x0 + 1, y1 - y0 + 1
     sub = [[a[y0 + y][x0 + x] for x in range(w)] for y in range(h)]
     out = [[0] * w for _ in range(h)]
-    # 틀: 바깥 테두리에서 안쪽으로 첫 다른 색이 끝날 때까지 (5점 안쪽)
+    # frame: from the outer border inward until the first different color ends (5 pixels in)
     border = [[1 if min(x, y, w - 1 - x, h - 1 - y) <= 7 else 0 for x in range(w)] for y in range(h)]
-    # 뒤 배경: 틀 바로 안쪽 (6점) 가장자리에 닿는 성분
+    # backdrop: components touching the edge just inside the frame (6 pixels)
     bgc = set()
     cs = comps.components(sub, (0, 1, 2, 3))
     cid = {}
@@ -178,7 +178,7 @@ def face_art(a, mask, kind, skin='skin0'):
             bgc.add(n)
     masks = {v: [[1 if sub[y][x] == v else 0 for x in range(w)] for y in range(h)] for v in range(4)}
     dskin = dist_map(masks[2], w, h, 6)
-    # 얼굴 속 작은 덩어리: 둘레의 대부분이 살이면 검정 = 눈/눈썹/콧구멍, 갈색 = 이
+    # small blobs inside the face: if most of the perimeter is skin, black = eyes/eyebrows/nostrils, brown = teeth
     feature = {}
     for n, (v, pts, bb) in enumerate(cs):
         if v not in (0, 3) or len(pts) > 24:
@@ -194,13 +194,13 @@ def face_art(a, mask, kind, skin='skin0'):
             el = edge_light(masks[v], x, y, w, h)
             if kind != 'anim' and border[y][x] and kind != 'coin':
                 d = min(x, y, w - 1 - x, h - 1 - y)
-                if d <= 3:          # 금빛 틀 (왼/위 밝게)
+                if d <= 3:          # gold frame (left/top lighter)
                     c = P.idx('brass', {0: 5, 1: 7, 2: 4, 3: 2}[d] + (1 if (x < 5 or y < 5) else -1))
-                else:               # 안쪽 검은 깔개: 안쪽 끝에 가는 금줄
+                else:               # inner black mat: thin gold line at the inner edge
                     c = P.idx('brass', 3) if d == 7 and (x + y) % 2 == 0 and False else P.idx('shade', 1 + (d == 4))
             elif kind == 'kid':
                 n = cid[(x, y)]
-                if n in bgc:            # 사진관 뒤판: 가운데 밝고 가장자리 어두운 부드러운 빛
+                if n in bgc:            # photo studio backdrop: soft light, bright center, dark edges
                     r = math.hypot((x - w * 0.45) / (w * 0.6), (y - h * 0.35) / (h * 0.7))
                     c = P.idx('bgA' if v == 1 else 'bgB', dith(5.2 - r * 3.2, x, y))
                 elif v == 2:
@@ -209,11 +209,11 @@ def face_art(a, mask, kind, skin='skin0'):
                 elif n in feature:
                     kindf, bb = feature[n]
                     if kindf == 'teeth':
-                        c = P.idx('white', 5 - (y - bb[1]))                   # 이: 위가 밝게
+                        c = P.idx('white', 5 - (y - bb[1]))                   # teeth: lighter at the top
                     elif (x, y) == (bb[0] + (bb[2] - bb[0]) // 2, bb[1]) and bb[2] - bb[0] >= 2 and bb[1] < h * 0.5:
-                        c = P.idx('white', 5)                                 # 눈동자 반짝
+                        c = P.idx('white', 5)                                 # eye glint
                     else:
-                        c = P.idx('hair1', 0)                                 # 눈동자/눈썹: 짙은 갈색
+                        c = P.idx('hair1', 0)                                 # pupils/eyebrows: dark brown
                 elif v == 0:
                     if y < h * 0.55:
                         c = P.idx('hair0', 1 + el + (h2(x, y // 2, 92) < 0.3))
@@ -223,7 +223,7 @@ def face_art(a, mask, kind, skin='skin0'):
                     c = P.idx('hair2' if y < h * 0.6 else 'wood', 1.5 + el + (h2(x, y // 2, 93) < 0.3)) if y < h * 0.6 else P.idx('shirt', 3 + el * 1.5)
                 else:
                     if y < h * 0.55:
-                        c = P.idx('glass', 5 + el)                    # 초록 선글라스 -> 거울 렌즈
+                        c = P.idx('glass', 5 + el)                    # green sunglasses -> mirrored lenses
                     else:
                         c = P.idx('green', 5 + el * 2)
             elif kind == 'field1' or kind == 'field2':
@@ -254,7 +254,7 @@ def face_art(a, mask, kind, skin='skin0'):
                     c = P.idx('silver', 6 - r * 3 + el * 1.5 - (x - cx) / w)
                 else:
                     c = P.idx('silver', 2 + el)
-            else:                   # 진행자 아이 동작 (anim)
+            else:                   # host kid animation (anim)
                 if v == 2:
                     c = P.idx(skin, 1 + min(dskin[y][x], 4) * 0.45 + el * 0.8)
                 elif v == 3:
@@ -282,7 +282,7 @@ def faces():
             skin = 'skin0'
             if kind is None:
                 x0, y0, x1, y1 = bbox(mask)
-                # 테두리가 있는 사진 = 아이 (09e2 쪽 몇 장), 없으면 진행자 아이 동작
+                # photo with a border = kid (a few in 09e2), otherwise host kid animation
                 kind = 'kid' if a[y0 + 2][x0 + 2] != 0 else 'anim'
         x0, y0, w, h, px = face_art(a, mask, kind, skin)
         res.append((3, ds >> 8, si, x0, y0, w, h, px))

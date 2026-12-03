@@ -1,4 +1,4 @@
-# 빠른 역어셈블: python tools/da.py off [count]
+# Quick disassembly: python tools/da.py off [count]
 import sys, os
 from capstone import *
 HERE = os.path.dirname(os.path.abspath(__file__))

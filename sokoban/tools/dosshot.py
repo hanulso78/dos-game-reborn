@@ -1,10 +1,10 @@
-# DOSBox 에서 도스 판을 시험 모드(SKBTEST)로 돌려 저장된 화면을 한 장으로 모은다.
-#   python tools/dosshot.py 스크립트.txt 결과.png [exe] [모드 c/t]
-# 스크립트 줄: <밀리초> key <키> / <밀리초> shot <이름> / <밀리초> quit
+# Runs the DOS build in DOSBox in test mode (SKBTEST) and gathers the saved screens into one image.
+#   python tools/dosshot.py script.txt result.png [exe] [mode c/t]
+# Script lines: <ms> key <key> / <ms> shot <name> / <ms> quit
 import os, sys, subprocess, glob, tempfile
 from PIL import Image
 
-ROOT = os.environ.get('SKBDIR') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # SKBDIR = 다른 게임 폴더 (release 시험)
+ROOT = os.environ.get('SKBDIR') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # SKBDIR = another game folder (release test)
 DOSBOX = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'dosbox', 'dosbox.exe'))
 
 script, out = sys.argv[1], sys.argv[2]

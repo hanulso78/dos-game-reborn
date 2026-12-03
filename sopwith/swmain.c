@@ -1,5 +1,5 @@
 /* ============================================================================
- *  swmain.c  -  본체, 전역변수, 명령행 (원래 코드 025F, 86AE)
+ *  swmain.c  -  main, globals, command line (original code 025F, 86AE)
  * ========================================================================== */
 #include <stdlib.h>
 #include <stdarg.h>
@@ -7,7 +7,7 @@
 #include "sw.h"
 #include "swcomm.h"
 
-/* ---- 전역변수 (원래 데이터 세그먼트의 BSS, 오프셋은 sw.h 에) ------------------ */
+/* ---- globals (BSS of the original data segment, offsets in sw.h) --------------- */
 OBJECTS *objsmax;
 short playmode;
 GAMES *currgame;
@@ -34,7 +34,7 @@ short inplay;
 short displx, disprx;
 short dispdx;
 short dispinit;
-static OBJECTS objpool[MAX_OBJS];   /* 원본은 BSS 뒤 힙 자리 (0012 가 가리키는 곳) */
+static OBJECTS objpool[MAX_OBJS];   /* in the original, the heap area after BSS (pointed to by 0012) */
 OBJECTS *objects = objpool;
 OBJECTS savepl[MAX_PLYR];
 OBJECTS *objbot, *objtop;
@@ -64,12 +64,12 @@ unsigned char ground[MAX_X + 16];
 jmp_buf envrestart;                 /* 4B3A */
 
 /* ---------------------------------------------------------------------------
- *  원래: 025F  본체 - 틱 두 번(약 0.11 초)마다 한 프레임
+ *  original: 025F  main - one frame every two ticks (about 0.11 s)
  * ------------------------------------------------------------------------- */
 int swmain(int argc, char **argv)
 {
     swinit(argc, argv);
-    setjmp(envrestart);             /* 판이 끝나면 swrestart() 가 여기로 */
+    setjmp(envrestart);             /* swrestart() comes here when a round ends */
     sys_present();
     for (;;) {
         while (movetick < 2)
@@ -81,16 +81,16 @@ int swmain(int argc, char **argv)
         swjoy();
         swcollsn();
         swjoy();
-        /* 원본은 여기서 화면 인쇄(PrtSc) 요청을 처리했다 - 이 판은 하지 않는다 */
+        /* the original handled print screen (PrtSc) requests here - this version does not */
         swsound();
         sys_present();
     }
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 86AE  "-x" 형식 명령행 (fmt: 글자 + 종류, # 수 * 문자열 & 켜기)
- *  넘겨받는 포인터: # 과 & 는 short *, * 는 const char **
- *  모르는 글자면 쓰는 법을 알리고 끝난다.  처리한 인자 번호를 돌려준다.
+ *  original: 86AE  "-x" style command line (fmt: letter + kind, # number * string & switch)
+ *  pointers passed in: # and & are short *, * is const char **
+ *  unknown letters print usage and exit.  Returns the index of the processed argument.
  * ------------------------------------------------------------------------- */
 int getflags(int *argc, char ***argv, const char *fmt, ...)
 {

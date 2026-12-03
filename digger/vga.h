@@ -1,4 +1,4 @@
-/* vga.h - 개선판 256색 화면 */
+/* vga.h - remaster 256-color screen */
 #ifndef VGA_H
 #define VGA_H
 #include "dig.h"
@@ -20,19 +20,19 @@ extern const u8 vga_title[64000];
 #define DIRT_H 200
 #define DIRT_BASE 192
 
-/* 게임 그리기에서 부르는 곳 (gfx.c, draw.c) */
+/* called from game drawing (gfx.c, draw.c) */
 void vga_cls(int c);
 void vga_titlepic(void);
 void vga_stamp(i16 x, i16 y, u16 img, u16 mask, i16 w, i16 h);
 void vga_glyph(i16 x, i16 y, u16 img, int col);
 void vga_leveltext(int level);
 
-/* 플랫폼 */
+/* platform */
 void vga_init(void);
-void vga_compose(u8 *out);             /* 배경 + 스프라이트 -> 320x200 */
-void vga_palette(u8 *pal, u8 colsel);  /* 지금 쓸 팔레트 (768) */
+void vga_compose(u8 *out);             /* background + sprites -> 320x200 */
+void vga_palette(u8 *pal, u8 colsel);  /* palette to use now (768) */
 extern int vga_paldirty;
 void vga_ldview(u8 *out);
-void vga_uipalette(u8 *pal);           /* 로더 화면 색 (192..255) */
-void vga_uiview(u8 *out, int editor);  /* 로더의 CGA 화면을 256색으로 (vga_ui.c) */              /* 로더 편집기 판을 256색으로 (ld_ev) */
+void vga_uipalette(u8 *pal);           /* loader screen colors (192..255) */
+void vga_uiview(u8 *out, int editor);  /* the loader's CGA screen in 256 colors (vga_ui.c) */              /* the loader editor level in 256 colors (ld_ev) */
 #endif

@@ -1,4 +1,4 @@
-# emu.py 기록과 hosttest 기록을 줄마다 대조: python tools/difftest.py 기록1 기록2
+# Compare emu.py and hosttest logs line by line: python tools/difftest.py log1 log2
 import sys
 a = open(sys.argv[1]).read().split('\n')
 b = open(sys.argv[2]).read().split('\n')

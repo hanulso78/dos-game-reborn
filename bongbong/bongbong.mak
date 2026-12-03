@@ -1,36 +1,36 @@
 # ============================================================================
-#  BONG BONG  -  djgpp 빌드
+#  BONG BONG  -  djgpp build
 # ----------------------------------------------------------------------------
-#  ..\..\..\djgpp.bat 로 연 창에서 이 폴더로 와서
+#  From a window opened with ..\..\..\djgpp.bat, come to this folder and run
 #
-#      make -f bongbong.mak            둘 다 만든다
-#      make -f bongbong.mak vga        BONGBONG.EXE  원판 + VGA + 일정한 속도
-#      make -f bongbong.mak hangul     BONGVGA.EXE   한글 개선판
+#      make -f bongbong.mak            builds both
+#      make -f bongbong.mak vga        BONGBONG.EXE  original + VGA + steady speed
+#      make -f bongbong.mak hangul     BONGVGA.EXE   improved Korean edition
 #      make -f bongbong.mak clean
 #
-#  (bongbong.mak 을 makefile 로 이름만 바꾸면 그냥 make 로도 된다)
+#  (renaming bongbong.mak to makefile lets plain make work too)
 #
 #  ---------------------------------------------------------------------------
-#  BONGBONG.EXE - 1989년 원판 그대로.  두 가지만 다르다.
-#       1) 화면을 VGA 모드 13h 로 그린다.
-#          djgpp 는 32비트 보호모드라 BGI(CGA.BGI)를 못 쓴다.  터보 파스칼의
-#          Graph/Crt/Dos/System 호출을 tp.c 에서 VGA 로 다시 구현했다.
-#          쓰는 색은 원판과 같은 CGA 팔레트 4색(검정/하늘/자홍/흰색)뿐이라
-#          화면은 원판과 똑같이 보인다.
-#       2) 기계가 빨라도 같은 속도로 돈다.
-#          원판은 게임 루프가 최대 속도로 돌아서 빠른 PC 에서는 손도 못 댈
-#          만큼 빨라졌다.  여기서는 PIT 를 읽는 uclock() 으로 시간을 재서
-#          초당 GAME_FPS(70) 번으로 묶는다(FrameSync).  Delay 도 빈 루프가
-#          아니라 진짜 시계를 쓴다.
-#       그 밖의 것 - 스테이지 10개, 영문 표시, 16픽셀씩 뚝뚝 끊기는 움직임,
-#       원본 소리 - 은 모두 원판 그대로다.
-#       필요한 파일 : CWSDPMI.EXE, 16X16.DAT, B_ST.DAT
+#  BONGBONG.EXE - the 1989 original as-is.  Only two things differ.
+#       1) The screen is drawn in VGA mode 13h.
+#          djgpp is 32-bit protected mode and cannot use BGI (CGA.BGI).  The Turbo Pascal
+#          Graph/Crt/Dos/System calls are reimplemented for VGA in tp.c.
+#          Only the same 4 CGA palette colors as the original are used (black/cyan/magenta/white),
+#          so the screen looks exactly like the original.
+#       2) It runs at the same speed however fast the machine is.
+#          The original ran its game loop at full speed, so on fast PCs it became
+#          too fast to play.  Here time is measured with uclock(), which reads the PIT, and
+#          the loop is locked to GAME_FPS (70) per second (FrameSync).  Delay also uses the
+#          real clock instead of an empty loop.
+#       Everything else - 10 stages, English text, movement that jumps 16 pixels at a time,
+#       the original sound - is exactly as in the original.
+#       Required files : CWSDPMI.EXE, 16X16.DAT, B_ST.DAT
 #
-#  BONGVGA.EXE  - 한글 개선판.  부드러운 움직임, 입체 음영, 한글, 20 스테이지,
-#       최고점수 저장, 멈춤/소리끄기, 이어하기, 시범 플레이 등이 들어 있다.
-#       필요한 파일 : CWSDPMI.EXE, 16X16.DAT, 16X16B.DAT, B_ST.DAT,
+#  BONGVGA.EXE  - improved Korean edition.  Smooth movement, 3D shading, Korean text, 20 stages,
+#       saved high scores, pause/sound off, continue, demo play and more.
+#       Required files : CWSDPMI.EXE, 16X16.DAT, 16X16B.DAT, B_ST.DAT,
 #                     HSMALL.FNT, ESMALL.FNT,
-#                     SOUND.DAT (애드립 곡 일곱 개를 묶은 것)
+#                     SOUND.DAT (bundle of seven AdLib songs)
 # ============================================================================
 
 CC      = gcc
@@ -42,12 +42,12 @@ all: bongbong.exe bongvga.exe
 vga:    bongbong.exe
 hangul: bongvga.exe
 
-# ---- 원판 + VGA + 일정한 속도 ---------------------------------------------
+# ---- original + VGA + steady speed ----------------------------------------
 bongbong.exe: bongbong.o tp.o
 	$(CC) $(CFLAGS) -o bongbong.exe bongbong.o tp.o $(LDLIBS)
 	strip bongbong.exe
 
-# ---- 한글 개선판 -----------------------------------------------------------
+# ---- improved Korean edition ----------------------------------------------
 bongvga.exe: bongsmth.o tp.o
 	$(CC) $(CFLAGS) -o bongvga.exe bongsmth.o tp.o $(LDLIBS)
 	strip bongvga.exe

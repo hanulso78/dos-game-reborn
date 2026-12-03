@@ -1,13 +1,13 @@
 /* ============================================================================
- *  hosttest.c  -  원판 대조 시험용 플랫폼 (PC 에서 바로 돌린다)
+ *  hosttest.c  -  Platform for comparison tests against the original (runs directly on the PC)
  * ----------------------------------------------------------------------------
- *  tools/emu.py (unicorn 으로 원본 ALLYCAT.EXE 를 돌리는 것) 와 똑같은 규칙으로
- *  가상 시간을 흘려서, 사건(시계, 3DAh, PIT, 키 기다림)마다 데이터 세그먼트와
- *  화면 메모리의 CRC 를 원본의 기록(trace)과 맞춰 본다.
+ *  Runs virtual time with exactly the same rules as tools/emu.py (which runs the original ALLYCAT.EXE
+ *  under unicorn), and at each event (clock, 3DAh, PIT, key wait) compares the CRC of the data segment and
+ *  video memory against the original's record (trace).
  *
- *      hosttest script.txt trace.bin font.bin [덤프 폴더]
+ *      hosttest script.txt trace.bin font.bin [dump folder]
  *
- *  다르면 처음 다른 사건 번호를 찍고 ds.bin, vram.bin 을 덤프 폴더에 남긴다.
+ *  On a mismatch, prints the first differing event number and leaves ds.bin, vram.bin in the dump folder.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +16,7 @@
 #ifdef CATVGA
 #include "../col256.h"
 
-/* 미리보기에는 음악이 없다 */
+/* No music in the preview */
 void music_play(int song, int restart) { (void)song; (void)restart; }
 void music_stop(void) { }
 void music_pause(int on) { (void)on; }
@@ -61,7 +61,7 @@ static uint32_t crc32(uint32_t crc, const uint8_t *p, size_t n)
     return ~crc;
 }
 
-/* 원본에만 있는 임시 변수 (C 판은 지역 변수로 썼다) - 비교하지 않는다 */
+/* Temporary variables that exist only in the original (the C version uses locals) - not compared */
 static const struct { uint16_t from, to; } IGNORE[] = {
     { 0x2AC7, 0x2AD0 }, { 0x2AE0, 0x2AE4 }, { 0x2AE9, 0x2AEB }, { 0x3287, 0x3289 },
 };
@@ -264,7 +264,7 @@ int main(int argc, char **argv)
     crc_init();
     load_script(argv[1]);
 #ifdef CATVGA
-    col256_load(argv[2]);               /* 미리보기: 두 번째 인자는 ALLEY256.SPR */
+    col256_load(argv[2]);               /* preview: the second argument is ALLEY256.SPR */
     trace = stdin;
 #else
     trace = fopen(argv[2], "rb");

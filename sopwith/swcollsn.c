@@ -1,10 +1,10 @@
 /* ============================================================================
- *  swcollsn.c  -  충돌 (원래 코드 4BD5..562E)
+ *  swcollsn.c  -  collisions (original code 4BD5..562E)
  * ----------------------------------------------------------------------------
- *  x 목록을 훑어 네모가 겹치는 두 객체를 찾은 뒤, 화면 밖 버퍼 구석에 한쪽
- *  그림을 그리고 다른 쪽을 XOR 로 겹쳐 그려서 점이 하나라도 겹치는지 본다.
- *  땅도 같은 식으로 땅 높이선과 그림이 겹치는지 본다.  모두 찾은 다음에야
- *  결과를 적용하므로 한 프레임 안에서는 순서가 상관없다.
+ *  Walks the x list to find two objects whose rectangles overlap, then draws one
+ *  image in a corner of the off-screen buffer and XORs the other over it to see if even one pixel overlaps.
+ *  The ground is checked the same way, overlapping the ground height line with the image.  Results
+ *  are applied only after all are found, so order within a frame does not matter.
  * ========================================================================== */
 #include <stddef.h>
 #include "sw.h"
@@ -24,7 +24,7 @@ static int  scoretarg(int ttype, OBJECTS *ob, int score);
 static void crater(OBJECTS *ob);
 
 /* ---------------------------------------------------------------------------
- *  원래: 4BD5
+ *  original: 4BD5
  * ------------------------------------------------------------------------- */
 void swcollsn(void)
 {
@@ -59,7 +59,7 @@ void swcollsn(void)
 
     for (i = 0; i < ncolls; ++i)
         tstcrash(collsa[i], collsb[i]);
-    for (i = 0; i < nkills; ++i) {  /* 비행기끼리 부딪히면 둘의 속도 평균으로 */
+    for (i = 0; i < nkills; ++i) {  /* planes colliding with each other get the average of both velocities */
         ob = killobj[i];
         ob->ob_dx = killdx[i];
         ob->ob_dy = killdy[i];
@@ -67,7 +67,7 @@ void swcollsn(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4DCC  두 객체가 점 단위로 겹치나
+ *  original: 4DCC  do two objects overlap at pixel level?
  * ------------------------------------------------------------------------- */
 static void colltest(OBJECTS *ob1, OBJECTS *ob2)
 {
@@ -95,7 +95,7 @@ static void colltest(OBJECTS *ob1, OBJECTS *ob2)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4ED2  땅에 닿았나 (상대 없이 NULL 로 적는다)
+ *  original: 4ED2  touched the ground? (recorded with NULL as the other party)
  * ------------------------------------------------------------------------- */
 static void grndcoll(OBJECTS *ob)
 {
@@ -119,7 +119,7 @@ static void grndcoll(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4FA8  obp 가 ob 에 (ob 가 NULL 이면 땅에) 부딪혔다
+ *  original: 4FA8  obp hit ob (the ground if ob is NULL)
  * ------------------------------------------------------------------------- */
 static void tstcrash(OBJECTS *obp, OBJECTS *ob)
 {
@@ -141,7 +141,7 @@ static void tstcrash(OBJECTS *obp, OBJECTS *ob)
         obp->ob_life = 1;
         return;
 
-    case EXPLOSION:                 /* orient 0 은 뛰어내린 조종사 */
+    case EXPLOSION:                 /* orient 0 is a bailed-out pilot */
         if (!ob || obp->ob_orient || scoretarg(ttype, ob, 200)) {
             obp->ob_life = 1;
             stopsound(obp);
@@ -151,7 +151,7 @@ static void tstcrash(OBJECTS *obp, OBJECTS *ob)
     case TARGET:
         if (obp->ob_state != STANDING || ttype == EXPLOSION)
             return;
-        if (ttype == SHOT) {        /* 총알은 난이도만큼 여러 번 맞아야 */
+        if (ttype == SHOT) {        /* bullets need to hit as many times as the difficulty */
             obp->ob_hitcount += 10;
             if (obp->ob_hitcount < (gamenum + 1) * 10)
                 return;
@@ -174,7 +174,7 @@ static void tstcrash(OBJECTS *obp, OBJECTS *ob)
             return;
         if (ttype == BIRD && obp->ob_athome)
             return;
-        if (!ob) {                  /* 땅 */
+        if (!ob) {                  /* ground */
             if (state == FALLING) {
                 stopsound(obp);
                 initexpl(obp);
@@ -208,7 +208,7 @@ static void tstcrash(OBJECTS *obp, OBJECTS *ob)
     case FLOCK:
         if (ttype == FLOCK || ttype == BIRD || obp->ob_state != FLYING)
             return;
-        for (i = 0; i < 8; ++i)     /* 새떼가 흩어진다 */
+        for (i = 0; i < 8; ++i)     /* the flock scatters */
             initbird(obp, i);
         obp->ob_life = -1;
         obp->ob_state = FINISHED;
@@ -223,7 +223,7 @@ static void tstcrash(OBJECTS *obp, OBJECTS *ob)
     }
 }
 
-/* 원래: 534F  총알, 폭탄, 날고 있는 비행기가 부딪혔으면 점수 */
+/* original: 534F  score if a bullet, bomb or flying plane hit something */
 static int scoretarg(int ttype, OBJECTS *ob, int score)
 {
     if (ttype == SHOT || ttype == BOMB
@@ -237,9 +237,9 @@ static int scoretarg(int ttype, OBJECTS *ob, int score)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 53B2  점수 - ob 의 편에 따라 사람 점수에서 빼거나 더한다
- *  (혼자/컴퓨터: 청록 편 것이 부서지면 빼고 자홍 편 것이면 더한다.
- *   네트워크 여럿이: 상대편 사람에게 더한다)
+ *  original: 53B2  score - subtract from or add to the human score depending on ob's side
+ *  (single/computer: subtract if a cyan-side thing is destroyed, add if magenta-side.
+ *   network multiplayer: add to the opposing human)
  * ------------------------------------------------------------------------- */
 void scoreobj(OBJECTS *ob, int score)
 {
@@ -258,13 +258,13 @@ void scoreobj(OBJECTS *ob, int score)
     }
 }
 
-/* 원래: 5459 */
+/* original: 5459 */
 void scorepenalty(OBJECTS *ob)
 {
     scoreobj(ob, 50);
 }
 
-/* 원래: 5470  점수 (아래 글자 줄) */
+/* original: 5470  score (bottom text line) */
 void dispscore(OBJECTS *ob)
 {
     swposcur((ob->ob_clr - 1) * 7 + 2, 24);
@@ -272,7 +272,7 @@ void dispscore(OBJECTS *ob)
     dispd(ob->ob_score, 6);
 }
 
-/* 원래: 54AF  수를 찍고 width 칸까지 빈칸 */
+/* original: 54AF  print a number, pad with blanks up to width */
 void dispd(int n, int width)
 {
     int count = 0, first = 1, d, t;
@@ -297,7 +297,7 @@ void dispd(int n, int width)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5565  땅에 구덩이 (처음 땅보다 20 넘게, 높이 20 밑으로는 파이지 않는다)
+ *  original: 5565  crater in the ground (not more than 20 below the initial ground, never below height 20)
  * ------------------------------------------------------------------------- */
 static void crater(OBJECTS *ob)
 {

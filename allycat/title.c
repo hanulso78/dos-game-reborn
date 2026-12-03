@@ -1,21 +1,21 @@
 /* ============================================================================
- *  title.c  -  타이틀 화면, 조이스틱/난이도 메뉴, 일시정지("Paws Game")
+ *  title.c  -  Title screen, joystick/difficulty menu, pause ("Paws Game")
  * ----------------------------------------------------------------------------
- *  원본 코드 5CB0..6033.
+ *  Original code 5CB0..6033.
  *
- *  글자는 모두 BIOS 텔레타이프(int 10h, AH=0Eh)로 찍는다 (bios.c).
+ *  All text is printed with the BIOS teletype (int 10h, AH=0Eh) (bios.c).
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 5E2B  0 으로 끝나는 문자열 찍기 (색 2) */
+/* Original: 5E2B  print a 0-terminated string (color 2) */
 static void print_text(uint16_t s)
 {
     uint8_t c;
 #ifdef CATVGA
-    /* 개선판: 원판 색 2 는 골목 색 테마에서 검은 바탕의 어두운 보라가 되어 안 보인다.
-       글자에 밝은 색을 따로 칠한다: 글줄은 크림색, 누를 키는 노랑, 키 설명은 하늘색
-         "(K)itten", "Ctrl-S  turns ..." 처럼 들여 쓴 줄: 첫 낱말(괄호면 괄호까지)이 키
-         "(Y/N)" 처럼 괄호 안: 키 */
+    /* enhanced build: the original color 2 becomes a dark purple on black in the alley color theme and cannot be seen.
+       Text gets separate bright colors: text lines cream, keys to press yellow, key descriptions sky blue
+         Indented lines like "(K)itten", "Ctrl-S  turns ...": the first word (up to the closing parenthesis if any) is the key
+         Inside parentheses like "(Y/N)": keys */
     static uint8_t cream, yellow, sky;
     int indented = DB(s) == ' ', key = 0, paren = 0, lead = 1;
 
@@ -27,7 +27,7 @@ static void print_text(uint16_t s)
     while ((c = DB(s++)) != 0) {
         if (indented && lead && c != ' ') {
             lead = 0;
-            key = c == '(' ? 2 : 1;             /* 2: 괄호가 닫힐 때까지, 1: 빈칸까지 */
+            key = c == '(' ? 2 : 1;             /* 2: until the parenthesis closes, 1: until a space */
         }
         if (!indented && c == '(')
             paren = 1;
@@ -48,7 +48,7 @@ static void print_text(uint16_t s)
 #endif
 }
 
-/* 원래: 5E3B  "(c) Copyright" 줄 깜빡이기 */
+/* Original: 5E3B  blink the "(c) Copyright" line */
 static void blink_copyright(void)
 {
     copyright_frame += 2;
@@ -56,7 +56,7 @@ static void blink_copyright(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5DD4  타이틀에서 고양이 저절로 걷기
+ *  Original: 5DD4  the cat walking by itself on the title screen
  * ------------------------------------------------------------------------- */
 static void attract_cat(void)
 {
@@ -84,11 +84,11 @@ static void attract_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5CB0  타이틀 화면.  처음에는 곡이 끝나면 넘어가고, 메뉴를 한 번 본
- *  뒤로는 키를 누를 때까지 곡을 되풀이한다.
+ *  Original: 5CB0  title screen.  The first time it moves on when the tune ends; after the menu has been
+ *  seen once, the tune repeats until a key is pressed.
  * ------------------------------------------------------------------------- */
 #ifdef CATVGA
-/* 개선판: 오른쪽 위 하늘에 만든 사람 (글자만, 바탕은 그대로) */
+/* Enhanced build: author credit in the upper-right sky (text only, background unchanged) */
 static void draw_credit(void)
 {
     static const char *const line[2] = { "VGA REMASTER", "In-Hak Min" };
@@ -180,7 +180,7 @@ restart_tune:
     }
 }
 
-/* 원래: 5FB1  메뉴 글줄 하나 (자리와 문자열은 표에서) */
+/* Original: 5FB1  one menu text line (position and string from a table) */
 static void print_menu_line(void)
 {
     bios_set_cursor((uint8_t)(DW(MENU_POS + menu_line) >> 8), 0);
@@ -188,7 +188,7 @@ static void print_menu_line(void)
     menu_line += 2;
 }
 
-/* 원래: 5FCD  화면 지우기 */
+/* Original: 5FCD  clear the screen */
 static void clear_screen(void)
 {
     SET_THEME(ROOM_ALLEY);
@@ -196,7 +196,7 @@ static void clear_screen(void)
     vram_fill_word(0x2000, 0, 0xFA0);
 }
 
-/* 원래: 5F97  아무 키 (조이스틱이면 단추) */
+/* Original: 5F97  any key (the button for a joystick) */
 static void wait_any_key(void)
 {
     uint16_t k;
@@ -212,7 +212,7 @@ static void wait_any_key(void)
     } while (k == key_count);
 }
 
-/* 원래: 600F  조이스틱 단안정이 1.x 초 안에 풀리나 (풀리면 1) */
+/* Original: 600F  does the joystick one-shot release within 1.x seconds (1 if so) */
 static int joystick_responds(void)
 {
     uint16_t t;
@@ -228,7 +228,7 @@ static int joystick_responds(void)
     }
 }
 
-/* 원래: 5FE5  조이스틱 확인 (없으면 알리고 0) */
+/* Original: 5FE5  joystick check (reports and returns 0 if none) */
 static int check_joystick(void)
 {
     int n;
@@ -251,7 +251,7 @@ static int check_joystick(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5EE5  조이스틱?  난이도?  조작법
+ *  Original: 5EE5  Joystick?  Difficulty?  Controls
  * ------------------------------------------------------------------------- */
 void options_menu(void)
 {
@@ -280,7 +280,7 @@ again:
         }
     }
     for (n = 5; n; n--)
-        print_menu_line();                      /* 난이도 네 가지 */
+        print_menu_line();                      /* the four difficulties */
     for (;;) {
         k = key_count;
         do {
@@ -312,8 +312,8 @@ again:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 5E70  일시정지 (Esc).  가운데를 저장하고 글을 찍고, 키를 기다린 뒤
- *  되돌린다.  멈춘 동안 시계가 가지 않은 것처럼 BIOS 시계를 되돌린다.
+ *  Original: 5E70  pause (Esc).  Saves the center, prints the text, waits for a key and
+ *  restores it.  Sets the BIOS clock back as if the clock had not run while paused.
  * ------------------------------------------------------------------------- */
 void pause_game(void)
 {

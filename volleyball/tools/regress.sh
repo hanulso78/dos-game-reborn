@@ -1,5 +1,5 @@
 #!/bin/sh
-# 원본(에뮬레이터) 대 C 판(hosttest) 대조 시험 모두:  sh tools/regress.sh
+# Run all comparison tests, original (emulator) vs C version (hosttest):  sh tools/regress.sh
 cd "$(dirname "$0")/.."
 PY=/c/python-3.12.10-embed-amd64/python.exe
 T=${TMPDIR:-/tmp}

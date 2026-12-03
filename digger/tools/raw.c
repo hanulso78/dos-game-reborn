@@ -46,7 +46,7 @@ sub_0172()
 /* 017B */
 sub_017B(a0)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
 L_0181:
     ax = ((uint8_t)((((uint8_t)(*(char*)a0)) + 1)->b509A)) & 8;
     if ((((uint8_t)((((uint8_t)(*(char*)a0)) + 1)->b509A)) & 8) == 0) goto L_019B;
@@ -88,7 +88,7 @@ L_020D:
 /* 0227 */
 sub_0227(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (a0 >= 0) goto L_0237;
     a0 = -a0;
 L_0237:
@@ -98,7 +98,7 @@ L_0237:
 /* 023F */
 sub_023F(a0)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     l2 = 0;
 L_024A:
     ax = l2;
@@ -1223,7 +1223,7 @@ sub_0E74()
     return;
 L_0E87:
     si = si + 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     }
     }
 }
@@ -1531,7 +1531,7 @@ sub_118F(a0, a1)
 /* 11A4 */
 sub_11A4(a0, a1, a2, a3)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     l2 = 0;
 L_11AF:
     ax = a0;
@@ -1711,7 +1711,7 @@ L_15A3:
     if (?jb(ax - 0x20)) goto L_15B6;
     if ((unsigned)si >= (unsigned)0x40) goto L_15B6;
     si = si << 1;
-    switch (si) {   /* si = 값 - 32 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 32) * 2 */
     case 32: goto L_150B;
     case 33: goto L_15B6;
     case 34: goto L_15B6;
@@ -1787,7 +1787,7 @@ L_15B8:
 /* 15BA */
 sub_15BA(a0, a1, a2, a3, a4)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     dx = HIMUL((a3 - 1) * 0xc);
     l4 = ((a3 - 1) * 0xc) + a1;
 L_15CF:
@@ -1812,7 +1812,7 @@ L_1612:
 /* 1617 */
 sub_1617(a0, a1, a2, a3, a4, a5)
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     dx = HIMUL((a4 - 1) * 0xc);
     l6 = ((a4 - 1) * 0xc) + a2;
 L_162C:
@@ -1886,7 +1886,7 @@ L_176D:
     si = ax;
     if ((unsigned)ax >= (unsigned)0xa) goto L_177B;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_168A;
     case 1: goto L_169F;
     case 2: goto L_16B4;
@@ -1908,7 +1908,7 @@ L_177D:
 /* 177F */
 sub_177F(a0)
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     ax = g_0DA7 + 1;
     l0 = g_0DA7 + 1;
     g_0DA7 = ax;
@@ -1928,7 +1928,7 @@ sub_177F(a0)
 /* 17C1 */
 sub_17C1()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     ax = g_0674;
     g_0674 = 0x40;
     l4 = ax;
@@ -1972,7 +1972,7 @@ L_1823:
 /* 1826 */
 sub_1826()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     ASM("int 0x61");
     sub_0754(1, 0x18d6, 0x1913, 0x1950, 4, 0xf, ax, ax);
     sub_0754(2, 0x18d6, 0x1913, 0x1c68, 4, 0xf, 0, 0);
@@ -2025,7 +2025,7 @@ sub_1A03()
 /* 1B84 */
 sub_1B84(a0, a1, a2, a3, a4)
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     ax = a0 << 1;
     si = a0 << 1;
     si->_16CC += (a0 << 1)->_16D8;
@@ -2129,7 +2129,7 @@ L_1DD3:
 /* 1DDB */
 sub_1DDB(a0, a1, a2, a3, a4)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     ax = a1;
     goto L_1E88;
 L_1DE7:
@@ -2166,7 +2166,7 @@ L_1E95:
 /* 1E9D */
 sub_1E9D(a0, a1, a2, a3)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     ax = a1;
     goto L_2004;
 L_1EA9:
@@ -2208,7 +2208,7 @@ L_2004:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_2012;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_1EA9;
     case 1: goto L_1ED9;
     case 2: goto L_1F09;
@@ -2292,7 +2292,7 @@ sub_2167()
 /* 21CC */
 sub_21CC(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     sub_084F(a0 + 0x10, a1 - 1, 2, 0x12);
     sub_08AD(a0 + 0x10, a1 - 1, 0x2706, 0x272b, 2, 0x12);
     r1 = sub_0876(?, ?);
@@ -2302,7 +2302,7 @@ sub_21CC(a0, a1)
 /* 2214 */
 sub_2214(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     sub_084F(a0 - 8, a1 - 1, 2, 0x12);
     sub_08AD(a0 - 8, a1 - 1, 0x2750, 0x2775, 2, 0x12);
     r1 = sub_0876(?, ?);
@@ -2312,7 +2312,7 @@ sub_2214(a0, a1)
 /* 225C */
 sub_225C(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     sub_084F(a0 - 4, a1 - 6, 6, 6);
     sub_08AD(a0 - 4, a1 - 6, 0x279a, 0x27bf, 6, 6);
     r1 = sub_0876(?, ?);
@@ -2322,7 +2322,7 @@ sub_225C(a0, a1)
 /* 22A2 */
 sub_22A2(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     sub_084F(a0 - 4, a1 + 0xf, 6, 6);
     sub_08AD(a0 - 4, a1 + 0xf, 0x27e4, 0x2809, 6, 6);
     r1 = sub_0876(?, ?);
@@ -2332,7 +2332,7 @@ sub_22A2(a0, a1)
 /* 22E8 */
 sub_22E8(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     sub_084F(a0 - 4, a1 + 0xf, 6, 8);
     sub_08AD(a0 - 4, a1 + 0xf, 0x282e, 0x285f, 6, 8);
     r1 = sub_0876(?, ?);
@@ -2342,7 +2342,7 @@ sub_22E8(a0, a1)
 /* 2334 */
 sub_2334(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     sub_084F(a0 - 4, a1 + 0x11, 6, 6);
     sub_08AD(a0 - 4, a1 + 0x11, 0x2890, 0x28b5, 6, 6);
     r1 = sub_0876(?, ?);
@@ -2352,7 +2352,7 @@ sub_2334(a0, a1)
 /* 237A */
 sub_237A(a0)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     l4 = 0xe;
 L_2385:
     if (l4 < 0xc8) goto L_238F;
@@ -2402,7 +2402,7 @@ L_24A0:
     if (?jb(ax - 1)) goto L_24B3;
     if ((unsigned)si >= (unsigned)8) goto L_24B3;
     si = si << 1;
-    switch (si) {   /* si = 값 - 1 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 1) * 2 */
     case 1: goto L_23A4;
     case 2: goto L_23C2;
     case 3: goto L_23E0;
@@ -2426,7 +2426,7 @@ L_24C1:
 /* 24C6 */
 sub_24C6(a0, a1, a2)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     ax = a2;
     goto L_25FB;
 L_24D2:
@@ -2471,7 +2471,7 @@ L_25FB:
     si = ax;
     if ((unsigned)ax >= (unsigned)4) goto L_2609;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_24D2;
     case 1: goto L_2569;
     case 2: goto L_2597;
@@ -2493,7 +2493,7 @@ sub_260E(a0, a1)
 /* 263F */
 sub_263F(a0, a1, a2, a3)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     ax = g_2700 + g_2702;
     g_2700 = g_2700 + g_2702;
     if ((g_2700 + g_2702) == 2) goto L_2658;
@@ -2685,7 +2685,7 @@ L_2BA5:
     si = 0x28;
 L_2BA8:
     if (ax != (cs:WORD[si + 0x2b79])) goto L_2BB4;
-    switch (ax) {   /* 값 표 */
+    switch (ax) {   /* value table */
     case 0xf: goto L_2B4A;
     case 0xe: goto L_2B1B;
     case 0xd: goto L_2AEB;
@@ -2709,7 +2709,7 @@ L_2BB9:
 /* 2BC1 */
 sub_2BC1()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     l2 = 0;
 L_2BCC:
     ax = l2;
@@ -2743,7 +2743,7 @@ L_2C34:
     if (?jb(ax - 1)) goto L_2C47;
     if ((unsigned)si >= (unsigned)0xa) goto L_2C47;
     si = si << 1;
-    switch (si) {   /* si = 값 - 1 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 1) * 2 */
     case 1: goto L_2C08;
     case 2: goto L_2C10;
     case 3: goto L_2C10;
@@ -2765,7 +2765,7 @@ L_2C47:
 /* 2C58 */
 sub_2C58()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     l2 = 0;
 L_2C63:
     ax = l2;
@@ -2783,7 +2783,7 @@ L_2C8B:
 /* 2C90 */
 sub_2C90()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     if (g_3C14 <= 0) goto L_2CA3;
     g_3C14--;
     goto L_2CF3;
@@ -2857,7 +2857,7 @@ L_2DCE:
 /* 2DD3 */
 sub_2DD3()
 {
-    /* 지역 10 바이트 */
+    /* locals 10 bytes */
     l8 = 0;
 L_2DDE:
     ax = l8;
@@ -2898,7 +2898,7 @@ L_2E70:
 /* 2E75 */
 sub_2E75(a0)
 {
-    /* 지역 32 바이트 */
+    /* locals 32 bytes */
     bx = a0 * 0x28;
     dx = (a0 * 0x28)->_3B20;
     cx = (a0 * 0x28)->_3B1E;
@@ -3129,7 +3129,7 @@ L_3323:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_3331;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_324B;
     case 1: goto L_3331;
     case 2: goto L_32B1;
@@ -3283,7 +3283,7 @@ L_3619:
 /* 3682 */
 sub_3682(a0)
 {
-    /* 지역 12 바이트 */
+    /* locals 12 bytes */
     ax = (a0 * 0x28)->_3B36;
     dx = HIMUL(a0 * 0x28);
     goto L_3755;
@@ -3335,7 +3335,7 @@ L_3762:
 /* 3767 */
 sub_3767(a0)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     l4 = 0x100;
     l2 = 0;
 L_3777:
@@ -3355,7 +3355,7 @@ L_3790:
 /* 3795 */
 sub_3795(a0, a1)
 {
-    /* 지역 12 바이트 */
+    /* locals 12 bytes */
     la = 0x100;
     l8 = 0;
 L_37A5:
@@ -3386,7 +3386,7 @@ L_3810:
 /* 3815 */
 sub_3815(a0, a1, a2)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     l4 = 0;
     ax = a0;
     goto L_394C;
@@ -3464,7 +3464,7 @@ L_394C:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_395A;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_3826;
     case 1: goto L_395A;
     case 2: goto L_38B9;
@@ -3481,7 +3481,7 @@ L_395A:
 /* 3962 */
 sub_3962(a0)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     l4 = 0;
 L_396D:
     ax = l4;
@@ -3503,7 +3503,7 @@ L_39A4:
 /* 39A9 */
 sub_39A9(a0)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     ax = 0x28 * a0;
     dx = HIMUL(0x28 * a0);
     si = 0x28 * a0;
@@ -3523,7 +3523,7 @@ L_39E2:
 /* 39E7 */
 sub_39E7(a0, a1)
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     l6 = 0x100;
     l4 = 0;
 L_39F7:
@@ -3547,7 +3547,7 @@ L_3A3B:
 /* 3A40 */
 sub_3A40(a0)
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     l4 = 0x100;
     l2 = 0;
     l6 = 0;
@@ -3567,7 +3567,7 @@ L_3A74:
 /* 3A7C */
 sub_3A7C(a0, a1, a2)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     bx = a0 * 0x28;
     dx = HIMUL(a0 * 0x28);
     bx->_3B30 = 0;
@@ -3580,7 +3580,7 @@ sub_3A7C(a0, a1, a2)
 /* 3AA5 */
 sub_3AA5()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     r1 = sub_3ABB();
     return (r1 + g_3C10) - g_3C0E;
 }
@@ -3588,7 +3588,7 @@ sub_3AA5()
 /* 3ABB */
 sub_3ABB()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     l2 = 0;
     l4 = 0;
 L_3AC9:
@@ -3607,7 +3607,7 @@ L_3AE7:
 /* 3AEF */
 sub_3AEF(a0)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     if (a0 <= 6) goto L_3B00;
     a0 = 6;
 L_3B00:
@@ -3635,7 +3635,7 @@ sub_3B26()
 /* 3B31 */
 sub_3B31()
 {
-    /* 지역 22 바이트 */
+    /* locals 22 bytes */
     g_3FDA = 0;
     r1 = sub_8A8D();
     bx = 0x96 - (r1 * 0xa);
@@ -3732,7 +3732,7 @@ L_3C8E:
 /* 3C93 */
 sub_3C93()
 {
-    /* 지역 14 바이트 */
+    /* locals 14 bytes */
     la = 1;
 L_3C9E:
     if (la < 8) goto L_3CA7;
@@ -3776,7 +3776,7 @@ L_3D2A:
 /* 3D2F */
 sub_3D2F()
 {
-    /* 지역 14 바이트 */
+    /* locals 14 bytes */
     sub_7441();
     la = 1;
 L_3D3D:
@@ -3839,7 +3839,7 @@ L_3E28:
 /* 3E2D */
 sub_3E2D()
 {
-    /* 지역 16 바이트 */
+    /* locals 16 bytes */
     l6 = 1;
 L_3E38:
     ax = l6;
@@ -3936,7 +3936,7 @@ L_3FDF:
 /* 3FED */
 sub_3FED(a0)
 {
-    /* 지역 18 바이트 */
+    /* locals 18 bytes */
     bx = a0 * 0x28;
     dx = (a0 * 0x28)->_3E9E;
     l4 = (a0 * 0x28)->_3E9A;
@@ -3995,7 +3995,7 @@ L_4100:
     si = dx;
     if ((unsigned)dx >= (unsigned)7) goto L_410E;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_4088;
     case 1: goto L_410E;
     case 2: goto L_40A3;
@@ -4067,7 +4067,7 @@ L_423F:
     si = 0xc;
 L_4242:
     if (ax != (cs:WORD[si + 0x422f])) goto L_424E;
-    switch (ax) {   /* 값 표 */
+    switch (ax) {   /* value table */
     case 6: goto L_41D2;
     case 0: goto L_4169;
     case 4: goto L_4169;
@@ -4099,7 +4099,7 @@ L_4291:
 /* 4296 */
 sub_4296(a0)
 {
-    /* 지역 14 바이트 */
+    /* locals 14 bytes */
     bx = a0 * 0x28;
     l0 = a0 * 0x28;
     if (((a0 * 0x28)->_3EA6) != 6) goto L_42C9;
@@ -4137,7 +4137,7 @@ L_4336:
 /* 433B */
 sub_433B(a0, a1)
 {
-    /* 지역 34 바이트 */
+    /* locals 34 bytes */
     l20 = 1;
     bx = a0 * 0x28;
     cx = (a0 * 0x28)->_3E9A;
@@ -4311,7 +4311,7 @@ L_4664:
 /* 466C */
 sub_466C(a0, a1)
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     l6 = 2;
     l4 = 1;
     l2 = 1;
@@ -4332,7 +4332,7 @@ L_46AA:
 /* 46B2 */
 sub_46B2(a0)
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     l6 = 2;
     l4 = 1;
     l2 = 1;
@@ -4357,7 +4357,7 @@ L_46FB:
 /* 4703 */
 sub_4703(a0)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     ax = a0 * 0x28;
     bx = a0 * 0x28;
     dx = HIMUL(a0 * 0x28);
@@ -4373,14 +4373,14 @@ L_472B:
 /* 4730 */
 sub_4730(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     return (a0 * 0x28)->_3E9C;
 }
 
 /* 4749 */
 sub_4749(a0)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     bx = a0 * 0x28;
     dx = HIMUL(a0 * 0x28);
     l0 = a0 * 0x28;
@@ -4393,7 +4393,7 @@ L_476C:
 /* 4774 */
 sub_4774()
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     l4 = 2;
     l6 = 0;
     l2 = 1;
@@ -4414,7 +4414,7 @@ L_47AD:
 /* 47B5 */
 sub_47B5(a0)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     l4 = 2;
     l2 = 1;
 L_47C5:
@@ -4435,7 +4435,7 @@ L_47F3:
 /* 47F8 */
 sub_47F8()
 {
-    /* 지역 10 바이트 */
+    /* locals 10 bytes */
     l8 = 0;
     l4 = 1;
 L_4808:
@@ -4463,7 +4463,7 @@ L_484B:
 /* 4853 */
 sub_4853(a0)
 {
-    /* 지역 10 바이트 */
+    /* locals 10 bytes */
     r1 = sub_1E9D(a0, 6, (a0 * 0x28)->_3E9A, (a0 * 0x28)->_3E9C);
     l8 = r1;
     sub_8A32();
@@ -4482,7 +4482,7 @@ L_4893:
 /* 48A0 */
 sub_48A0()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     g_3FE4 = 9;
     g_3FEC = 4;
     g_3FEA = 4;
@@ -4521,7 +4521,7 @@ sub_4926()
 /* 4939 */
 sub_4939()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_4000 == 0) goto L_494B;
     sub_4E66();
     goto L_494E;
@@ -4594,7 +4594,7 @@ L_4A39:
 /* 4A3E */
 sub_4A3E()
 {
-    /* 지역 14 바이트 */
+    /* locals 14 bytes */
     if (g_3FF6 != 0) goto L_4A4E;
     goto L_4B14;
 L_4A4E:
@@ -4643,7 +4643,7 @@ L_4AE9:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_4AF7;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_4A89;
     case 1: goto L_4AF7;
     case 2: goto L_4AB2;
@@ -4731,7 +4731,7 @@ L_4CE2:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_4CF0;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_4B1A;
     case 1: goto L_4CF0;
     case 2: goto L_4B80;
@@ -4824,7 +4824,7 @@ L_4E53:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_4E61;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_4D53;
     case 1: goto L_4E61;
     case 2: goto L_4DD4;
@@ -4879,7 +4879,7 @@ L_4EE1:
 /* 4EE3 */
 sub_4EE3()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_3FF6 != 0) goto L_4F02;
     g_3FF6 = 1;
     sub_07D3(0xf);
@@ -4890,7 +4890,7 @@ sub_4EE3()
 /* 4F07 */
 sub_4F07()
 {
-    /* 지역 26 바이트 */
+    /* locals 26 bytes */
     sub_5BB9();
     r1 = sub_5D71();
     ax = r1;
@@ -4915,7 +4915,7 @@ L_4F4E:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_4F5C;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_4F28;
     case 1: goto L_4F5C;
     case 2: goto L_4F18;
@@ -4995,7 +4995,7 @@ L_506D:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_507B;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_500F;
     case 1: goto L_507B;
     case 2: goto L_5037;
@@ -5107,7 +5107,7 @@ L_51D9:
 /* 5218 */
 sub_5218()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     ax = g_4002;
     goto L_54F8;
 L_5224:
@@ -5187,7 +5187,7 @@ L_538D:
     si = ax;
     if ((unsigned)ax >= (unsigned)5) goto L_539B;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_529C;
     case 1: goto L_52DE;
     case 2: goto L_5301;
@@ -5256,7 +5256,7 @@ L_54C6:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_54D4;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_53B5;
     case 1: goto L_53DB;
     case 2: goto L_53FE;
@@ -5282,7 +5282,7 @@ L_54F8:
     if (?jb(ax - 1)) goto L_550B;
     if ((unsigned)si >= (unsigned)5) goto L_550B;
     si = si << 1;
-    switch (si) {   /* si = 값 - 1 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 1) * 2 */
     case 1: goto L_5224;
     case 2: goto L_5288;
     case 3: goto L_539E;
@@ -5305,7 +5305,7 @@ sub_5510()
 /* 5528 */
 sub_5528()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     g_4012 = 1;
     sub_5575();
     sub_054B(1);
@@ -5341,7 +5341,7 @@ L_558E:
 /* 5598 */
 sub_5598()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     ax = g_4014 * 0xc8;
     dx = HIMUL(g_4014 * 0xc8);
     r1 = sub_5FA1(g_4014 * 0xc8);
@@ -5377,7 +5377,7 @@ L_55EF:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_55FD;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_55C5;
     case 1: goto L_55FD;
     case 2: goto L_55D3;
@@ -5394,7 +5394,7 @@ L_55FD:
 /* 5602 */
 sub_5602(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     ax = g_3FEA;
     if (g_3FEA == 2) goto L_5615;
     if (ax != 6) goto L_5649;
@@ -5434,7 +5434,7 @@ sub_5660()
 /* 5668 */
 sub_5668(a0, a1)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     ax = g_4002;
     if (g_4002 == 2) goto L_5696;
     if (ax == 4) goto L_5696;
@@ -5459,7 +5459,7 @@ sub_569B()
 /* 56A6 */
 sub_56A6(a0, a1)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     l2 = (a1 & 0xfe) * 0x28;
     if ((a1 & 1) == 0) goto L_56C8;
     l2 += 0x2000;
@@ -5476,7 +5476,7 @@ L_56C8:
 /* 56E8 */
 sub_56E8()
 {
-    /* 지역 10 바이트 */
+    /* locals 10 bytes */
     r1 = sub_8B45();
     ax = r1;
     if (r1 != 0) goto L_56FD;
@@ -5516,7 +5516,7 @@ L_5772:
 /* 5777 */
 sub_5777()
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     r1 = sub_8B45();
     ax = r1;
     if (r1 != 0) goto L_578C;
@@ -5552,7 +5552,7 @@ L_57EC:
 /* 57F1 */
 sub_57F1(a0, a1, a2, a3, a4)
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     l6 = 0;
     ax = a4;
     goto L_5A7E;
@@ -5648,7 +5648,7 @@ L_5A7E:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_5A8C;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_5802;
     case 1: goto L_5A8C;
     case 2: goto L_593B;
@@ -5665,7 +5665,7 @@ L_5A8C:
 /* 5A94 */
 sub_5A94()
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     l2 = 0;
     l6 = 0;
 L_5AA2:
@@ -5690,7 +5690,7 @@ L_5AD8:
 /* 5AE0 */
 sub_5AE0(a0, a1)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     ax = 0xf * a1;
     si = 0xf * a1;
     bx = a0;
@@ -5711,7 +5711,7 @@ L_5B3A:
 /* 5B3F */
 sub_5B3F()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     g_40BA = 1;
     g_065B = -1;
     g_0659 = -1;
@@ -5746,7 +5746,7 @@ L_5BB4:
 /* 5BB9 */
 sub_5BB9()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     ax = g_065B;
     bx = g_0659;
     g_40B0 = g_065B;
@@ -5793,7 +5793,7 @@ L_5C59:
 /* 5C5E */
 sub_5C5E()
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     l4 = 0;
     if (g_40BA == 0) goto L_5C7F;
     r1 = sub_0DBB();
@@ -5863,7 +5863,7 @@ L_5D69:
 /* 5D71 */
 sub_5D71()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     l2 = g_40B0;
     if (g_40BA == 0) goto L_5DD0;
     l2 = -1;
@@ -5901,7 +5901,7 @@ sub_5DE0()
 /* 5DED */
 sub_5DED()
 {
-    /* 지역 12 바이트 */
+    /* locals 12 bytes */
     sub_028F();
     sub_5EB1();
     l8 = 1;
@@ -5955,7 +5955,7 @@ L_5EAC:
 /* 5EB1 */
 sub_5EB1()
 {
-    /* 지역 3 바이트 */
+    /* locals 3 bytes */
     g_0674 = 0x40;
     r1 = sub_117B(0x3f);
     ax = r1 & 0xf0;
@@ -5985,7 +5985,7 @@ sub_5EEA()
 /* 5F1D */
 sub_5F1D()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     ax = l0;
     l0 = l0;
     return ax;
@@ -5994,7 +5994,7 @@ sub_5F1D()
 /* 5F2E */
 sub_5F2E(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     r1 = sub_8B45();
     if (r1 != 0) goto L_5F55;
     r2 = sub_1617(g_40C6, g_40C8, 0, 0, 6, a0);
@@ -6017,7 +6017,7 @@ L_5F9C:
 /* 5FA1 */
 sub_5FA1(a0)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     r1 = sub_8B45();
     if (r1 == 0) goto L_5FB1;
     goto L_6042;
@@ -6089,7 +6089,7 @@ L_60FD:
 /* 610B */
 sub_610B()
 {
-    /* 지역 8 바이트 */
+    /* locals 8 bytes */
     sub_5FA1(0);
     r1 = sub_8B45();
     if (r1 != 0) goto L_6130;
@@ -6141,7 +6141,7 @@ L_62CB:
 /* 62D0 */
 sub_62D0()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     sub_1617(g_40C6, g_40C8, 0, 0, 6, 3);
     r1 = sub_8B4D();
     ax = r1;
@@ -6162,7 +6162,7 @@ L_6340:
 /* 6345 */
 sub_6345()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     r1 = sub_8AF0(1);
     ax = r1 - 1;
     l2 = 1;
@@ -6208,7 +6208,7 @@ L_6402:
 /* 6407 */
 sub_6407()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     r1 = sub_8B4D();
     if ((r1 - 1) != 0) goto L_643F;
     sub_11A4(0x4197, 0xdc, 0x19, 3);
@@ -6226,7 +6226,7 @@ L_6469:
 /* 646E */
 sub_646E()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     r1 = sub_11A4(0x41b1, 0x10, 0x19, 3);
     ax = r1;
     l4 = 2;
@@ -6253,7 +6253,7 @@ L_651C:
 /* 6521 */
 sub_6521()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     sub_8D2D(0x46, 0x41c1);
     l2 = 1;
 L_6539:
@@ -6275,7 +6275,7 @@ L_65AA:
 /* 65B5 */
 sub_65B5()
 {
-    /* 지역 14 바이트 */
+    /* locals 14 bytes */
     sub_11A4(0x41c3, 0x64, 0x46, 3);
     sub_11A4(0x41ce, 0x64, 0x5a, 3);
     sub_11A4(0x41d8, 0x80, 0x82, 3);
@@ -6329,7 +6329,7 @@ L_66B8:
 /* 66E1 */
 sub_66E1(a0)
 {
-    /* 지역 9 바이트 */
+    /* locals 9 bytes */
     LOB(l8) = 0x13;
     sub_0540(0);
     l2 = 0;
@@ -6367,7 +6367,7 @@ L_6748:
 /* 674D */
 sub_674D(a0, a1)
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     BYTE(g_0658) = 0;
     r1 = sub_11E4(0x5f, a0, a1, 3);
     ax = r1;
@@ -6412,7 +6412,7 @@ L_67FA:
 /* 6807 */
 sub_6807()
 {
-    /* 지역 10 바이트 */
+    /* locals 10 bytes */
     l8 = 0xa;
 L_6812:
     ax = l8;
@@ -6484,7 +6484,7 @@ sub_68D7()
 /* 68E5 */
 sub_68E5(a0, a1, a2, a3)
 {
-    /* 지역 28 바이트 */
+    /* locals 28 bytes */
     lc = 1;
     la = -31072;
     l8 = 0;
@@ -6532,7 +6532,7 @@ L_699E:
 /* 69C3 */
 sub_69C3(a0, a1)
 {
-    /* 지역 14 바이트 */
+    /* locals 14 bytes */
     l6 = 0;
     lc = 1;
     la = -31072;
@@ -6576,7 +6576,7 @@ L_6A43:
 /* 6A48 */
 sub_6A48()
 {
-    /* 지역 16 바이트 */
+    /* locals 16 bytes */
     lc = 0;
 L_6A53:
     if (lc < 0xf) goto L_6A5C;
@@ -6635,7 +6635,7 @@ L_6B2C:
 /* 6B31 */
 sub_6B31()
 {
-    /* 지역 14 바이트 */
+    /* locals 14 bytes */
     la = 0;
 L_6B3C:
     if (la >= 0xf) goto L_6BA0;
@@ -6675,7 +6675,7 @@ L_6BA0:
 /* 6BCA */
 sub_6BCA()
 {
-    /* 지역 14 바이트 */
+    /* locals 14 bytes */
     la = 0;
 L_6BD5:
     if (la >= 0xf) goto L_6C39;
@@ -6713,7 +6713,7 @@ L_6C39:
 /* 6C3E */
 sub_6C3E()
 {
-    /* 지역 16 바이트 */
+    /* locals 16 bytes */
     l8 = 0;
 L_6C49:
     if (l8 < 0xf) goto L_6C52;
@@ -6782,7 +6782,7 @@ L_6DF9:
 /* 6DFE */
 sub_6DFE(a0, a1, a2)
 {
-    /* 지역 16 바이트 */
+    /* locals 16 bytes */
     ax = a0 - 0xc;
     l0 = a0 - 0xc;
     dx = ax % 0x14;
@@ -6826,7 +6826,7 @@ L_6EEC:
     si = ax;
     if ((unsigned)ax >= (unsigned)5) goto L_6EFA;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_6E65;
     case 1: goto L_6E7E;
     case 2: goto L_6E97;
@@ -6873,7 +6873,7 @@ L_6FC8:
     si = ax;
     if ((unsigned)ax >= (unsigned)5) goto L_6FD6;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_6F41;
     case 1: goto L_6F5A;
     case 2: goto L_6F73;
@@ -6923,7 +6923,7 @@ L_70C0:
     si = ax;
     if ((unsigned)ax >= (unsigned)6) goto L_70CE;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_701D;
     case 1: goto L_7037;
     case 2: goto L_7050;
@@ -6970,7 +6970,7 @@ L_71AB:
     si = ax;
     if ((unsigned)ax >= (unsigned)6) goto L_71B9;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_7108;
     case 1: goto L_7122;
     case 2: goto L_713B;
@@ -6993,7 +6993,7 @@ L_71F4:
     si = ax;
     if ((unsigned)ax >= (unsigned)7) goto L_7202;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_6E5C;
     case 1: goto L_7202;
     case 2: goto L_7007;
@@ -7010,14 +7010,14 @@ L_7202:
 /* 7207 */
 sub_7207(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     return ((a1 * 0x1e) + (a0 << 1))->_4438;
 }
 
 /* 7227 */
 sub_7227()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_0667 == 0) goto L_7247;
     if (g_4566 != 0) goto L_7247;
     g_4566 = 1;
@@ -7094,7 +7094,7 @@ sub_7303()
 /* 7310 */
 sub_7310()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     sub_72D7();
     g_45BA = 0;
     g_45BC = 0x14;
@@ -7116,7 +7116,7 @@ L_734C:
 /* 7351 */
 sub_7351()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_4566 != 0) goto L_7361;
     goto L_741C;
 L_7361:
@@ -7156,7 +7156,7 @@ L_73CC:
     si = ax;
     if ((unsigned)ax >= (unsigned)0xb) goto L_73DA;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_7366;
     case 1: goto L_736E;
     case 2: goto L_7376;
@@ -7216,7 +7216,7 @@ sub_7441()
 /* 744E */
 sub_744E()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_4578 == 0) goto L_7492;
     ax = g_457C;
     if (g_457C >= 1) goto L_7476;
@@ -7241,7 +7241,7 @@ L_7492:
 /* 7497 */
 sub_7497()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     g_4596 = 3;
     if (g_4598 >= 0x3a98) goto L_74B1;
     g_4598 = 0x3a98;
@@ -7276,7 +7276,7 @@ L_74EA:
 /* 74EC */
 sub_74EC()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_457E == 0) goto L_7554;
     g_4580 = g_4580 + 1;
     if ((g_4580 + 1) <= 0x3f) goto L_750B;
@@ -7300,7 +7300,7 @@ L_7540:
     si = 0xc;
 L_7543:
     if (ax != (cs:WORD[si + 0x7530])) goto L_754F;
-    switch (ax) {   /* 값 표 */
+    switch (ax) {   /* value table */
     case 0x30: goto L_7528;
     case 0x20: goto L_7520;
     case 0x10: goto L_7518;
@@ -7348,7 +7348,7 @@ sub_7582()
 /* 758F */
 sub_758F()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     if (g_4582 == 0) goto L_75E1;
     if (g_4586 != 1) goto L_75DD;
     g_4586 = 0;
@@ -7390,7 +7390,7 @@ sub_7600()
 /* 760B */
 sub_760B()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_458E == 0) goto L_7641;
     ax = g_4592;
     if (g_4592 == 0) goto L_763B;
@@ -7424,7 +7424,7 @@ sub_7651()
 /* 765E */
 sub_765E()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_4588 == 0) goto L_76BC;
     g_458A = g_458A + 1;
     if ((g_458A + 1) <= 0xf) goto L_767D;
@@ -7442,7 +7442,7 @@ L_76AE:
     si = ax;
     if ((unsigned)ax >= (unsigned)0xe) goto L_76BC;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_7682;
     case 1: goto L_7682;
     case 2: goto L_7682;
@@ -7533,7 +7533,7 @@ L_776B:
     si = 0x1c;
 L_776E:
     if (ax != (cs:WORD[si + 0x774b])) goto L_777A;
-    switch (ax) {   /* 값 표 */
+    switch (ax) {   /* value table */
     case 0x474: goto L_7743;
     case 0x4b8: goto L_7738;
     case 0x54c: goto L_7730;
@@ -7561,7 +7561,7 @@ L_7787:
 /* 779B */
 sub_779B()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_45A0 == 0) goto L_77F7;
     if (g_459E == 0) goto L_77F4;
     ax = g_45A4;
@@ -7575,7 +7575,7 @@ L_77CE:
     si = ax;
     if ((unsigned)ax >= (unsigned)8) goto L_77DC;
     si = si << 1;
-    switch (si) {   /* si = 값 - 0 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 0) * 2 */
     case 0: goto L_77B4;
     case 1: goto L_77B4;
     case 2: goto L_77BC;
@@ -7619,7 +7619,7 @@ sub_7807()
 /* 782A */
 sub_782A()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_45BE == 0) goto L_7881;
     if (g_45C6 == 0) goto L_7844;
     g_45C6--;
@@ -7664,7 +7664,7 @@ sub_7891()
 /* 78AE */
 sub_78AE()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_45A6 == 0) goto L_7923;
     if (g_45AC == 0) goto L_791D;
     ax = g_45AA;
@@ -7714,7 +7714,7 @@ sub_7933()
 /* 794A */
 sub_794A()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_45AE != 0) goto L_795A;
     goto L_79FB;
 L_795A:
@@ -7757,7 +7757,7 @@ L_79CA:
     if (?jb(ax - 1)) goto L_79DD;
     if ((unsigned)si >= (unsigned)0xa) goto L_79DD;
     si = si << 1;
-    switch (si) {   /* si = 값 - 1 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 1) * 2 */
     case 1: goto L_7963;
     case 2: goto L_796E;
     case 3: goto L_7976;
@@ -7801,7 +7801,7 @@ sub_7A0B()
 /* 7A1C */
 sub_7A1C()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_45B4 == 0) goto L_7A5E;
     dx = (g_45B6 / 3) % 2;
     if (((g_45B6 / 3) % 2) == 0) goto L_7A4C;
@@ -7826,7 +7826,7 @@ sub_7A63()
 /* 7A70 */
 sub_7A70(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     ax = a0;
     g_45CA = a0;
     g_45C8 = 0;
@@ -7870,7 +7870,7 @@ L_7AEE:
 /* 7B02 */
 sub_7B02()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     if (g_45D0 != 0) goto L_7B12;
     goto L_7CAE;
 L_7B12:
@@ -8004,7 +8004,7 @@ sub_7CBE()
 /* 7CC9 */
 sub_7CC9()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     r1 = sub_8DDD(0x61);
     ax = r1;
     l2 = r1;
@@ -8018,7 +8018,7 @@ sub_7CC9()
 /* 7D10 */
 sub_7D10()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     sub_8DE8(0x43, 0xb6);
     sub_8DE8(0x42, 0x20);
     sub_8DE8(0x42, 0);
@@ -8050,7 +8050,7 @@ sub_7D10()
 /* 7DD9 */
 sub_7DD9()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     if (g_4566 != 0) goto L_7DE9;
     goto L_7E77;
 L_7DE9:
@@ -8088,7 +8088,7 @@ L_7E6E:
 /* 7E7C */
 sub_7E7C()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     if (g_456A != 1) goto L_7EB3;
     g_0248 = 0;
     g_456A = 0;
@@ -8106,7 +8106,7 @@ L_7EB3:
 /* 7EB8 */
 sub_7EB8()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     ax = g_456C;
     g_0248 = g_456C;
     if (g_456A != 0) goto L_7EFA;
@@ -8126,7 +8126,7 @@ L_7EFA:
 /* 7EFF */
 sub_7EFF()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_4568 != 0) goto L_7F31;
     sub_0339();
     g_024A = -1;
@@ -8141,7 +8141,7 @@ L_7F31:
 /* 7F36 */
 sub_7F36()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     if (g_4568 == 0) goto L_7F4C;
     sub_0374();
     g_4568 = 0;
@@ -8161,7 +8161,7 @@ L_7F4C:
 /* 7FA2 */
 sub_7FA2(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_4566 == 0) goto L_7FD0;
     sub_8DE8(0x42, a0 & 0xff);
     cl = 8;
@@ -8174,7 +8174,7 @@ L_7FD0:
 /* 7FD5 */
 sub_7FD5(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     sub_8DE8(0x42, a0 & 0xff);
     cl = 8;
     r1 = sub_8DE8(0x42, a0 >> cl);
@@ -8184,7 +8184,7 @@ sub_7FD5(a0)
 /* 8001 */
 sub_8001(a0, a1, a2)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     ax = a2;
     goto L_80DD;
 L_800D:
@@ -8208,7 +8208,7 @@ L_80DD:
     if (?jb(ax - 1)) goto L_80F0;
     if ((unsigned)si >= (unsigned)8) goto L_80F0;
     si = si << 1;
-    switch (si) {   /* si = 값 - 1 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 1) * 2 */
     case 1: goto L_800D;
     case 2: goto L_8025;
     case 3: goto L_803D;
@@ -8253,7 +8253,7 @@ L_8140:
     if (?jb(ax - 0x31)) goto L_8153;
     if ((unsigned)si >= (unsigned)9) goto L_8153;
     si = si << 1;
-    switch (si) {   /* si = 값 - 49 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 49) * 2 */
     case 49: goto L_80FD;
     case 50: goto L_8102;
     case 51: goto L_8107;
@@ -8357,7 +8357,7 @@ L_8290:
     if (?jb(ax - 2)) goto L_82A3;
     if ((unsigned)si >= (unsigned)0x38) goto L_82A3;
     si = si << 1;
-    switch (si) {   /* si = 값 - 2 을 두 배 한 것 */
+    switch (si) {   /* si = (value - 2) * 2 */
     case 2: goto L_81EF;
     case 3: goto L_81F4;
     case 4: goto L_81F9;
@@ -8423,7 +8423,7 @@ L_82A3:
 /* 82A6 */
 sub_82A6()
 {
-    /* 지역 12 바이트 */
+    /* locals 12 bytes */
     sub_0540(0);
     sub_03F4();
     sub_0540(1);
@@ -8630,7 +8630,7 @@ L_86D9:
 /* 86F1 */
 sub_86F1()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     if (g_5016 == 0x45) goto L_8701;
     sub_8BEE();
 L_8701:
@@ -8777,7 +8777,7 @@ L_897C:
 /* 8984 */
 sub_8984()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (g_500E != 1) goto L_8999;
     g_500E = 2;
     goto L_899F;
@@ -8790,7 +8790,7 @@ L_899F:
 /* 89A4 */
 sub_89A4()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     cl = 3;
     (g_500C << cl)->_4FE4 = 0;
     sub_6A48();
@@ -8825,7 +8825,7 @@ sub_89E4()
 /* 89F2 */
 sub_89F2()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     r1 = sub_5A94();
     if (r1 == 0) goto L_8A06;
     r2 = sub_3AA5();
@@ -8863,7 +8863,7 @@ sub_8A3B()
 /* 8A65 */
 sub_8A65()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     r1 = sub_8ABD();
     ax = r1;
     l2 = r1;
@@ -8879,7 +8879,7 @@ L_8A85:
 /* 8A8D */
 sub_8A8D()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     cl = 3;
     if (((g_500C << cl)->_4FE2) <= 0xa) goto L_8AAB;
     return 0xa;
@@ -8891,7 +8891,7 @@ L_8AAB:
 /* 8ABD */
 sub_8ABD()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     cl = 3;
     return (g_500C << cl)->_4FE2;
 }
@@ -8899,7 +8899,7 @@ sub_8ABD()
 /* 8AD5 */
 sub_8AD5(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     cl = 3;
     ax = a0;
     (g_500C << cl)->_4FE2 = a0;
@@ -8909,7 +8909,7 @@ sub_8AD5(a0)
 /* 8AF0 */
 sub_8AF0(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (a0 != 1) goto L_8B04;
     return g_4FE0;
 L_8B04:
@@ -8919,7 +8919,7 @@ L_8B04:
 /* 8B0C */
 sub_8B0C(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     if (a0 != 1) goto L_8B1E;
     g_4FE0++;
     goto L_8B22;
@@ -8933,7 +8933,7 @@ L_8B22:
 /* 8B2A */
 sub_8B2A(a0)
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     cl = 3;
     ax = a0;
     (g_500C << cl)->_4FDE = a0;
@@ -8955,7 +8955,7 @@ sub_8B4D()
 /* 8B55 */
 sub_8B55()
 {
-    /* 지역 6 바이트 */
+    /* locals 6 bytes */
     al = BYTE(g_0658);
     ASM("int 0x66");
     l0 = ax;
@@ -8996,7 +8996,7 @@ L_8BD8:
 /* 8BE0 */
 sub_8BE0()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
 L_8BE6:
     l0 = l0;
     goto L_8BE6;
@@ -9005,7 +9005,7 @@ L_8BE6:
 /* 8BEE */
 sub_8BEE()
 {
-    /* 지역 2 바이트 */
+    /* locals 2 bytes */
     r1 = sub_8BE0(?);
     return r1;
 }
@@ -9013,7 +9013,7 @@ sub_8BEE()
 /* 8BFC */
 sub_8BFC()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     l0 = ax;
     ax = ax | bx;
     if ((ax | bx) == 0) goto L_8C68;
@@ -9066,7 +9066,7 @@ sub_8C6D(a0, a1)
 /* 8C7D */
 sub_8C7D()
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
     l0 = cx;
     if ((cx | dx) != 0) goto L_8C91;
     ax = 0;
@@ -9144,7 +9144,7 @@ L_8D28:
 /* 8D2D */
 sub_8D2D(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
 L_8D33:
     si = a0;
     a0++;
@@ -9159,7 +9159,7 @@ L_8D33:
 /* 8D4C */
 sub_8D4C(a0, a1, a2)
 {
-    /* 지역 20 바이트 */
+    /* locals 20 bytes */
     *(char*)a0 = 0;
     if (a2 >= 2) goto L_8D65;
     return 0;
@@ -9215,7 +9215,7 @@ sub_8DE8(a0, a1)
 /* 8DF4 */
 sub_8DF4(a0, a1)
 {
-    /* 지역 4 바이트 */
+    /* locals 4 bytes */
 L_8DFA:
     ax = (uint8_t)(*(char*)a0);
     if (((uint8_t)(*(char*)a0)) == 0) goto L_8E0A;

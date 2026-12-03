@@ -1,13 +1,13 @@
 /* ============================================================================
- *  skbopl.c  -  개선판: 배경음악 (애드립 OPL2, VGM)
+ *  skbopl.c  -  remaster: background music (AdLib OPL2, VGM)
  * ----------------------------------------------------------------------------
- *  tools/mkmusic.py 가 만든 곡 셋을 SOUND.DAT 에서 읽어 애드립으로 연주한다
- *  (sopwith 의 swopl.c 를 옮겨 왔다).
- *      SKBTITLE  타이틀, 로비, 선수 방, 엘리베이터, 메뉴      (되풀이)
- *      SKBPLAY   판 안                                      (되풀이)
- *      SKBWIN    판을 깼을 때 (원판 승리 곡의 편곡, 그동안 스피커 곡은 쉰다)
- *  어느 곡을 틀지는 skbvga.c 가 장면을 보고 정한다 (music_want).  판 안에서 F2 로 소리를
- *  끄면(원판 [9B97]) 음악도 멈춘다.  애드립이나 SOUND.DAT 이 없으면 조용히 넘어간다.
+ *  Reads the three songs made by tools/mkmusic.py from SOUND.DAT and plays them on the AdLib
+ *  (ported from sopwith's swopl.c).
+ *      SKBTITLE  title, lobby, players' room, elevator, menus  (loops)
+ *      SKBPLAY   in a level                                   (loops)
+ *      SKBWIN    level cleared (arrangement of the original victory tune; the speaker tune rests meanwhile)
+ *  skbvga.c picks which song to play from the scene (music_want).  Turning sound off with F2 in a level
+ *  (original [9B97]) stops the music too.  Without an AdLib or SOUND.DAT it silently does nothing.
  * ========================================================================== */
 #include <stdlib.h>
 #include <string.h>
@@ -21,7 +21,7 @@
 #define OPL_ADDR    0x388
 #define OPL_DATA    0x389
 #define SOUND_DAT   "sound.dat"
-#define SOUND_MAGIC "SWSND10"      /* sopwith 과 같은 틀 */
+#define SOUND_MAGIC "SWSND10"      /* same format as sopwith */
 
 static const char *const songname[MUS_COUNT] = { NULL, "SKBTITLE", "SKBPLAY", "SKBWIN" };
 
@@ -29,14 +29,14 @@ typedef struct {
     unsigned char *buf;
     long len, pos, loop;
     uclock_t next;
-    int loaded;                     /* 0 아직, 1 읽음, -1 없음 */
+    int loaded;                     /* 0 not yet, 1 loaded, -1 missing */
 } vgm_stream;
 
-static int found = -1;              /* 애드립이 있나 (-1 아직 모른다) */
+static int found = -1;              /* is there an AdLib (-1 not known yet) */
 static vgm_stream track[MUS_COUNT];
-static int song = MUS_NONE;         /* 지금 울리는 곡 */
-static int wanted = MUS_NONE;       /* 마지막으로 청한 곡 */
-static int muted;                   /* 소리를 꺼서 멈춤 */
+static int song = MUS_NONE;         /* song playing now */
+static int wanted = MUS_NONE;       /* last requested song */
+static int muted;                   /* stopped because sound is off */
 
 static void wait(int n)
 {
@@ -45,7 +45,7 @@ static void wait(int n)
 }
 
 #ifdef SW_TEST
-long music_writes;                  /* 시험판: 칩에 쓴 횟수 */
+long music_writes;                  /* test build: number of chip writes */
 #endif
 
 static void wr(int reg, int val)
@@ -106,7 +106,7 @@ static uclock_t samples(long n)
     return (uclock_t)((double)n * UCLOCKS_PER_SEC / 44100.0);
 }
 
-/* SOUND.DAT 목차에서 이름을 찾아 읽는다 */
+/* Find a name in the SOUND.DAT directory and load it */
 static int load(vgm_stream *s, const char *name)
 {
     unsigned char head[10], entry[20];
@@ -157,14 +157,14 @@ static void rewind_(vgm_stream *s)
     s->next = uclock();
 }
 
-/* 시각이 된 명령을 칩에 보낸다.  곡이 끝나면 0 */
+/* Send commands whose time has come to the chip.  0 when the song ends */
 static int step(vgm_stream *s)
 {
     uclock_t now = uclock();
     const unsigned char *b = s->buf;
     unsigned char c;
 
-    if (now > s->next + UCLOCKS_PER_SEC / 4)    /* 오래 못 불렸으면 따라잡지 않는다 */
+    if (now > s->next + UCLOCKS_PER_SEC / 4)    /* if not called for a long time, don't catch up */
         s->next = now;
     while (now >= s->next) {
         if (s->pos >= s->len) {
@@ -226,7 +226,7 @@ static void play(int which)
     muted = 0;
 }
 
-/* 곡 청하기 - 같은 곡을 거듭 청하면 그대로 둔다 (끝난 짧은 곡도 다시 틀지 않는다) */
+/* Request a song - requesting the same song again leaves it alone (a finished short song is not restarted) */
 void music_want(int which)
 {
     if (which == wanted)
@@ -235,7 +235,7 @@ void music_want(int which)
     play(which);
 }
 
-/* 기다리는 곳마다 */
+/* At every waiting point */
 void music_poll(void)
 {
     if (found != 1 || song == MUS_NONE)
@@ -247,7 +247,7 @@ void music_poll(void)
         }
         return;
     }
-    if (muted) {                    /* 소리를 다시 켜면 그 곡 처음부터 */
+    if (muted) {                    /* when sound comes back on, that song restarts from the beginning */
         play(song);
         return;
     }

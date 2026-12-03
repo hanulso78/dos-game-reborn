@@ -1,9 +1,9 @@
-/* main.c - 게임 본체: 타이틀, 한 판, 사람 바꾸기  (원본 CS:8001..8E68)
+/* main.c - game main: title, one level, switching players  (original CS:8001..8E68)
  */
 #include "dig.h"
 #include "game.h"
 
-/* 8001: 판 글자 (판 설계 1..8, DS:4B0E 부터 150 바이트씩) */
+/* 8001: level character (level designs 1..8, 150 bytes each from DS:4B0E) */
 i16 getlevch(i16 x, i16 y, i16 lev)
 {
     if ((u16)(lev - 1) < 8)
@@ -19,7 +19,7 @@ i16 digitval(i16 c)
     return 0;
 }
 
-/* 8155: 스캔 코드 -> 글자 */
+/* 8155: scan code -> character */
 i16 scan2ascii(i16 sc)
 {
     static const char tab[] =
@@ -38,7 +38,7 @@ void incpenalty(void)
     g_frametime++;
 }
 
-/* 8A3B: 윗줄 지우기 */
+/* 8A3B: clear the top line */
 void cleartop(void)
 {
     outtext(0x506e, 0, 0, 3);
@@ -88,7 +88,7 @@ void setdead(i16 v)   { PL_DEAD(g_curplayer) = v; }
 i16 curplayer(void)   { return g_curplayer; }
 i16 nplayers(void)    { return g_nplayers; }
 
-/* 8984: 한 사람 / 두 사람 */
+/* 8984: one player / two players */
 static void toggleplayers(void)
 {
     if (g_nplayers == 1)
@@ -97,7 +97,7 @@ static void toggleplayers(void)
         g_nplayers = 1;
 }
 
-/* 89A4: 판 준비 */
+/* 89A4: level setup */
 static void initlevel(void)
 {
     PL_DONE(g_curplayer) = 0;
@@ -107,7 +107,7 @@ static void initlevel(void)
     g_newlevel = 1;
 }
 
-/* 89CD: 판을 새로 그린다 */
+/* 89CD: redraw the level */
 static void drawscreen(void)
 {
     createsprites();
@@ -118,7 +118,7 @@ static void drawscreen(void)
     initmonsters();
 }
 
-/* 89E4: 죽은 뒤 이어서 */
+/* 89E4: continue after death */
 static void initchars(void)
 {
     initsprites();
@@ -126,7 +126,7 @@ static void initchars(void)
     initmonsters();
 }
 
-/* 89F2: 판을 깼나 (에메랄드를 다 먹거나 몬스터를 다 잡음) */
+/* 89F2: level cleared? (all emeralds eaten or all monsters killed) */
 static void testlevdone(void)
 {
     if ((countem() == 0 || monleft() == 0) && digalive())
@@ -135,20 +135,20 @@ static void testlevdone(void)
         PL_DONE(g_curplayer) = 0;
 }
 
-/* 8BE0 / 8BEE: 복사 방지 검사에 걸리면 멈춘다 */
+/* 8BE0 / 8BEE: halt if the copy protection check fails */
 static void hang(void)
 {
     for (;;)
         sys_idle();
 }
 
-/* 026C: 복사 방지 검사 (깨어 있어 늘 45h) */
+/* 026C: copy protection check (cracked, always 45h) */
 static i16 protcheck(void)
 {
     return 0x45;
 }
 
-/* 8B55: 틀마다: 로더의 속도 늦추기, 스페이스 = 멈춤 */
+/* 8B55: every frame: loader slowdown, space = pause */
 static void checkpause(void)
 {
     u8 k;
@@ -160,7 +160,7 @@ static void checkpause(void)
         soundoff_();
         cleartop();
         outtext(0x508b, 80, 0, 1);
-        for (;;) {                          /* 고리 머리 (8B93, 8BA5) 마다 sys_idle */
+        for (;;) {                          /* sys_idle at every loop head (8B93, 8BA5) */
             sys_idle();
             if (g_scancode != 0x39)
                 break;
@@ -180,7 +180,7 @@ static void checkpause(void)
         soundpauseoff();
 }
 
-/* 86F1: 한 목숨 */
+/* 86F1: one life */
 static void game(void)
 {
     i16 t;
@@ -233,7 +233,7 @@ static void game(void)
     erasedigger();
     musicoff();
     t = 20;
-    /* 원본은 남은 틀 수와 빈 고리 수를 같은 변수에 둔다 */
+    /* the original keeps the remaining frame count and the empty loop count in the same variable */
     while (getnmovingbags() != 0 || t != 0) {
         if (t != 0)
             t--;
@@ -273,7 +273,7 @@ static void game(void)
     }
 }
 
-/* 82A6: 타이틀 화면의 설명 움직임 한 걸음 */
+/* 82A6: one step of the title screen's demo animation */
 static void titlestep(i16 t, i16 *x)
 {
     if (t == 0) {
@@ -335,7 +335,7 @@ static void titlestep(i16 t, i16 *x)
         outtext(0x5053, 216, 159, 2);
 }
 
-/* 82A6: 본체 */
+/* 82A6: main body */
 void game_main(void)
 {
     i16 i, start, t, x = 0;
@@ -366,7 +366,7 @@ void game_main(void)
         gfx_videooff();
         drawtitle();
         ld_int63();
-        outtext(0x5018, 100, 0, 3);        /* 로더가 넣은 PIC 이름 ("BABY DIGGER" 따위) */
+        outtext(0x5018, 100, 0, 3);        /* PIC name inserted by the loader ("BABY DIGGER" etc.) */
         drawplayers();
         showtable();
         gfx_videoon();
@@ -431,9 +431,9 @@ void game_main(void)
     }
 }
 
-/* ---------------- 작은 라이브러리 ---------------- */
+/* ---------------- small library ---------------- */
 
-/* 8D2D / 8DF4: DS 안의 글줄 */
+/* 8D2D / 8DF4: text line inside DS */
 void strcpy_ds(u16 d, u16 s)
 {
     u8 c;
@@ -459,7 +459,7 @@ void strcat_dsc(u16 d, const char *s)
     while (*s++);
 }
 
-/* 8D4C: 부호 없는 16비트를 10 진 글줄로 */
+/* 8D4C: unsigned 16-bit to a decimal text line */
 void utoa16(char *buf, i16 n)
 {
     char t[8];
@@ -474,7 +474,7 @@ void utoa16(char *buf, i16 n)
     buf[j] = 0;
 }
 
-/* 8BFC: 원본의 32비트 곱 (결과의 31 번 비트를 버린다) */
+/* 8BFC: the original's 32-bit multiply (bit 31 of the result is discarded) */
 i32 lmul(i32 a, i32 b)
 {
     u32 ua = a < 0 ? -(u32)a : (u32)a;

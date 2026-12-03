@@ -1,6 +1,6 @@
-# listing.asm 만들기: 코드 세그먼트 전체를 흐름 분석 결과로 풀고 이름/주석을 단다
-#   이름: tools/names.txt  ("XXXX 이름 [; 설명]"  - 코드 주소,  "dXXXX 이름" - DS 변수,
-#                          "cXXXX 이름" - CS 변수)
+# Makes listing.asm: disassembles the whole code segment using the flow analysis and adds names/comments
+#   names: tools/names.txt  ("XXXX name [; description]"  - code address,  "dXXXX name" - DS variable,
+#                           "cXXXX name" - CS variable)
 import sys, os, re, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan
@@ -56,7 +56,7 @@ def fix_ops(ins):
         if op.type == X86_OP_IMM and (ins.mnemonic in ('call', 'jmp') or ins.mnemonic.startswith('j')
                                       or ins.mnemonic.startswith('loop')):
             t = lab(op.imm & 0xffff)
-    # 메모리 피연산자에 이름
+    # names for memory operands
     def rep(m):
         v = int(m.group(1), 16)
         pre = t[:m.start()]
@@ -78,7 +78,7 @@ for a in addrs:
     if prev_end is not None and a != prev_end:
         gap = IMG[prev_end:a]
         if not all(b == 0x90 for b in gap):
-            out.append('        ; ---- 데이터 %04x..%04x (%d 바이트)' % (prev_end, a, a - prev_end))
+            out.append('        ; ---- data %04x..%04x (%d bytes)' % (prev_end, a, a - prev_end))
             k = 0
             while k < len(gap):
                 z = k

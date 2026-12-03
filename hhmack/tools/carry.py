@@ -1,7 +1,7 @@
-# 들고 다니는 물건 찾기: python tools/carry.py 사건기록...
-#   사건기록 = hostvgad 의 VGALOG (폴 연산 모양 x y)
-#   XOR 켜고 끄기를 따라가며, 맥(모양 95..113, 135, 137)이 움직이는 동안 맥과 같은 간격으로
-#   새로 켜지는 모양 = 들고 있는 것.  그 직전에 맥 가까이에서 사라진 것(eraser/erase) = 집은 물건
+# Find carried objects: python tools/carry.py eventlogs...
+#   eventlog = hostvgad's VGALOG (poll op shape x y)
+#   Follows XOR on/off; while Mack (shapes 95..113, 135, 137) moves, a newly shown shape at a constant
+#   offset from Mack = what he is carrying.  What vanished near Mack just before (eraser/erase) = the picked-up object
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shapes
@@ -20,7 +20,7 @@ res = {}
 for fn in sys.argv[1:]:
     on = set()
     recent = []
-    runs = {}                        # 모양 -> (마지막 간격, 마지막 맥 자리, 이어진 수, 시작 폴)
+    runs = {}                        # shape -> (last offset, last Mack position, run length, start poll)
     for ln in open(fn):
         a = ln.split()
         poll, op, sh, x, y = int(a[0]), a[1], int(a[2], 16), int(a[3]), int(a[4])

@@ -1,5 +1,5 @@
-# 게임(원조 Digger) 역어셈블 목록:  python tools/glist.py > game.asm
-# 이름표 tools/gnames.txt :  "c 오프셋 이름 # 설명"  /  "d 오프셋 이름 [크기] # 설명"   (d = DS 오프셋)
+# Disassembly listing of the game (original Digger):  python tools/glist.py > game.asm
+# Labels in tools/gnames.txt :  "c offset name # description"  /  "d offset name [size] # description"   (d = DS offset)
 import re, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from gscan import *
@@ -60,13 +60,13 @@ def main():
             ja, j = tabs[a]
             if j[0] == 'v':
                 tab, vals, d, tg = j[1], j[2], j[3], j[4]
-                emit('          ; 값 표 (switch at %04X)' % ja)
+                emit('          ; value table (switch at %04X)' % ja)
                 for v, t in zip(vals, tg):
                     emit('          ;   case %d -> %s' % (v if v < 0x8000 else v - 0x10000, cname(t)))
                 a = tab - 2 + 4 * len(vals)
             else:
                 tab, lo, n, d, tg = j
-                emit('          ; 점프 표 (switch at %04X, 값 %d..%d, 기본 %s)' % (ja, lo, lo + n - 1, cname(d) if d else '?'))
+                emit('          ; jump table (switch at %04X, values %d..%d, default %s)' % (ja, lo, lo + n - 1, cname(d) if d else '?'))
                 for k, t in enumerate(tg):
                     emit('          ;   case %d -> %s' % (lo + k, cname(t)))
                 a = tab + 2 * n

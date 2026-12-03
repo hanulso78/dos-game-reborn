@@ -1,39 +1,39 @@
 /* ============================================================================
- *  KING'S VALLEY (왕의 계곡)  -  (C) 1989 APROMAN, POSTECH - PPUC
+ *  KING'S VALLEY  -  (C) 1989 APROMAN, POSTECH - PPUC
  *      art design and main programmer  Oh Jeon Seok
  *      technical assistant             Kim Hea Jin
  *      game designer                   Kyeong yeol
  * ----------------------------------------------------------------------------
- *  B.EXE (38,817 바이트) 를 역어셈블해서 C 로 옮긴 것.
+ *  B.EXE (38,817 bytes) disassembled and translated to C.
  *
- *  원본은 터보 파스칼 프로그램을 PKLITE 로 압축한 것이다.
- *  tools/unpklite.py 로 압축을 풀면(B_UNP.EXE) 세그먼트가 이렇게 나뉜다.
- *      0000  메인 프로그램        ->  main.c (본체), title.c, player.c
- *            (0000:5EF6.. 은 링크된 BGI CGA 드라이버)
- *      0777  편집기 유닛          ->  editor.c
- *      08E2  게임 유닛            ->  gamelib.c, mummy.c, system.c (인터럽트 처리기)
- *      0C93  Graph 유닛 (볼랜드)  ->  graph.c 로 흉내
- *      0FD3  Dos,  0FDD  Crt,  103F  System (볼랜드)  ->  system.c 로 흉내
- *      1161  데이터 세그먼트      ->  전역 변수(main.c), 초기값(data.c)
- *  역어셈블 목록은 tools/mklist.py 로 만든다 (listing.asm).
+ *  The original is a Turbo Pascal program compressed with PKLITE.
+ *  Decompressed with tools/unpklite.py (B_UNP.EXE), it splits into these segments.
+ *      0000  main program         ->  main.c (body), title.c, player.c
+ *            (0000:5EF6.. is the linked BGI CGA driver)
+ *      0777  editor unit          ->  editor.c
+ *      08E2  game unit            ->  gamelib.c, mummy.c, system.c (interrupt handlers)
+ *      0C93  Graph unit (Borland) ->  emulated by graph.c
+ *      0FD3  Dos,  0FDD  Crt,  103F  System (Borland)  ->  emulated by system.c
+ *      1161  data segment         ->  globals (main.c), initial values (data.c)
+ *  The disassembly listing is made with tools/mklist.py (listing.asm).
  *
- *  djgpp(32비트 보호 모드)로 옮기면서 바뀐 것
- *      - 화면: 원본은 BGI CGA 드라이버로 그렸다.  DetectGraph 가 돌려준 모드를
- *        그대로 써서 진짜 CGA 에서만 640x200 흑백(CGAHi)이 되고, EGA/VGA 에서는
- *        320x200 4색 모드가 되어 화면이 깨졌다.  이 판은 늘 640x200 흑백으로
- *        그리고 VGA 640x480 가운데에 한 줄을 두 줄로 늘려 보여 준다.
- *      - 인터럽트: INT 8/9 처리기를 한 번만 걸고 SetIntVec 은 켜짐/꺼짐으로 바꿨다.
- *      - 1비트 PCM 효과음: 원본은 CPU 속도(기계 ID)에 맞춘 빈 루프로 재생 속도를
- *        정했다.  여기서는 시계로 8kHz 에 맞춘다.
- *      - 파일: 원본은 {$I-} 로 오류를 무시한 곳이 많다 - 그대로 무시한다.
+ *  Changes made when moving to djgpp (32-bit protected mode)
+ *      - Screen: the original drew with the BGI CGA driver.  It used the mode returned by DetectGraph
+ *        as is, so it was 640x200 monochrome (CGAHi) only on a real CGA; on EGA/VGA it became
+ *        the 320x200 4-color mode and the screen was garbled.  This version always draws in 640x200 monochrome
+ *        and shows it in the middle of VGA 640x480 with every line doubled.
+ *      - Interrupts: the INT 8/9 handlers are installed only once, and SetIntVec became an on/off switch.
+ *      - 1-bit PCM sound effects: the original set the playback speed with an empty loop tuned to the CPU speed
+ *        (machine ID).  Here it is timed to 8kHz with the clock.
+ *      - Files: the original ignores errors with {$I-} in many places - they are still ignored.
  *
- *  조작 (원본 그대로)
- *      메뉴     1 게임 시작, 2 스테이지 편집, 3 시작 스테이지 고르기, 4 끝
- *      게임     왼쪽/오른쪽 걷기, 위/아래 사다리, Space 점프 또는 들고 있는 것 쓰기
- *               F1 잠깐 멈춤, F2 방 지도, F3 음악 켜기/끄기, F4 스스로 죽기, F10 끝
+ *  Controls (same as the original)
+ *      Menu     1 start game, 2 edit stages, 3 choose starting stage, 4 quit
+ *      Game     left/right walk, up/down ladders, Space jump or use the held item
+ *               F1 pause, F2 room map, F3 music on/off, F4 suicide, F10 quit
  * ========================================================================== */
-/*  KVVGA.EXE (-DKVVGA) 는 화면을 graph256.c (256색), 음악을 musvgm.c (애드립) 로
- *  바꾼 개선판이다.  게임 코드에서 다른 곳은 #ifdef KVVGA 와 music_play 호출뿐이다. */
+/*  KVVGA.EXE (-DKVVGA) is the enhanced version with the screen replaced by graph256.c (256 colors) and music by
+ *  musvgm.c (AdLib).  The only differences in game code are #ifdef KVVGA and music_play calls. */
 #include <stdio.h>
 #include <stdlib.h>              /* exit */
 #include <string.h>
@@ -41,8 +41,8 @@
 
 #include "kv.h"
 
-/* ============================ 전역 변수 =====================================
-   원래 DS 오프셋은 kv.h 의 선언 옆에 적어 두었다. */
+/* ============================ Globals =====================================
+   The original DS offsets are noted next to the declarations in kv.h. */
 
 uint8_t   loop_i, loop_j, loop_k;
 uint8_t   probe_col, probe_row;
@@ -101,13 +101,13 @@ uint8_t   ladder_marked_up, ladder_marked_down;
 uint8_t   machine_speed;
 uint8_t   sprites[SPRITE_COUNT * SPRITE_REC];
 
-static uint8_t screen_save[CGA_MEM_SIZE];       /* 원래 DS:2968 (타이틀 그림 읽기에도 썼다) */
+static uint8_t screen_save[CGA_MEM_SIZE];       /* originally DS:2968 (also used to read the title picture) */
 
 enum { NEXT_ROUND, GAME_OVER };
 
 /* ---------------------------------------------------------------------------
- *  스프라이트 first..last 의 크기를 정하고 sprite_bits 에서 비트맵을 채운다.
- *  tune_pos 를 읽는 자리로 쓴다 (원본 그대로 - 이때는 타이머 처리기가 꺼져 있다).
+ *  Set the size of sprites first..last and fill their bitmaps from sprite_bits.
+ *  tune_pos is used as the read position (as in the original - the timer handler is off at this point).
  * ------------------------------------------------------------------------- */
 void load_sprites(int first, int last, int w1, int h1, int nbytes)
 {
@@ -123,10 +123,10 @@ void load_sprites(int first, int last, int w1, int h1, int nbytes)
 }
 
 /* ---------------------------------------------------------------------------
- *  열 스테이지마다 바뀌는 벽 무늬 (7가지).  0000:3F37, 5B4A
- *  SPR(0x6F + 4k .. 0x72 + 4k) 를 벽돌/사다리/벽 칸 SPR(0x33..0x37) 에 복사하고,
- *  미라가 나오는 그림 SPR(0x67..0x6E) 에 새 벽돌 무늬를 AND 한다
- *  (스테이지를 다시 할 때마다 거듭 AND 된다 - 원본 그대로).
+ *  Wall pattern that changes every ten stages (7 kinds).  0000:3F37, 5B4A
+ *  Copies SPR(0x6F + 4k .. 0x72 + 4k) to the brick/ladder/wall cells SPR(0x33..0x37), and
+ *  ANDs the new brick pattern into the mummy appearance images SPR(0x67..0x6E)
+ *  (ANDed again every time the stage is replayed - as in the original).
  * ------------------------------------------------------------------------- */
 void select_wall_set(void)
 {
@@ -141,7 +141,7 @@ void select_wall_set(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  악보를 틱 단위로 펼친다.  같은 음의 짝수 번째 틱은 5Hz 낮게.  0000:3E44, 4FE9
+ *  Expand the score into ticks.  Even-numbered ticks of the same note are 5Hz lower.  0000:3E44, 4FE9
  * ------------------------------------------------------------------------- */
 void fill_music_tune(void)
 {
@@ -161,23 +161,23 @@ void fill_music_tune(void)
     }
 }
 
-/* 원본 곳곳에 펼쳐져 있던 "눌린 키 하나 버리기" */
+/* "Discard one pressed key", spread all over the original */
 void flush_key(void)
 {
     if (crt_keypressed())
         last_key = crt_readkey();
 }
 
-/* 파스칼 Str(n) 을 두 자리로 ('0' 을 앞에) */
+/* Pascal Str(n) as two digits ('0' in front) */
 static void two_digits(char *dst, unsigned n)
 {
     sprintf(dst, n < 10 ? "0%u" : "%u", n);
 }
 
 /* ---------------------------------------------------------------------------
- *  스테이지 시작 (0000:3EF1 .. 489A)
- *  kings-v.dat 에서 방들을 읽고, 영혼석/시작 방/출구/미라를 찾고,
- *  (처음이면) "NN stage / soul stones NN" 을 보여 준 뒤 방을 그린다.
+ *  Stage start (0000:3EF1 .. 489A)
+ *  Read the rooms from kings-v.dat, find soul stones/start room/exit/mummies,
+ *  (the first time) show "NN stage / soul stones NN", then draw the room.
  * ------------------------------------------------------------------------- */
 static void start_round(void)
 {
@@ -198,7 +198,7 @@ static void start_round(void)
 
     select_wall_set();
 
-    /* 403D: 앞 스테이지들의 방 수를 더해 이 스테이지의 첫 레코드를 찾는다 */
+    /* 403D: add up the room counts of earlier stages to find this stage's first record */
     scratch = 0;
     if (STAGE_ROOMS(stage) >= 1 && STAGE_ROOMS(stage) <= 9) {
         FILE *f;
@@ -218,10 +218,10 @@ static void start_round(void)
         }
     }
 
-    /* 4155: 방 훑기 */
+    /* 4155: scan the rooms */
     stones_left = 0;
     work = 0;
-    mummies[2].active = 0;                      /* 1번 레코드는 지우지 않는다 (원본 그대로) */
+    mummies[2].active = 0;                      /* record 1 is not cleared (as in the original) */
     mummies[3].active = 0;
     n = STAGE_ROOMS(stage);
     FOR_TO(loop_i, 1, n)
@@ -254,7 +254,7 @@ static void start_round(void)
                     m->room = loop_i;
                     m->home_room = loop_i;
                     m->dir = (int16_t)(pascal_random(2) * 2 - 1);
-                    /* 4431: 아직 앞 판의 cur_room 값으로 비교한다 (원본 그대로) */
+                    /* 4431: still compares with the previous round's cur_room value (as in the original) */
                     if (m->room == cur_room && (int16_t)((player_x - m->x) * m->dir) < 0)
                         m->dir = -m->dir;
                     m->unused_0c = -1;
@@ -279,13 +279,13 @@ static void start_round(void)
     }
 
 #ifdef KVVGA
-    /* 앞 판의 플레이어/미라/단검 그림은 죽을 때 빈 칸으로 덮였고 다시 지워지지 않는다.
-       목록에 남겨 두면 새 판에서 같은 자리에 그릴 때 그것과 짝이 맞아 사라지고(깜박임),
-       다음 걸음에 도로 나타난다(잔상) */
+    /* The previous round's player/mummy/dagger images were covered with blank cells on death and are never erased again.
+       If left in the list, they pair up with drawings at the same spot in the new round and vanish (flicker),
+       then reappear on the next step (ghost) */
     graph_forget_moving();
 #endif
 
-    /* 4603: 방 그리기 */
+    /* 4603: draw the room */
     FOR_TO(loop_j, 0, ROOM_COLS - 1)
         FOR_TO(loop_k, 0, ROOM_ROWS - 1) {
             uint8_t c;
@@ -306,7 +306,7 @@ static void start_round(void)
                 graph_put_image(cell_x, cell_y, SPR(SPR_BRIDGE), PUT_COPY);
         }
 
-    /* 478F: 상태줄 */
+    /* 478F: status bar */
     strcpy(text_buf, "stage     score           rest");
     n = (uint8_t)strlen(text_buf);
     FOR_TO(loop_i, 1, n)
@@ -325,13 +325,13 @@ static void start_round(void)
     player_sprite = facing_left + held_item;
     walk_count = 0;
     hook_timer(1);
-    music_play(SONG_GAME);                      /* (KVVGA) 타이머가 걸린 동안 울린다 */
+    music_play(SONG_GAME);                      /* (KVVGA) plays while the timer handler is installed */
 }
 
 /* ---------------------------------------------------------------------------
- *  발밑이 비었으면 떨어진다 (0000:48C2 .. 4C45)
+ *  Fall if there is nothing underfoot (0000:48C2 .. 4C45)
  * ------------------------------------------------------------------------- */
-static int falls_through(uint8_t c)       /* 원래 집합 CS:39AA */
+static int falls_through(uint8_t c)       /* originally set CS:39AA */
 {
     switch (c) {
     case 30: case 33: case 34: case 35: case 56: case 73:
@@ -341,7 +341,7 @@ static int falls_through(uint8_t c)       /* 원래 집합 CS:39AA */
     return 0;
 }
 
-static int lands_on(uint8_t c)            /* 원래 집합 CS:39CA */
+static int lands_on(uint8_t c)            /* originally set CS:39CA */
 {
     switch (c) {
     case 42: case 43: case 46: case 47: case 50: case 51: case 52:
@@ -351,7 +351,7 @@ static int lands_on(uint8_t c)            /* 원래 집합 CS:39CA */
     return 0;
 }
 
-/* 한 줄 떨어진 돌을 그리고 다음 줄로 (떨어지는 루프와 메인 루프가 같은 모양이다) */
+/* Draw the stone that fell one line and move to the next line (the fall loop and the main loop have the same shape) */
 static void fall_player(void)
 {
     if (!(falls_through(ROOM_CELL((player_x + 11) / 32, (player_y + 8) / 8)) &&
@@ -380,7 +380,7 @@ static void fall_player(void)
         graph_put_image(player_x - 16, player_y - 8, SPR(player_sprite), PUT_XOR);
         flush_key();
 
-        /* 4A9B: 돌도 같이 떨어뜨린다 */
+        /* 4A9B: drop the stone too */
         if (stone_falling) {
             if (MAP(stone_room, stone_col, stone_row + 2) == T_EMPTY) {
                 if (stone_room == cur_room)
@@ -389,7 +389,7 @@ static void fall_player(void)
                 crt_sound(1000);
                 crt_delay(2);
                 if (stone_row > 0x16) {
-                    /* old_x, tmp_y 를 그대로 넘긴다 (원본 그대로 - 5D9F 와 달리 tmp_y 를 정하지 않음) */
+                    /* passes old_x, tmp_y as they are (as in the original - unlike 5D9F, tmp_y is not set) */
                     move_to_next_room(&stone_room, &old_x, &tmp_y);
                     stone_row = 0;
                 }
@@ -412,7 +412,7 @@ static void fall_player(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  F1 / F2 가 끝나기를 기다린다: 확장키 k 를 다시 누르고 뗄 때까지 (4DA4, 4F05)
+ *  Wait for F1 / F2 to finish: until extended key k is pressed and released again (4DA4, 4F05)
  * ------------------------------------------------------------------------- */
 static void wait_function_key(uint8_t k)
 {
@@ -425,9 +425,9 @@ static void wait_function_key(uint8_t k)
 }
 
 /* ---------------------------------------------------------------------------
- *  Space - 들고 있는 것 쓰기 (0000:5081 .. 5A30)
+ *  Space - use the held item (0000:5081 .. 5A30)
  * ------------------------------------------------------------------------- */
-static int can_dig_through(uint8_t c)     /* 원래 집합 CS:3A8A */
+static int can_dig_through(uint8_t c)     /* originally set CS:3A8A */
 {
     switch (c) {
     case 30: case 33: case 34: case 35: case 56: case 87: case 88: case 100:
@@ -467,7 +467,7 @@ static void throw_dagger(void)
     graph_put_image(dagger_x, dagger_y, SPR(0x39), PUT_XOR);
 }
 
-/* 곡괭이로 앞의 바닥을 판다 (held_item 4: 두 칸까지, 8: 한 칸) */
+/* Dig the floor ahead with the pickaxe (held_item 4: up to two cells, 8: one cell) */
 static void dig_down(void)
 {
     probe_col = (uint8_t)((player_x - (facing_left * 2 - 1) * 18) / 32);
@@ -504,7 +504,7 @@ static void dig_down(void)
                 crt_delay(2);
             player_sprite = (uint8_t)(facing_left * 2 + 0x3D + (int16_t)loop_j % 2 + held_item);
             graph_put_image(player_x - 14 - facing_left * 10, player_y - 8, SPR(player_sprite), PUT_XOR);
-            if ((int16_t)loop_j % 6 == 0)       /* 6 번째는 COPY, 12 번째는 XOR */
+            if ((int16_t)loop_j % 6 == 0)       /* 6th is COPY, 12th is XOR */
                 graph_put_image(probe_col << 5, probe_row << 3, SPR(0x37), ((int16_t)loop_j - 1) / 6);
             ROOM_CELL(probe_col, probe_row) = T_EMPTY;
             move_mummies();
@@ -524,7 +524,7 @@ static void dig_down(void)
     }
 }
 
-/* 곡괭이로 앞의 벽돌 두 줄을 옆으로 판다 */
+/* Dig two rows of bricks ahead sideways with the pickaxe */
 static void dig_side(void)
 {
     probe_col = (uint8_t)((player_x - (facing_left * 2 - 1) * 21) / 32);
@@ -537,7 +537,7 @@ static void dig_side(void)
     hook_timer(0);
     FOR_TO(loop_j, 1, 14) {
         pcm_play(pcm_dig, PCM_DIG_SIZE, 1);
-        loop_k = PCM_DIG_SIZE;                  /* 원본 PCM 루프가 남기는 for 변수 값 */
+        loop_k = PCM_DIG_SIZE;                  /* for variable value left by the original PCM loop */
         scratch = 7;
         if (machine_speed >= 1)
             loop_i = machine_speed;
@@ -571,7 +571,7 @@ static void dig_side(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  키 처리 (0000:4C45 .. 5A30)   case scan_code of ...
+ *  Key handling (0000:4C45 .. 5A30)   case scan_code of ...
  * ------------------------------------------------------------------------- */
 static void handle_key(void)
 {
@@ -614,7 +614,7 @@ static void handle_key(void)
             remove_used_ladder();
         return;
 
-    case SC_F1:                                 /* 4D82: 잠깐 멈춤 */
+    case SC_F1:                                 /* 4D82: pause */
         hook_timer(0);
         crt_nosound();
         last_key = crt_readkey();
@@ -622,7 +622,7 @@ static void handle_key(void)
         hook_timer(1);
         return;
 
-    case SC_F2:                                 /* 4DDD: 방 지도 */
+    case SC_F2:                                 /* 4DDD: room map */
         hook_timer(0);
         crt_nosound();
         last_key = crt_readkey();
@@ -642,7 +642,7 @@ static void handle_key(void)
         hook_timer(1);
         return;
 
-    case SC_F3:                                 /* 4F55: 음악 <-> 박자 */
+    case SC_F3:                                 /* 4F55: music <-> beat */
         if (tune_len == MUSIC_TICKS) {
             uint8_t n;
 
@@ -698,7 +698,7 @@ static void handle_key(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  스테이지를 깼다 (0000:5A92)
+ *  Stage cleared (0000:5A92)
  * ------------------------------------------------------------------------- */
 static int stage_clear(void)
 {
@@ -710,7 +710,7 @@ static int stage_clear(void)
     if (stage == 61)
         return GAME_OVER;
 
-    tune_pos = 0x10FF;                          /* 미라가 나오는 그림 0x49..0x6E 를 다시 읽는다 */
+    tune_pos = 0x10FF;                          /* re-read the mummy appearance images 0x49..0x6E */
     load_sprites(0x49, 0x6E, 0x1F, 0x0F, 0x40);
     select_wall_set();
 
@@ -719,7 +719,7 @@ static int stage_clear(void)
     draw_text(13, 3, "nice");
     draw_text(4, 5, "let s go to next stage");
     FOR_TO(loop_i, 0x32, 0x35)
-        graph_line(0x90, loop_i, 0x94, loop_i);     /* let's 의 ' */
+        graph_line(0x90, loop_i, 0x94, loop_i);     /* the ' of let's */
     crt_delay(1000);
     show_stage_intro = 1;
     hook_keyboard(1);
@@ -730,7 +730,7 @@ static int stage_clear(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  한 판 (0000:489A .. 5E3B).  다시 시작하면 NEXT_ROUND, 끝나면 GAME_OVER.
+ *  One round (0000:489A .. 5E3B).  NEXT_ROUND on restart, GAME_OVER when it ends.
  * ------------------------------------------------------------------------- */
 static int play_round(void)
 {
@@ -778,7 +778,7 @@ static int play_round(void)
                 crt_delay(2);
                 if (stone_row > 0x16) {
                     tmp_y = 0xC3;
-                    move_to_next_room(&stone_room, &old_x, &tmp_y);     /* x 로 old_x 를 넘긴다 (원본 그대로) */
+                    move_to_next_room(&stone_room, &old_x, &tmp_y);     /* passes old_x as x (as in the original) */
                     stone_row = 0;
                 }
                 if (stone_room == cur_room)
@@ -798,7 +798,7 @@ static int play_round(void)
         if (scan_code == SC_F10)
             return GAME_OVER;
 #ifdef KVVGA
-        if (scan_code == SC_ESC) {              /* (KVVGA) ESC: 바로 도스로 */
+        if (scan_code == SC_ESC) {              /* (KVVGA) ESC: straight to DOS */
             crt_nosound();
             graph_close();
             system_shutdown();
@@ -809,7 +809,7 @@ static int play_round(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  게임 끝 (0000:5E3E).  2 = 이어서, 1 = 끝.
+ *  Game over (0000:5E3E).  2 = continue, 1 = quit.
  * ------------------------------------------------------------------------- */
 static int game_over_menu(void)
 {
@@ -835,7 +835,7 @@ static int game_over_menu(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  메인 프로그램 (0000:3B1F)
+ *  Main program (0000:3B1F)
  * ------------------------------------------------------------------------- */
 int main(void)
 {
@@ -844,14 +844,14 @@ int main(void)
     system_init();
     clrscr();
 
-    /* 3B54: PC/XT 면 2, AT 면 10 (PCM 빈 루프 횟수 - 여기서는 한 판마다 Delay(5) 에만 쓰인다) */
+    /* 3B54: 2 on PC/XT, 10 on AT (PCM empty-loop count - here used only for Delay(5) each round) */
     id = machine_id();
     if (id == 0xFF || id == 0xFE)
         machine_speed = 2;
     else if (id == 0xFC)
         machine_speed = 10;
 
-    /* 3B7A: 스프라이트 */
+    /* 3B7A: sprites */
     tune_pos = 0xFFFF;
     load_sprites(0x00, 0x32, 0x1F, 0x0F, 0x40);
     load_sprites(0x33, 0x40, 0x1F, 0x07, 0x20);

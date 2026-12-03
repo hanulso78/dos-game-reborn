@@ -1,25 +1,25 @@
 /* ============================================================================
- *  cheese.c  -  방 4: 커다란 치즈의 쥐구멍
+ *  cheese.c  -  Room 4: mouse holes in a big cheese
  * ----------------------------------------------------------------------------
- *  원본 코드 3E90..433F.
+ *  Original code 3E90..433F.
  *
- *  치즈에는 구멍이 16개 있고, 고양이가 구멍 발판에 서서 단추(Alt)를 누르면
- *  구멍으로 들어가 짝지어진 다른 구멍으로 나온다 (hole_link).
- *  쥐 네 마리가 구멍에서 들락날락하는데, 나와 있을 때 잡으면 된다.
- *  넷 다 잡으면 방을 깬다.
+ *  The cheese has 16 holes; when the cat stands on a hole's ledge and presses the button (Alt),
+ *  it goes into the hole and comes out of its paired hole (hole_link).
+ *  Four mice go in and out of the holes; catch them while they are out.
+ *  Catching all four clears the room.
  * ========================================================================== */
 #include "allycat.h"
 
-/* 원래: 4065  빗자루가 고양이에 닿았나 */
+/* Original: 4065  did the broom touch the cat */
 static int broom_on_cat(void)
 {
     return rects_overlap(broom_x, 0x10, broom_y, 0x1E, cat_x, 0x18, cat_y, 0x0E);
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3E90  구멍으로 들어가기 / 나오기
- *  hole_anim 0E 에서 2씩 줄어든다.  8 이상이면 들어가는 구멍, 아래면 나오는
- *  구멍에 그림을 바꿔 그리고 그때 고양이를 나오는 구멍 발판으로 옮긴다.
+ *  Original: 3E90  going into / coming out of a hole
+ *  hole_anim decreases by 2 from 0E.  At 8 or above the entry hole, below that the exit
+ *  hole gets its sprite redrawn, at which point the cat is moved to the exit hole's ledge.
  * ------------------------------------------------------------------------- */
 void cat_in_hole(void)
 {
@@ -76,7 +76,7 @@ animate:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 3F9E  치즈와 구멍 그리기, 구멍 짝 정하기
+ *  Original: 3F9E  draw the cheese and holes, pair up the holes
  * ------------------------------------------------------------------------- */
 void draw_cheese(void)
 {
@@ -116,12 +116,12 @@ void draw_cheese(void)
 }
 
 /* ============================================================================
- *  쥐 네 마리
- *      m4_timer  14h 이상: 구멍 속 / 13h,12h: 나오는 중 / 11h..2: 나와서 움직임 /
- *                1, 0: 들어가는 중.  0 이 되면 다른 구멍으로.
+ *  Four mice
+ *      m4_timer  14h or more: in the hole / 13h,12h: coming out / 11h..2: out and moving /
+ *                1, 0: going in.  At 0, move to another hole.
  * ========================================================================== */
 
-/* 원래: 42B4  쥐를 구멍 발판 위치로 */
+/* Original: 42B4  move the mouse to its hole ledge position */
 static void mouse_to_hole(int m)
 {
     int h = m4_hole(m);
@@ -131,19 +131,19 @@ static void mouse_to_hole(int m)
     m4_x(m) = plat_x(0x27 + h) + 8;
 }
 
-/* 원래: 42DB  쥐가 고양이에 닿았나 */
+/* Original: 42DB  did the mouse touch the cat */
 static int mouse4_touches_cat(int m)
 {
     return rects_overlap(m4_x(m), 0x10, m4_y(m), 0x0C, cat_x, 0x18, cat_y, 0x0E);
 }
 
-/* 원래: 42FC  쥐가 빗자루에 닿았나 */
+/* Original: 42FC  did the mouse touch the broom */
 static int mouse4_touches_broom(int m)
 {
     return rects_overlap(m4_x(m), 0x10, m4_y(m), 0x0C, broom_x, 0x10, broom_y, 0x1E);
 }
 
-/* 원래: 431C  쥐와 고양이의 거리(가로+세로)가 limit 보다 가깝나 */
+/* Original: 431C  is the mouse-cat distance (horizontal+vertical) less than limit */
 static int mouse4_near_cat(int m, uint16_t limit)
 {
     uint16_t dx = (uint16_t)(m4_x(m) - cat_x);
@@ -157,7 +157,7 @@ static int mouse4_near_cat(int m, uint16_t limit)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 4277  쥐 m 의 새 구멍 (다른 쥐와 겹치지 않게, 되도록 고양이에서 멀리)
+ *  Original: 4277  new hole for mouse m (not shared with another mouse, as far from the cat as possible)
  * ------------------------------------------------------------------------- */
 static void pick_mouse_hole(int m)
 {
@@ -179,7 +179,7 @@ retry:
     }
 }
 
-/* 원래: 4254  쥐 지우기 */
+/* Original: 4254  erase the mouse */
 static void erase_mouse4(void)
 {
     int m = m4_turn;
@@ -188,7 +188,7 @@ static void erase_mouse4(void)
         blit(m4_scr(m), m4_save(m), 0x0C02);
 }
 
-/* 원래: 4090 */
+/* Original: 4090 */
 void reset_cheese_mice(void)
 {
     int n, m;
@@ -205,7 +205,7 @@ void reset_cheese_mice(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 40C2  쥐 움직이기 (틱마다 두 마리씩)
+ *  Original: 40C2  move the mice (two per tick)
  * ------------------------------------------------------------------------- */
 void move_cheese_mice(void)
 {
@@ -241,7 +241,7 @@ go:
 touched:
     if (m4_hidden(m) || m4_timer(m) >= 0x14)
         return;
-    /* 잡았다 */
+    /* caught */
     restore_under_cat();
     erase_mouse4();
     m = m4_turn;
@@ -258,7 +258,7 @@ touched:
 move:
     mouse_to_hole(m);
     if (mouse4_near_cat(m, m4_near(level)) && m4_timer(m) >= 2) {
-        /* 고양이가 가까우면 숨는다 */
+        /* hide if the cat is close */
         a = 1;
         if (m4_timer(m) <= 0x11 || m4_timer(m) < 0x14) {
             if (m4_timer(m) > 0x11)

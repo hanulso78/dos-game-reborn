@@ -1,4 +1,4 @@
-; XOR 스프라이트 (자료 주소 DS:, 폭 바이트, 줄): tools/sprites.py 로 모으고 코드의 포인터 표(mov si,[di+표])에서 보탬 -> tools/mkvga.py
+; XOR sprites (data address DS:, width bytes, rows): collected with tools/sprites.py plus the code's pointer tables (mov si,[di+table]) -> tools/mkvga.py
 6be0 w5 h14
 6c2a w2 h7
 6c40 w5 h9

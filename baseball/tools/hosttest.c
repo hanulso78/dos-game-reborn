@@ -1,9 +1,9 @@
-/* hosttest.c - 옮긴 C 를 윈도우(호스트)에서 키 대본대로 돌려 폴마다 상태를 적는다 (tools/emu.py 와 대조)
+/* hosttest.c - runs the translated C on Windows (host) from a key script and logs state at every poll (compared with tools/emu.py)
  *
- *   hosttest sel|ball|both 대본.txt 최대틱 기록.txt [틱:이름.bmp ...]
- *   대본 줄: "틱 +키 [누름틱]"  또는 "틱 스캔16진"   (키: enter up down left right space esc a..z 0..9 f1..f10)
- *   기록 줄 (폴마다): 폴번호 틱 irq AX BX CX DX SI DI BP SP CS DS ES SS 메모리CRC CGA CRC
- *   both: SELECT 를 돌리고 끝나면 BALL (SSBB.BAT 처럼).  틱은 이어서 센다.
+ *   hosttest sel|ball|both script.txt maxticks log.txt [tick:name.bmp ...]
+ *   script lines: "tick +key [presstick]"  or "tick hexscan"   (keys: enter up down left right space esc a..z 0..9 f1..f10)
+ *   log lines (per poll): pollno tick irq AX BX CX DX SI DI BP SP CS DS ES SS memCRC CGA CRC
+ *   both: run SELECT, then BALL when it ends (like SSBB.BAT).  Ticks keep counting.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +22,7 @@ static FILE *trace;
 static uint32_t maxticks, tick0;
 static struct {
     uint32_t t;
-    int n;              /* 대본 차례 (같은 틱이면 먼저 적은 것부터: emu.py sort 와 같게) */
+    int n;              /* script order (same tick: first written first, like emu.py sort) */
     int sc;
 } ev[8192];
 static int nev, evpos;
@@ -52,7 +52,7 @@ static uint32_t crc32(const uint8_t *p, uint32_t n, uint32_t c)
     return ~c;
 }
 
-/* CGA 모드 4 네 색 (tools/emu.py cga_rgb 와 같게) */
+/* the four CGA mode 4 colors (same as tools/emu.py cga_rgb) */
 static void cga_pal(uint8_t pal[4][3])
 {
     static const uint8_t base[16][3] = {{0, 0, 0}, {0, 0, 170}, {0, 170, 0}, {0, 170, 170}, {170, 0, 0}, {170, 0, 170},
@@ -108,7 +108,7 @@ static void save_bmp(const char *name)
     if (bbvga_on) {
         bbvga_frame_full(px);
         write_bmp(name, px, bbvga_palette(), 256);
-        if (getenv("BBHIT")) {          /* 그림자층이 못 맞춘 점: 이름.hit (320x200, 1 = 맞음) */
+        if (getenv("BBHIT")) {          /* pixels the shadow layer missed: name.hit (320x200, 1 = hit) */
             char hn[80];
             FILE *g;
             snprintf(hn, sizeof hn, "%s.hit", name);
@@ -233,7 +233,7 @@ int main(int argc, char **argv)
     crc_init();
     system("if exist _save rmdir /s /q _save");
     mkdir("_save");
-    if (getenv("BBGAM")) {     /* 미리 둘 BALL.GAM (SELECT 가 만든 것) */
+    if (getenv("BBGAM")) {     /* BALL.GAM to put in place beforehand (made by SELECT) */
         FILE *a = fopen(getenv("BBGAM"), "rb"), *b = fopen("_save/BALL.GAM", "wb");
         int c;
         while (a && b && (c = fgetc(a)) != EOF)
@@ -307,7 +307,7 @@ int main(int argc, char **argv)
 }
 
 #ifdef BBTRACE
-/* 명령마다 추적: 처음 TRACEN 개 (기본 200만) 를 _trace_host.txt 로 (tools/itrace.py 와 대조) */
+/* per-instruction trace: first TRACEN (default 2 million) to _trace_host.txt (compared with tools/itrace.py) */
 uint32_t bb_lastat;
 void bb_trace(uint32_t a)
 {

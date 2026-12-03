@@ -1,21 +1,21 @@
 /* ============================================================================
- *  system.c  -  터보 파스칼 Crt / Dos / System 유닛 흉내 + 인터럽트 처리기
+ *  system.c  -  Turbo Pascal Crt / Dos / System unit emulation + interrupt handlers
  * ----------------------------------------------------------------------------
- *  원본이 쓴 것
+ *  Used by the original
  *      Crt     Delay, Sound, NoSound, KeyPressed, ReadKey
- *      Dos     GetIntVec / SetIntVec 로 INT 9(키보드), INT 8(타이머) 가로채기
- *      System  Random (Randomize 는 부르지 않아서 늘 같은 순서)
- *  게임 유닛(08E2)의 인터럽트 처리기
- *      keyboard_isr (08E2:0016)  포트 60h 바이트를 scan_code 에 넣고 BIOS 로 넘긴다
- *      timer_isr    (08E2:0045)  틱마다 tune[] 의 다음 음을 f-10, f, f+10, f 로 울린다
+ *      Dos     hooking INT 9 (keyboard) and INT 8 (timer) with GetIntVec / SetIntVec
+ *      System  Random (Randomize is never called, so always the same sequence)
+ *  Interrupt handlers of the game unit (08E2)
+ *      keyboard_isr (08E2:0016)  puts the port 60h byte in scan_code and chains to the BIOS
+ *      timer_isr    (08E2:0045)  every tick sounds the next note of tune[] as f-10, f, f+10, f
  *
- *  djgpp 에서는 보호 모드 인터럽트 처리기를 처음에 한 번만 걸어 두고,
- *  원본이 벡터를 걸고 푸는 곳에서는 "지금 벡터가 누구를 가리키나"만 바꾼다.
- *  원본은 걸 때 GetIntVec 으로 현재 벡터를 저장(DS:B03C, B040)하고 SetIntVec 으로
- *  자기 처리기를 걸고, 풀 때 저장값을 되돌린다.  이미 걸린 상태에서 다시 걸면
- *  저장값이 자기 처리기가 되어 그 뒤로는 풀어도 풀리지 않는다 - 그것까지 흉내 낸다.
- *  (곡괭이로 옆을 파는 동안 단검이 미라를 맞히면 이렇게 되어, 그 뒤로는
- *   일시정지/지도/출구 장면에서도 음악이 멈추지 않는다)
+ *  In djgpp the protected-mode interrupt handlers are installed once at the start,
+ *  and where the original hooks and unhooks vectors, only "what the vector currently points to" changes.
+ *  When hooking, the original saves the current vector with GetIntVec (DS:B03C, B040) and installs
+ *  its own handler with SetIntVec, and restores the saved value when unhooking.  Hooking again while already hooked
+ *  makes the saved value its own handler, so from then on unhooking no longer works - this is emulated too.
+ *  (This happens if the dagger hits a mummy while digging sideways with the pickaxe, and from then on
+ *   the music no longer stops in the pause/map/exit scenes)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,21 +32,21 @@
 
 #include "kv.h"
 
-/* 인터럽트 처리기가 건드리는 메모리를 스왑되지 않게 전부 잠근다 */
+/* Lock all memory touched by the interrupt handlers so it is never swapped out */
 int _crt0_startup_flags = _CRT0_FLAG_LOCK_MEMORY;
 
-#define PCM_RATE    8000        /* 1비트 PCM 재생 속도 (원본은 CPU 속도에 따라 달랐다) */
+#define PCM_RATE    8000        /* 1-bit PCM playback rate (the original's varied with CPU speed) */
 
 static _go32_dpmi_seginfo old_int8, new_int8, old_int9, new_int9;
-static volatile int keyboard_hooked, timer_hooked;      /* 지금 벡터가 게임 처리기인가 */
-static int saved_int9_is_game, saved_int8_is_game;      /* 원래 DS:B040, DS:B03C 에 저장한 벡터 */
+static volatile int keyboard_hooked, timer_hooked;      /* does the vector currently point to the game handler */
+static int saved_int9_is_game, saved_int8_is_game;      /* vectors saved at originally DS:B040, DS:B03C */
 static int installed;
-static int pending_scan = -1;   /* ReadKey 가 확장키의 스캔 코드를 남겨 둔 것 (원래 Crt 의 DS:CE0F) */
+static int pending_scan = -1;   /* scan code of an extended key left by ReadKey (originally Crt's DS:CE0F) */
 
 /* ---------------------------------------------------------------------------
  *  Crt.Sound (0FDD:02C6)
- *  18Hz 이하는 무시한다 (이전 소리가 계속 난다).  스피커가 꺼져 있을 때만
- *  타이머 2 모드를 다시 설정하고, 켜져 있으면 분주비만 바꾼다.
+ *  18Hz and below are ignored (the previous sound keeps playing).  Timer 2 mode is reprogrammed
+ *  only when the speaker is off; when it is on, only the divisor changes.
  * ------------------------------------------------------------------------- */
 void crt_sound(uint16_t hz)
 {
@@ -75,10 +75,10 @@ void crt_nosound(void)
  *  keyboard_isr  (08E2:0016)
  * ------------------------------------------------------------------------- */
 #ifdef KVVGA
-/* (KVVGA) 방향키를 겹쳐 누른 채 앞 키를 떼면 원판은 scan_code 에 뗌 코드가 남아,
-   새 키의 반복 입력이 시작될 때까지(약 0.5초) 제자리에 서 있었다.
-   아직 누르고 있는 방향키가 있으면 뗌 대신 그 키를 넣는다.  확장키 머리 E0 은 버린다. */
-static volatile uint8_t arrows_held[4];         /* 누른 순서대로 */
+/* (KVVGA) When arrow keys were held overlapping and the first was released, the original left the release code in scan_code
+   and stood still until the new key's auto-repeat started (about 0.5 s).
+   If an arrow key is still held, put that key in instead of the release.  The E0 extended-key prefix is discarded. */
+static volatile uint8_t arrows_held[4];         /* in the order pressed */
 static volatile int arrows_n;
 
 static int translate_key(int b)
@@ -113,8 +113,8 @@ static void keyboard_handler(void)
 
 /* ---------------------------------------------------------------------------
  *  timer_isr  (08E2:0045)
- *  tune_pos 가 tune_len 에 닿으면 처음으로.  한 틱에 Sound 를 네 번 불러
- *  음이 살짝 떨리게 한다.
+ *  Back to the start when tune_pos reaches tune_len.  Calls Sound four times per tick
+ *  to make the note waver slightly.
  * ------------------------------------------------------------------------- */
 static void timer_handler(void)
 {
@@ -126,8 +126,8 @@ static void timer_handler(void)
     if (tune_pos == tune_len)
         tune_pos = 0;
 #ifdef KVVGA
-    /* 음악은 애드립이 맡는다.  원판은 틱마다 음악이 효과음을 덮어썼으므로
-       여기서는 스피커를 꺼서 효과음이 같은 길이로 끊기게 한다 */
+    /* Music is handled by the AdLib.  The original overwrote sound effects with music every tick, so
+       here the speaker is turned off so that sound effects are cut at the same length */
     (void)f;
     crt_nosound();
 #else
@@ -187,7 +187,7 @@ static void uninstall(void)
 
 void system_init(void)
 {
-    __djgpp_set_ctrl_c(0);                      /* Ctrl-C 로 벡터를 남긴 채 끝나지 않게 */
+    __djgpp_set_ctrl_c(0);                      /* so Ctrl-C does not exit leaving the vectors hooked */
     signal(SIGINT, SIG_IGN);
 
     _go32_dpmi_get_protected_mode_interrupt_vector(8, &old_int8);
@@ -210,14 +210,14 @@ void system_shutdown(void)
 
 #ifdef KV_TEST
 /* ---------------------------------------------------------------------------
- *  시험용 (-DKV_TEST 로만 컴파일).  kvtest.txt 의 줄을 시간 순서대로 실행한다.
- *      <ms> down <scan> <ascii>   키 누름: scan_code 를 바꾸고 BIOS 키 버퍼에 넣는다
- *      <ms> up <scan>             키 뗌
- *      <ms> shot <name>           화면을 <name>.pbm (KVVGA 는 .ppm) 으로 저장
- *      <ms> set player <x> <y>     플레이어를 옮긴다
- *      <ms> set exit               영혼석을 다 모은 것으로 하고 출구 앞으로 (스테이지 깨기 시험)
- *      <ms> log                    시각, 프레임 수를 kvtest.log 에 적는다
- *      <ms> quit                  끝
+ *  For testing (compiled only with -DKV_TEST).  Runs the lines of kvtest.txt in time order.
+ *      <ms> down <scan> <ascii>   key press: changes scan_code and puts it in the BIOS key buffer
+ *      <ms> up <scan>             key release
+ *      <ms> shot <name>           save the screen as <name>.pbm (.ppm for KVVGA)
+ *      <ms> set player <x> <y>     move the player
+ *      <ms> set exit               treat all soul stones as collected and go before the exit (stage clear test)
+ *      <ms> log                    write time and frame count to kvtest.log
+ *      <ms> quit                  quit
  * ------------------------------------------------------------------------- */
 #include <sys/farptr.h>
 static FILE *test_file;
@@ -274,7 +274,7 @@ static void test_poll(void)
         } else if (n >= 2 && !strcmp(cmd, "shot")) {
             graph_dump(arg);
         } else if (n >= 2 && !strcmp(cmd, "set") && !strcmp(arg, "player")) {
-            int px, py;                         /* 플레이어를 옮긴다 (그림도 옮겨 그린다) */
+            int px, py;                         /* move the player (redrawing the image too) */
 
             if (sscanf(test_line, "%*s %*s %*s %d %d", &px, &py) == 2) {
                 graph_put_image(player_x - 16, player_y - 8, SPR(player_sprite), PUT_XOR);
@@ -283,7 +283,7 @@ static void test_poll(void)
                 graph_put_image(player_x - 16, player_y - 8, SPR(player_sprite), PUT_XOR);
             }
         } else if (n >= 2 && !strcmp(cmd, "set") && !strcmp(arg, "exit")) {
-            /* 영혼석을 다 모은 것으로 하고 출구 앞으로 옮긴다 (출구가 지금 방에 있을 때) */
+            /* treat all soul stones as collected and move before the exit (when the exit is in the current room) */
             stones_left = 0;
             if (exit_room == cur_room) {
                 graph_put_image(player_x - 16, player_y - 8, SPR(player_sprite), PUT_XOR);
@@ -292,7 +292,7 @@ static void test_poll(void)
                 graph_put_image(player_x - 16, player_y - 8, SPR(player_sprite), PUT_XOR);
             }
         } else if (!strcmp(cmd, "log")) {
-            FILE *lg = fopen("kvtest.log", "a");    /* 시각과 프레임 수 */
+            FILE *lg = fopen("kvtest.log", "a");    /* time and frame count */
             if (lg) {
                 fprintf(lg, "%ld ms  frame %d  walk %d  x %d\n", now, frame_count, walk_count, player_x);
                 fclose(lg);
@@ -309,7 +309,7 @@ static void test_poll(void)
 #endif
 
 /* ---------------------------------------------------------------------------
- *  원본에 없던 것.  기다리는 동안 화면을 내보내고 DPMI 에 시간을 돌려준다.
+ *  Not in the original.  While waiting, output the screen and give time back to DPMI.
  * ------------------------------------------------------------------------- */
 void idle(void)
 {
@@ -320,7 +320,7 @@ void idle(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  Crt.Delay (0FDD:029E)  -  원본은 시작할 때 잰 빈 루프로 기다렸다.
+ *  Crt.Delay (0FDD:029E)  -  the original waited with an empty loop calibrated at startup.
  * ------------------------------------------------------------------------- */
 void crt_delay(unsigned ms)
 {
@@ -347,7 +347,7 @@ int crt_keypressed(void)
 
 /* ---------------------------------------------------------------------------
  *  Crt.ReadKey (0FDD:030C)
- *  확장키면 먼저 0 을 돌려주고 다음 번에 스캔 코드를 돌려준다.
+ *  For an extended key, returns 0 first and the scan code the next time.
  * ------------------------------------------------------------------------- */
 uint8_t crt_readkey(void)
 {
@@ -374,11 +374,11 @@ uint8_t crt_readkey(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  1비트 PCM 을 PC 스피커로 (원본 2F7A, 56D3, 06C3 에 펼쳐져 있던 루프)
+ *  1-bit PCM on the PC speaker (the loops spread over original 2F7A, 56D3, 06C3)
  *      for i := 1 to n do for b := 0 to 7 do
  *          Port[$61] := Port[$61] and $FC or ((data[i] shr (7-b)) shl 1 and 2);
- *  원본은 PC/XT 에서 2번, AT 에서 10번 도는 빈 루프(machine_speed)로 속도를
- *  맞췄다(06C3 은 빈 루프도 없다).  여기서는 시계로 PCM_RATE 에 맞춘다.
+ *  The original set the speed with an empty loop (machine_speed) run 2 times on PC/XT and 10 times on AT
+ *  (06C3 has no empty loop at all).  Here it is timed to PCM_RATE with the clock.
  * ------------------------------------------------------------------------- */
 void pcm_play(const unsigned char *bits, int nbytes, int paced)
 {
@@ -401,7 +401,7 @@ void pcm_play(const unsigned char *bits, int nbytes, int paced)
 /* ---------------------------------------------------------------------------
  *  System.Random (103F:0980)
  *      RandSeed := RandSeed * $08088405 + 1;  Random(n) = (RandSeed shr 16) mod n
- *  원본은 Randomize 를 부르지 않으므로 RandSeed 는 늘 0 에서 시작한다.
+ *  The original never calls Randomize, so RandSeed always starts from 0.
  * ------------------------------------------------------------------------- */
 static uint32_t rand_seed = 0;
 
@@ -413,13 +413,13 @@ uint16_t pascal_random(uint16_t n)
     return (uint16_t)((rand_seed >> 16) % n);
 }
 
-/* ROM BIOS 기계 ID (FFFF:000E) */
+/* ROM BIOS machine ID (FFFF:000E) */
 uint8_t machine_id(void)
 {
     return _farpeekb(_dos_ds, 0xFFFFE);
 }
 
-/* 터보 파스칼 런타임 오류 (IOCheck 실패 등) */
+/* Turbo Pascal runtime error (IOCheck failure etc.) */
 void runtime_error(int code)
 {
     system_shutdown();

@@ -1,5 +1,5 @@
-# 개선판 미리보기: hostvga.exe 를 키 목록으로 돌려 화면을 BMP 로 모으고 한 장으로 붙인다
-#   python tools/shotvga.py "키 키 ..." [붙일파일.png] [몇 번 폴마다]
+# Remaster preview: runs hostvga.exe with a key list, collects screens as BMP and joins them into one image
+#   python tools/shotvga.py "key key ..." [outfile.png] [every N polls]
 import os, sys, glob, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu

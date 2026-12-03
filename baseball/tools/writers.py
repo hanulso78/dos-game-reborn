@@ -1,5 +1,5 @@
-# CGA 화면(B800) 에 쓰는 명령 모으기: 어느 코드가 화면에 무엇을 그리나
-#   BBGAME=ball python tools/writers.py 대본 틱수
+# Collect instructions that write the CGA screen (B800): which code draws what on screen
+#   BBGAME=ball python tools/writers.py script ticks
 import sys, os
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

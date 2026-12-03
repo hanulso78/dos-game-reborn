@@ -1,17 +1,17 @@
 /* ============================================================================
- *  scrt.c  -  옮긴 코드의 런타임: 메모리 초기화, BIOS/DOS 흉내, 포트, 폴 지점 IRQ
+ *  scrt.c  -  Runtime for the translated code: memory init, BIOS/DOS emulation, ports, poll-point IRQs
  * ----------------------------------------------------------------------------
- *  tools/emu.py 와 한 동작씩 같게 한다 (같은 키 대본이면 폴마다 레지스터와 메모리가 같다).
+ *  Matches tools/emu.py action by action (with the same key script, registers and memory are equal at every poll).
  *
- *  시계: 원판은 PIT 0 을 910Hz 로 돌리고 자기 int 8 (0094) 에서 시간 계수기 일곱 개를 줄이고
- *        소리 차례를 넘기며, 50 번에 한 번 BIOS int 8 로 넘긴다.  주 되돌이는 막히지 않고
- *        계수기를 들여다볼 뿐이라, 옮긴 C 는 '폴 지점' 에서만 인터럽트를 넣는다:
- *          - 타이머만이 풀 수 있는 대기 루프가 다시 돌 때 (tools/polls.py)
- *          - int 16h 자리 (AH=0 은 키가 올 때까지, AH=1 은 한 번)
- *        폴마다: 자판 스캔 코드가 있으면 int 9, 없으면 plat_due 가 허락할 때 틱 하나 + int 8.
- *        시험판은 늘 허락 (폴마다 한 틱: 결정적), 도스판은 실제 1/910 초가 지났을 때만.
- *  자판: 게임 int 9 (032C) 는 포트 60h 를 읽어 방향/쏘기 비트를 세우고 BIOS int 9 로 넘긴다.
- *        BIOS int 9 흉내가 스캔 코드를 BIOS 자판 버퍼(int 16h 가 읽음)에 넣는다.
+ *  Clock: the original runs PIT 0 at 910Hz, and in its own int 8 (0094) decrements seven time counters,
+ *        advances the sound sequence, and chains to the BIOS int 8 once every 50 times.  The main loop never blocks,
+ *        it only peeks at the counters, so the translated C injects interrupts only at 'poll points':
+ *          - when a wait loop that only the timer can release goes around again (tools/polls.py)
+ *          - int 16h spots (AH=0 until a key arrives, AH=1 once)
+ *        At each poll: int 9 if there is a keyboard scan code, otherwise one tick + int 8 when plat_due allows it.
+ *        The test build always allows (one tick per poll: deterministic), the DOS build only when a real 1/910 s has passed.
+ *  Keyboard: the game's int 9 (032C) reads port 60h, sets the direction/fire bits, and chains to the BIOS int 9.
+ *        The BIOS int 9 emulation puts the scan code into the BIOS keyboard buffer (read by int 16h).
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,7 +53,7 @@ static int k_ctrl, k_shift, k_alt;
 static uint8_t port61;
 static jmp_buf exit_jmp;
 
-/* 스캔 코드 -> 아스키 (tools/emu.py ASCII 와 같은 표) */
+/* Scan code -> ASCII (same table as ASCII in tools/emu.py) */
 static uint8_t ascii_of[128];
 
 static void make_ascii(void)
@@ -148,7 +148,7 @@ static void sc_exit(int code)
     longjmp(exit_jmp, 1);
 }
 
-/* ---- 잘못 ---- */
+/* ---- Errors ---- */
 void sc_fault(uint32_t at, int why)
 {
     char b[120];
@@ -163,7 +163,7 @@ uint32_t sc_unknown(uint32_t key)
 {
     char b[120];
     if (CS_ == BIOSSEG) {
-        /* BIOS 자리 (F000:n*4 = "int n; iret"): 원판이 옛 처리기로 넘긴 것 (int 8/9 사슬) */
+        /* BIOS spot (F000:n*4 = "int n; iret"): the original chained to the old handler (int 8/9 chain) */
         uint16_t off = (uint16_t)(key - (uint32_t)(uint16_t)(BIOSSEG - LOADSEG) * 16), o;
         do_int(off >> 2);
         o = POP();
@@ -178,7 +178,7 @@ uint32_t sc_unknown(uint32_t key)
     return 0;
 }
 
-/* ---- 폴 지점 / IRQ ---- */
+/* ---- Poll points / IRQ ---- */
 static int hooked(int n)
 {
     return r16(n * 4 + 2) != BIOSSEG;
@@ -216,8 +216,8 @@ int sc_poll(void)
     return 0;
 }
 
-/* int 16h 자리: 먼저 폴할까.  AH=0 (막고 읽기) 은 키가 올 때까지 늘, AH=1 (들여다보기) 은 키가
- * 없을 때 한 번 (처리기가 이 int 로 돌아오면 그때는 그냥 한다) */
+/* int 16h spot: poll first?  AH=0 (blocking read) always until a key arrives, AH=1 (peek) once when
+ * there is no key (when the handler returns to this int, then it just proceeds) */
 int sc_int16_poll(void)
 {
     if (AH == 0 || AH == 0x10)
@@ -252,7 +252,7 @@ void irq_leave(void)
 {
 }
 
-/* ---- BIOS int 9: 스캔 코드 -> 자판 버퍼 (tools/emu.py bios_key 와 같게) ---- */
+/* ---- BIOS int 9: scan code -> keyboard buffer (same as bios_key in tools/emu.py) ---- */
 static void bios_key(uint8_t sc)
 {
     uint8_t k = sc & 0x7F, a;
@@ -282,7 +282,7 @@ static void bios_key(uint8_t sc)
         bioskeys[nbioskeys++] = (uint16_t)((k << 8) | a);
 }
 
-/* ---- 포트 ---- */
+/* ---- Ports ---- */
 void io_out(uint16_t port, uint8_t v)
 {
     switch (port) {
@@ -319,7 +319,7 @@ uint8_t io_in(uint16_t port)
     return 0xFF;
 }
 
-/* ---- BIOS 글자 (그림 모드 4/5): tools/emu.py gchar 와 같게 ---- */
+/* ---- BIOS text (graphics modes 4/5): same as gchar in tools/emu.py ---- */
 static void gchar(uint8_t ch, uint8_t attr, int count, int tty)
 {
     int col = M[0x450], row = M[0x451], k, y, b;

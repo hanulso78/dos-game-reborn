@@ -1,7 +1,7 @@
-# 원본(emu.py)과 C 판(hosttest.exe)을 같은 입력으로 돌려 사건마다 상태를 맞춰 본다.
-#   python tools/difftest.py script.txt [최대 사건 수]
-# test/ 폴더에 trace.bin, font.bin 을 만들고 hosttest.exe 를 돌린다.
-# 다르면 그 사건에서 원본의 데이터 세그먼트/화면을 덤프해 바이트 차이를 보여 준다.
+# Runs the original (emu.py) and the C version (hosttest.exe) with the same input and compares state at each event.
+#   python tools/difftest.py script.txt [max events]
+# Creates trace.bin and font.bin in the test/ folder and runs hosttest.exe.
+# On a mismatch, dumps the original's data segment/screen at that event and shows the byte differences.
 import struct, sys, os, zlib, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu

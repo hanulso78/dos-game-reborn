@@ -1,5 +1,5 @@
-; BALL.EXE 손으로 알려 주는 것
-func 114e:02aa          ; int 9 처리기
-func 114e:0316          ; int 1Ch 처리기
-jtab 114e:43ab 14 4733 114e     ; 그림 그리기 펼친 되돌이 (너비별 진입)
+; Hints given by hand for BALL.EXE
+func 114e:02aa          ; int 9 handler
+func 114e:0316          ; int 1Ch handler
+jtab 114e:43ab 14 4733 114e     ; unrolled picture drawing loop (entry per width)
 jtab 114e:45dc 14 4717 114e

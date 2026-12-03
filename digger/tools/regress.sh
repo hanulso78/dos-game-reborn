@@ -1,6 +1,6 @@
 #!/bin/sh
-# 대조 시험 모음: 원본(에뮬레이터) 과 이식판(hosttest) 을 틀마다 견준다 (에뮬레이터는 한꺼번에 돌린다)
-#   sh tools/regress.sh [이름...]
+# Comparison test suite: compare the original (emulator) and the port (hosttest) frame by frame (emulator runs are batched)
+#   sh tools/regress.sh [name...]
 cd "$(dirname "$0")/.."
 PY=/c/python-3.12.10-embed-amd64/python.exe
 T=${TEMP:-/tmp}/dg

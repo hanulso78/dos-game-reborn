@@ -1,11 +1,11 @@
 /* ============================================================================
- *  bgi.c  -  원본이 부르는 Borland BGI (graphics.lib + CGA 드라이버) 함수를 cga[] 위에
+ *  bgi.c  -  Borland BGI functions (graphics.lib + CGA driver) called by the original, on cga[]
  * ----------------------------------------------------------------------------
- *  initgraph(CGA, CGAC3) = 320x200 4 색 (0 검정, 1 청록, 2 자홍, 3 밝은 회색).
- *  색 번호는 드라이버처럼 아래 두 비트만 쓴다 (setcolor(15) = 3).
- *  글자(기본 8x8 글꼴): CGA 드라이버는 'A'..'z' 를 자기 안의 글꼴로, 나머지는
- *  BIOS ROM 글꼴(F000:FA6E)로 그리고, '0' 은 'O' 로 바꿔 그린다.  글자 바탕은
- *  건드리지 않는다.
+ *  initgraph(CGA, CGAC3) = 320x200 4 colors (0 black, 1 cyan, 2 magenta, 3 light gray).
+ *  Like the driver, only the low two bits of the color number are used (setcolor(15) = 3).
+ *  Text (default 8x8 font): the CGA driver draws 'A'..'z' with its own built-in font and the rest
+ *  with the BIOS ROM font (F000:FA6E), and draws '0' as 'O'.  The text background
+ *  is left untouched.
  * ========================================================================== */
 #include <string.h>
 #include "av.h"
@@ -52,7 +52,7 @@ void cleardevice(void)
 #endif
     }
 #ifdef AVVGA
-    vga_court = 1;                      /* 원본은 cleardevice 를 코트 그릴 때만 부른다 */
+    vga_court = 1;                      /* the original calls cleardevice only when drawing the court */
 #endif
     cpx = cpy = 0;
 }
@@ -61,7 +61,7 @@ void setcolor(int c) { curcol = c & 3; }
 
 void setfillstyle(int pattern, int color)
 {
-    (void)pattern;                      /* 원본은 SOLID_FILL(1) 만 쓴다 */
+    (void)pattern;                      /* the original uses only SOLID_FILL(1) */
     fillcol = color & 3;
 }
 
@@ -93,7 +93,7 @@ void rectangle(int l, int t, int r, int b)
     vline(r, t, b);
 }
 
-/* 원본은 반지름 1 동그라미만 그린다 (서브권 표시).  드라이버가 찍은 점들 */
+/* the original only draws radius-1 circles (serve marker).  The pixels the driver plots */
 void circle(int x, int y, int r)
 {
     (void)r;
@@ -134,7 +134,7 @@ static const u8 *glyph(u8 c)
         return drv_font[c - 0x41];
     if (c < 0x80)
         return rom_font[c];
-    return blank;                       /* int 1Fh 윗 글꼴: 원본에서 쓸 일이 없다 */
+    return blank;                       /* int 1Fh upper font: never used by the original */
 }
 
 void outtextxy(int x, int y, const char *s)

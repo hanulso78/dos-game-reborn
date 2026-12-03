@@ -1,9 +1,9 @@
-/* scores.c - 점수, 목숨, 최고 점수표, 이니셜 넣기  (원본 CS:5DE0..6A48)
+/* scores.c - score, lives, high score table, initials entry  (original CS:5DE0..6A48)
  *
- * 점수는 32비트: 1 번 사람 DS:40C6, 2 번 DS:40CA.  다음 보너스 목숨 DS:40CE / 40D2.
- * 최고 점수표: DS:4108 + 4*i (점수), DS:4134 + 4*i (이니셜 3 글자), i = 1..10.
- * 로더는 표를 DS:0046 의 글줄로 넣어 주고 게임이 끝나면 다시 읽어 간다
- * ("s" 다음 10 번: 이니셜 3, 빈칸 2, 점수 6 자리).
+ * Scores are 32-bit: player 1 DS:40C6, player 2 DS:40CA.  Next bonus life DS:40CE / 40D2.
+ * High score table: DS:4108 + 4*i (score), DS:4134 + 4*i (3-letter initials), i = 1..10.
+ * The loader supplies the table as the text at DS:0046 and reads it back when the game ends
+ * (10 entries after "s": initials 3, spaces 2, score 6 digits).
  */
 #include "dig.h"
 #include "game.h"
@@ -23,7 +23,7 @@ void drawscores(void)
     addscore(0);
 }
 
-/* 69C3: 6 자리 수 글줄 -> 32비트 */
+/* 69C3: 6-digit number text -> 32-bit */
 static void strtoscore(u16 s, u16 out)
 {
     i32 p = 100000;
@@ -37,12 +37,12 @@ static void strtoscore(u16 s, u16 out)
     }
 }
 
-/* 68E5: 32비트 -> 6 자리 글줄 (pad 면 앞의 0 을 빈칸으로) */
+/* 68E5: 32-bit -> 6-digit text (with pad, leading zeros become spaces) */
 static void scoretostr(u16 buf, i32 n, i16 pad)
 {
     i32 p = 100000;
     i16 started = 0, d;
-    char tmp[12];                           /* 원본은 스택의 임시 칸 */
+    char tmp[12];                           /* a temporary slot on the stack in the original */
     strcpy_ds(buf, 0x41bd);
     while (p > 1) {
         d = (i16)(n / p);
@@ -59,7 +59,7 @@ static void scoretostr(u16 buf, i32 n, i16 pad)
     strcat_dsc(buf, tmp);
 }
 
-/* 5EB1: 디스켓 모터 끄기 (원본은 점수를 디스켓 트랙 39 에 읽고 썼다) */
+/* 5EB1: diskette motor off (the original read and wrote scores on diskette track 39) */
 static void motoroff(void)
 {
     g_peekseg = 0x40;
@@ -67,11 +67,11 @@ static void motoroff(void)
     sys_out(0x3f2, 0x0c);
 }
 
-/* 5DED: 최고 점수표 읽기 */
+/* 5DED: read the high score table */
 void loadscores(void)
 {
     i16 i, k, p = 1;
-    /* 028F: 디스켓에서 읽기 - 로더판에서는 빈 함수 */
+    /* 028F: read from diskette - an empty function in the loader version */
     motoroff();
     for (i = 1; i < 11; i++) {
         for (k = 0; k < 3; k++)
@@ -94,11 +94,11 @@ void initscores(void)
     score2 = 0;
     score1 = 0;
     lastscore = 0;
-    nextbs2 = bonus_imm[0];        /* 로더가 PIC 의 보너스 점수로 바꾼 즉치값 (원래 1000) */
+    nextbs2 = bonus_imm[0];        /* immediate changed by the loader to the PIC's bonus score (originally 1000) */
     nextbs1 = bonus_imm[0];
 }
 
-/* 5F2E: 지금 사람의 점수를 색 col 로 */
+/* 5F2E: current player's score in color col */
 void flashyscore(int col)
 {
     if (curplayer() == 0)
@@ -109,7 +109,7 @@ void flashyscore(int col)
         writelong(score2, 248, 0, 6, col);
 }
 
-/* 5FA1: 점수 더하기, 보너스 목숨 */
+/* 5FA1: add score, bonus life */
 void addscore(i16 n)
 {
     if (curplayer() == 0) {
@@ -132,7 +132,7 @@ void addscore(i16 n)
             writelong(score2, 236, 0, 6, 1);
         else
             writelong(score2, 248, 0, 6, 1);
-        if (score2 > nextbs2) {             /* 원본도 2 번 사람만 > 로 비교한다 */
+        if (score2 > nextbs2) {             /* the original also compares with > only for player 2 */
             if (getlives(2) < 5) {
                 addlife(2);
                 drawlives();
@@ -187,7 +187,7 @@ void drawplayers(void)
     }
 }
 
-/* 646E: 최고 점수표 */
+/* 646E: high score table */
 void showtable(void)
 {
     i16 i, col = 2;
@@ -203,7 +203,7 @@ void showtable(void)
     }
 }
 
-/* 6521: 최고 점수표 쓰기 (DS:0046) */
+/* 6521: write the high score table (DS:0046) */
 static void savescores(void)
 {
     i16 i;
@@ -216,11 +216,11 @@ static void savescores(void)
         strcat_ds(0x40e0, 0x40d6);
         strcat_ds(0x46, 0x40e0);
     }
-    /* 02B8: 디스켓에 쓰기 - 로더판에서는 빈 함수 */
+    /* 02B8: write to diskette - an empty function in the loader version */
     motoroff();
 }
 
-/* 66E1: 팔레트를 번갈아 바꾸며 기다린다 */
+/* 66E1: wait while alternating the palette */
 void flashywait(i16 n)
 {
     i16 i;
@@ -234,7 +234,7 @@ void flashywait(i16 n)
     }
 }
 
-/* 674D: 이니셜 한 글자 기다리기 (스캔 코드, 오래 없으면 0) */
+/* 674D: wait for one initial letter (scan code, 0 if none for a long time) */
 static i16 getinitial(i16 x, i16 y)
 {
     i16 i, j;
@@ -295,7 +295,7 @@ static void getinitials(void)
     gfx_setretrace(1);
 }
 
-/* 6807: 새 점수를 표에 끼운다 */
+/* 6807: insert a new score into the table */
 static void shufflehigh(void)
 {
     i16 i, j;
@@ -310,7 +310,7 @@ static void shufflehigh(void)
     strcpy_ds(HINIT(j), HINIT(0));
 }
 
-/* 610B: 게임이 끝났다 */
+/* 610B: game over */
 void endofgame(void)
 {
     addscore(0);
@@ -337,14 +337,14 @@ void endofgame(void)
         soundoff_();
         sound_setfreq(0x28);
         sound_restoretimer();
-        /* 원본의 "GAME OVER" 번쩍임 고리는 로더가 nop 로 지웠다 */
+        /* the original's "GAME OVER" flashing loop was nopped out by the loader */
         sound_settimer();
         outtext(0x418d, 104, 0, 3);
         gfx_setretrace(1);
     }
 }
 
-/* 689F..68D7: 점수 */
+/* 689F..68D7: score */
 void scorekill(void)    { addscore(250); }
 void scoreemerald(void) { addscore(25); }
 void scoreoctave(void)  { addscore(250); }

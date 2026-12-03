@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
-"""256색판 자료 만들기 -> scvgatab.c (scvga.c 가 쓴다)
+"""Builds the 256-color build data -> scvgatab.c (used by scvga.c)
 
-   팔레트 (256)
-     0..47   우주 배경 (테마 두 벌: 검정 바탕 = 제목/메뉴/홀수 판, 파랑 바탕 = 짝수 판)
-     48..63  배경에 박힌 별 (고정)
-     64..255 재질 램프 12 개 x 16 단 (어두움 -> 밝음 -> 반짝임)
-   그림
-     원판 그림(스프라이트)마다 [팔레트 선택 3][CGA 값 1..3][줄][점] 256색 값.
-     팔레트 선택: 0 = CGA 팔레트 0 (초록/빨강/갈색), 1 = 팔레트 1 (청록/자홍/흰색), 2 = 흑백 모드 5.
-     원판이 다시 칠한 점(116F)도 CGA 값에 따라 고르므로 모양은 원판 그대로, 색만 새로.
-     음영은 그림 자신의 모양으로: 위가 밝고 아래가 어둡고, 윗가장자리 반짝임, 아랫가장자리 그늘.
-   배경
-     320x200 우주 (성운 + 별), 값 0..63.
+   Palette (256)
+     0..47   space background (two themes: black background = title/menu/odd levels, blue background = even levels)
+     48..63  stars embedded in the background (fixed)
+     64..255 12 material ramps x 16 steps (dark -> bright -> sparkle)
+   Sprites
+     For each original sprite, 256-color values [palette select 3][CGA value 1..3][line][pixel].
+     Palette select: 0 = CGA palette 0 (green/red/brown), 1 = palette 1 (cyan/magenta/white), 2 = monochrome mode 5.
+     Pixels the original recolors (116F) are also chosen by CGA value, so shapes stay as in the original, only colors are new.
+     Shading follows the sprite's own shape: bright on top, dark at the bottom, sparkle on the top edge, shadow on the bottom edge.
+   Background
+     320x200 space (nebula + stars), values 0..63.
 """
 import os, sys, struct, math, random
 import numpy as np
@@ -20,10 +20,10 @@ import image
 
 D = image.DSEG * 16
 
-# ---- 재질 램프 -------------------------------------------------------------
+# ---- Material ramps -------------------------------------------------------------
 MATS = ['RED', 'CRIMSON', 'ORANGE', 'GOLD', 'GREEN', 'LIME', 'TEAL', 'CYAN', 'VIOLET', 'MAGENTA', 'PINK', 'SILVER']
 M = {n: k for k, n in enumerate(MATS)}
-# (어두운 끝, 가운데, 밝은 끝) RGB
+# (dark end, middle, bright end) RGB
 STOPS = {
     'RED':     ((40, 2, 4), (205, 30, 28), (255, 190, 150)),
     'CRIMSON': ((34, 0, 18), (170, 12, 70), (255, 150, 200)),
@@ -59,7 +59,7 @@ def mat(name, level):
     return 64 + M[name] * 16 + max(0, min(15, int(level)))
 
 
-# ---- 우주 배경 -------------------------------------------------------------
+# ---- Space background -------------------------------------------------------------
 def fbm(w, h, seed, octaves=5, base=4):
     rng = np.random.default_rng(seed)
     acc = np.zeros((h, w))
@@ -87,7 +87,7 @@ def backdrop():
     n1 = fbm(w, h, 11)
     n2 = fbm(w, h, 29, base=3)
     yy = np.linspace(0, 1, h)[:, None]
-    # 성운: 대각선 띠 + 잡음
+    # nebula: diagonal band + noise
     xx = np.linspace(0, 1, w)[None, :]
     band = np.exp(-((yy * 0.9 - xx * 0.55 - 0.05) ** 2) / 0.05)
     neb = np.clip((n1 - 0.42) * 2.2, 0, 1) * (0.35 + 0.65 * band) + np.clip((n2 - 0.55) * 1.5, 0, 1) * 0.4
@@ -102,7 +102,7 @@ def backdrop():
 
 
 def bg_theme(which):
-    """배경 48 색: which 0 = 검정 바탕, 1 = 파랑 바탕"""
+    """Background 48 colors: which 0 = black background, 1 = blue background"""
     if which == 0:
         stops = [(0, (2, 2, 8)), (0.35, (10, 8, 30)), (0.6, (40, 14, 60)), (0.8, (70, 30, 90)), (1.0, (120, 70, 140))]
     else:
@@ -121,16 +121,16 @@ def bg_theme(which):
 
 def star_cols():
     out = []
-    for k in range(8):                  # 흰/파란 별 밝기 8 단
+    for k in range(8):                  # white/blue star brightness, 8 steps
         t = 0.3 + 0.7 * k / 7
         out.append((int(170 * t + 40), int(190 * t + 40), int(255 * t)))
-    for k in range(8):                  # 노란/붉은 별
+    for k in range(8):                  # yellow/red stars
         t = 0.3 + 0.7 * k / 7
         out.append((int(255 * t), int(210 * t + 20), int(120 * t + 20)))
     return out
 
 
-# ---- 원판 그림들 ------------------------------------------------------------
+# ---- Original sprites ------------------------------------------------------------
 def spr(si):
     a = D + si
     nxt, h, w = struct.unpack('<HBB', bytes(image.IMG[a:a + 4]))
@@ -148,7 +148,7 @@ P0 = {1: 'GREEN', 2: 'RED', 3: 'GOLD'}
 P1 = {1: 'CYAN', 2: 'MAGENTA', 3: 'SILVER'}
 P2 = {1: 'CYAN', 2: 'RED', 3: 'SILVER'}
 KINDS = [
-    # 이름, 그림들, 팔레트0, 팔레트1, 모양
+    # name, sprites, palette0, palette1, shape
     ('crab', '0af0 0b54', {1: 'LIME', 2: 'RED', 3: 'GOLD'}, {1: 'CYAN', 2: 'MAGENTA', 3: 'SILVER'}, 'body'),
     ('face', '0bb8 0c1c', {1: 'GREEN', 2: 'RED', 3: 'ORANGE'}, {1: 'TEAL', 2: 'PINK', 3: 'SILVER'}, 'body'),
     ('squid', '0c80 0ce4', {1: 'GREEN', 2: 'RED', 3: 'GOLD'}, {1: 'CYAN', 2: 'MAGENTA', 3: 'SILVER'}, 'body'),
@@ -176,7 +176,7 @@ def hsh(a, b, c):
 
 
 def art_for(h, w, px, style, pals, sid):
-    """[3][3][h][w*4] 256색"""
+    """[3][3][h][w*4] 256 colors"""
     W = w * 4
     m = px != 0
     out = np.zeros((3, 3, h, W), np.uint8)
@@ -193,7 +193,7 @@ def art_for(h, w, px, style, pals, sid):
                         out[p, v - 1, y, x] = mat(nm, lvl)
                         continue
                     if style == 'chrome':
-                        # 크롬: 위 밝음 -> 가운데 어두운 띠 -> 아래 다시 밝음
+                        # chrome: bright top -> dark band in the middle -> bright again at the bottom
                         c = 0.5 + 0.5 * math.cos(r * math.pi * 1.6)
                         lvl = 5 + 9 * c
                     elif style == 'glow':
@@ -213,9 +213,9 @@ def art_for(h, w, px, style, pals, sid):
                     if not rt:
                         lvl -= 1
                     if y > 0 and m[y - 1, x] and px[y - 1, x] != px[y, x] and m[y, x]:
-                        lvl += 1.5          # 색 경계 반짝임
+                        lvl += 1.5          # sparkle at color boundaries
                     if p == 2:
-                        lvl += 2            # 흑백 모드: 은색을 조금 밝게
+                        lvl += 2            # monochrome mode: silver a little brighter
                     out[p, v - 1, y, x] = mat(name, round(lvl))
     return out
 
@@ -239,11 +239,11 @@ def main():
             sprites.append((int(s, 16), kname, (p0, p1, P2), style))
     L = []
     w = L.append
-    w('/* scvgatab.c - 256색판 자료 (tools/mkvga.py 가 만든다; 손대지 말 것) */')
+    w('/* scvgatab.c - 256-color build data (generated by tools/mkvga.py; do not edit) */')
     w('#include <stdint.h>')
     w('const uint8_t scv_pal[768] = {')
     w(','.join('%d,%d,%d' % c for c in pal) + '};')
-    w('/* 배경 48 색: [0] 검정 바탕, [1] 파랑 바탕 */')
+    w('/* Background 48 colors: [0] black background, [1] blue background */')
     w('const uint8_t scv_bgpal[2][144] = {{' + ','.join('%d,%d,%d' % c for c in th0) + '},{' +
       ','.join('%d,%d,%d' % c for c in th1) + '}};')
     w('const uint8_t scv_backdrop[64000] = {')
@@ -251,9 +251,9 @@ def main():
     for k in range(0, 64000, 64):
         w(','.join(str(int(x)) for x in flat[k:k + 64]) + ',')
     w('};')
-    # 재질 (글자/기본/별/채움): 팔레트 선택 x CGA 값 -> 램프 첫 색
+    # materials (text/default/star/fill): palette select x CGA value -> first ramp color
     fb = [P0, P1, P2]
-    w('/* 기본 재질 [팔레트][CGA 값] = 램프 시작 (글자, 꼬리표 없는 점) */')
+    w('/* Default material [palette][CGA value] = ramp start (text, untagged pixels) */')
     w('const uint8_t scv_base[3][4] = {' + ','.join('{0,%s}' % ','.join(str(64 + M[fb[p][v]] * 16) for v in (1, 2, 3))
                                                    for p in range(3)) + '};')
     w('const int scv_nspr = %d;' % len(sprites))
@@ -271,14 +271,14 @@ def main():
     w('const uint8_t scv_spr_w[] = {%s};' % ','.join(str(x) for x in ws))
     w('const uint8_t scv_spr_h[] = {%s};' % ','.join(str(x) for x in hs))
     w('const uint32_t scv_spr_art[] = {%s};' % ','.join(str(x) for x in bases))
-    w('/* 그림마다 [팔레트 3][CGA 값 1..3][줄][점] */')
+    w('/* Per sprite [palette 3][CGA value 1..3][line][pixel] */')
     w('const uint8_t scv_art[%d] = {' % len(art))
     for k in range(0, len(art), 64):
         w(','.join(str(x) for x in art[k:k + 64]) + ',')
     w('};')
     open(os.path.join(image.ROOT, 'scvgatab.c'), 'w', newline='\n').write('\n'.join(L) + '\n')
     print('scvgatab.c: %d sprites, art %d bytes' % (len(sprites), len(art)))
-    # 미리보기
+    # preview
     from PIL import Image
     im = Image.frombytes('P', (320, 200), bytes(bd.reshape(-1)))
     pp = []
@@ -286,7 +286,7 @@ def main():
         pp += list(c)
     im.putpalette(pp)
     im.convert('RGB').resize((640, 400), Image.NEAREST).save(os.path.join(image.ROOT, '_backdrop.png'))
-    # 그림 한 장 (팔레트 0 / 1)
+    # one sheet (palette 0 / 1)
     S = 3
     sheet = Image.new('RGB', (1500, 560), (20, 20, 20))
     x = y = 4

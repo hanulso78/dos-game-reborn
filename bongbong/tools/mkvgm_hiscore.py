@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""최고 기록 화면에 흐르는 곡 (BB06.VGM).
-   느긋하고 뿌듯한 느낌. 8마디를 끝없이 되풀이한다. 약 16초."""
+"""Tune that plays on the high score screen (BB06.VGM).
+   Relaxed and proud feel. Loops 8 bars endlessly. About 16 s."""
 import struct
 OP1=[0x00,0x01,0x02,0x08,0x09,0x0A,0x10,0x11,0x12]
 OP2=[0x03,0x04,0x05,0x0B,0x0C,0x0D,0x13,0x14,0x15]
@@ -59,9 +59,9 @@ def drums():
     ev=[]
     for b in range(BARS):
         o=b*16
-        ev += [(o+0,0x10),(o+8,0x10)]     # 큰북
-        ev += [(o+4,0x08),(o+12,0x08)]    # 작은북
-        for k in range(0,16,4): ev.append((o+k+2,0x01))   # 하이햇
+        ev += [(o+0,0x10),(o+8,0x10)]     # bass drum
+        ev += [(o+4,0x08),(o+12,0x08)]    # snare drum
+        for k in range(0,16,4): ev.append((o+k+2,0x01))   # hi-hat
         if b==7: ev += [(o+12,0x02),(o+14,0x04)]
     return ev
 
@@ -97,7 +97,7 @@ v.w(0x40+OP2[7],0x0A)
 for ch,m in ((6,36),(7,60),(8,48)):
     f,b=fnb(m); v.w(0xA0+ch,f&0xFF); v.w(0xB0+ch,(b<<2)|(f>>8))
 v.w(0xBD,0x20)
-LOOP_BYTE = len(v.d)              # 여기서부터 되풀이한다
+LOOP_BYTE = len(v.d)              # loop from here
 
 ev=[]
 def put(lst,ch,g=10):

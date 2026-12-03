@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
-"""BB0n.VGM 여러 개를 SOUND.DAT 한 덩어리로 묶는다.
-   쓰는 법 :  python mksnd.py [곡이 있는 폴더] [만들 파일]
-       0..7    "BBSND10"           (마지막 바이트는 0)
-       8..9    곡 수                (2바이트, 낮은 자리 먼저)
-       10..    곡마다 20바이트      이름 12 / 시작 위치 4 / 길이 4
-       그 뒤   VGM 자료 (손대지 않은 원본 그대로)
+"""Bundles several BB0n.VGM files into one SOUND.DAT.
+   usage :  python mksnd.py [folder with the songs] [output file]
+       0..7    "BBSND10"           (last byte is 0)
+       8..9    song count           (2 bytes, little-endian)
+       10..    20 bytes per song    name 12 / offset 4 / length 4
+       then    VGM data (untouched originals)
 """
 import os, struct, sys
 
-NAMES = ["BB00.VGM",   # 첫 화면
-         "BB01.VGM",   # 게임 중 (되풀이)
-         "BB02.VGM",   # 판 깼을 때
-         "BB03.VGM",   # 게임 끝
-         "BB04.VGM",   # 20판 다 깼을 때
-         "BB05.VGM",   # 떨어질 때 "삐이익~"
-         "BB06.VGM",   # 최고 기록 (되풀이)
-         "BB07.VGM"]   # 이어하기 (되풀이)
+NAMES = ["BB00.VGM",   # title screen
+         "BB01.VGM",   # in game (loops)
+         "BB02.VGM",   # stage cleared
+         "BB03.VGM",   # game over
+         "BB04.VGM",   # all 20 stages cleared
+         "BB05.VGM",   # falling "wheee~"
+         "BB06.VGM",   # high scores (loops)
+         "BB07.VGM"]   # continue (loops)
 
 src = sys.argv[1] if len(sys.argv) > 1 else "."
 out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(src, "SOUND.DAT")

@@ -1,8 +1,8 @@
-/* hosttest.c - 옮긴 C 를 윈도우(호스트)에서 키 대본대로 돌려 폴마다 상태를 적는다 (tools/emu.py 와 대조)
+/* hosttest.c - runs the translated C on Windows (host) from a key script and logs state at every poll (compared with tools/emu.py)
  *
- *   hosttest in|out 대본.txt 최대틱 기록.txt [틱:이름.bmp ...]
- *   대본 줄: "틱 +키 [누름틱]"  또는 "틱 스캔16진"
- *   기록 줄 (폴마다): 폴번호 틱 irq AX BX CX DX SI DI BP SP CS DS ES SS 메모리CRC EGA CRC
+ *   hosttest in|out script.txt maxticks log.txt [tick:name.bmp ...]
+ *   script lines: "tick +key [presstick]"  or "tick hexscan"
+ *   log lines (per poll): pollno tick irq AX BX CX DX SI DI BP SP CS DS ES SS memCRC EGA CRC
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,7 +66,7 @@ static void save_bmp(const char *name)
         static uint8_t tmp[64000];
         uint32_t sz2 = 54 + 1024 + 64000;
         if (!socvga_frame(tmp)) {
-            /* 바뀐 것이 없어도 찍는다 */
+            /* capture even if nothing changed */
         }
         memcpy(px, tmp, 64000);
         memset(hdr, 0, sizeof hdr);
@@ -87,7 +87,7 @@ static void save_bmp(const char *name)
             fwrite(px + y * 320, 1, 320, f);
         fclose(f);
 #ifdef SOCDBG
-        {       /* 문맥 종류 지도: 이름.kind (320x200 바이트) */
+        {       /* context kind map: name.kind (320x200 bytes) */
             extern uint8_t vkind[];
             char kn[80];
             FILE *g;
@@ -143,7 +143,7 @@ void plat_tick(uint32_t tick)
     }
     for (i = 0; i < nshots; i++)
         if (shots[i].t == tick) {
-            if (!strncmp(shots[i].name, "vram", 4)) {       /* 평면 메모리 통째로 (64KB x 4) */
+            if (!strncmp(shots[i].name, "vram", 4)) {       /* the whole planar memory (64KB x 4) */
                 FILE *d = fopen(shots[i].name, "wb");
                 static uint8_t pl[0x10000];
                 int p;

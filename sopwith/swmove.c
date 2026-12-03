@@ -1,10 +1,10 @@
 /* ============================================================================
- *  swmove.c  -  객체 움직이기 (원래 코드 0D15..249A)
+ *  swmove.c  -  moving objects (original code 0D15..249A)
  * ----------------------------------------------------------------------------
- *  매 프레임 swmove() 가 객체 목록을 돌며 각자의 ob_movef 를 부른다.
- *  ob_movef 는 움직인 뒤 "이번에 그릴지" 를 돌려주고, 그리는 쪽(swdisp)은
- *  ob_drawflg/ob_delflg 로 지난번 그림을 지우고 새 그림을 그린다.
- *  x 순으로 늘어선 목록(ob_xnext/ob_xprev)은 충돌 검사에 쓴다.
+ *  Every frame swmove() walks the object list and calls each one's ob_movef.
+ *  ob_movef moves and returns "whether to draw this time"; the drawing side (swdisp)
+ *  uses ob_drawflg/ob_delflg to erase the previous image and draw the new one.
+ *  The list ordered by x (ob_xnext/ob_xprev) is used for collision checks.
  * ========================================================================== */
 #include <stddef.h>
 #include "sw.h"
@@ -16,13 +16,13 @@ static void refuel(OBJECTS *ob);
 static int  refill(short *counter, int max);
 
 /* ---------------------------------------------------------------------------
- *  원래: 0D15  한 프레임 움직이기
+ *  original: 0D15  move one frame
  * ------------------------------------------------------------------------- */
 void swmove(void)
 {
     OBJECTS *ob, *obn;
 
-    if (deltop) {                   /* 지난 프레임에 지운 객체를 빈 목록으로 */
+    if (deltop) {                   /* objects removed last frame go to the free list */
         delbot->ob_next = objfree;
         objfree = deltop;
         delbot = deltop = NULL;
@@ -47,7 +47,7 @@ void swmove(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0DED  이 자리 사람의 비행기
+ *  original: 0DED  this station's human plane
  * ------------------------------------------------------------------------- */
 int moveplyr(OBJECTS *ob)
 {
@@ -60,7 +60,7 @@ int moveplyr(OBJECTS *ob)
     if (endstat) {
         if (--endcount <= 0) {
             if (playmode != PLAYMULT && !quitflg)
-                swrestart();            /* 다음 판 (돌아오지 않는다) */
+                swrestart();            /* next round (does not return) */
             swend(NULL, 1);
         }
     }
@@ -119,7 +119,7 @@ int moveplyr(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 0FEC  키를 조종으로
+ *  original: 0FEC  keys into controls
  * ------------------------------------------------------------------------- */
 static void interpret(OBJECTS *ob, unsigned short key)
 {
@@ -191,7 +191,7 @@ static void interpret(OBJECTS *ob, unsigned short key)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 120F  컴퓨터 비행기
+ *  original: 120F  computer plane
  * ------------------------------------------------------------------------- */
 int movecomp(OBJECTS *ob)
 {
@@ -225,7 +225,7 @@ int movecomp(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 12E9  비행기 한 대 (사람, 컴퓨터, 원격 모두)
+ *  original: 12E9  one plane (human, computer, remote alike)
  * ------------------------------------------------------------------------- */
 int moveplane(OBJECTS *ob)
 {
@@ -289,11 +289,11 @@ int moveplane(OBJECTS *ob)
         goto symbol;
     }
 
-    /* 날고 있거나 실속한 비행기 */
+    /* plane flying or stalled */
     if (goingsun)
         goto symbol;
     if (ob->ob_life <= 0 && !ob->ob_athome && (state == FLYING || state == STALLED)) {
-        hitpln(ob);                 /* 연료가 떨어졌다 */
+        hitpln(ob);                 /* out of fuel */
         scorepenalty(ob);
         return moveplane(ob);
     }
@@ -404,14 +404,14 @@ symbol:
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1942  컴퓨터 비행기마다 가장 가까운 적(사람 비행기)을 기억해 둔다
+ *  original: 1942  remember the nearest enemy (human plane) for each computer plane
  * ------------------------------------------------------------------------- */
 static void nearpln(OBJECTS *ob)
 {
     OBJECTS *obp, *obt;
     int i, x, clr;
 
-    obp = objtop + 1;               /* 비행기는 풀 앞쪽에 차례로 있다 */
+    obp = objtop + 1;               /* planes sit in order at the front of the pool */
     x = ob->ob_x;
     clr = ob->ob_owner->ob_clr;
     for (i = 1; obp->ob_type == PLANE; ++i, ++obp) {
@@ -429,7 +429,7 @@ static void nearpln(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1A38  기지에서 연료, 총알, 폭탄 채우기
+ *  original: 1A38  refuel, reload bullets and bombs at home base
  * ------------------------------------------------------------------------- */
 static void refuel(OBJECTS *ob)
 {
@@ -442,7 +442,7 @@ static void refuel(OBJECTS *ob)
         dispbombs(ob);
 }
 
-/* 원래: 1AA5 */
+/* original: 1AA5 */
 static int refill(short *counter, int max)
 {
     int rc = 0;
@@ -464,7 +464,7 @@ static int refill(short *counter, int max)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1B1D  총알
+ *  original: 1B1D  bullet
  * ------------------------------------------------------------------------- */
 int moveshot(OBJECTS *ob)
 {
@@ -476,18 +476,18 @@ int moveshot(OBJECTS *ob)
         return 0;
     }
     movexy(ob, &x, &y);
-    /* 원본은 x 범위를 보기 전에 ground[x] 부터 읽는다 - 결과는 같다 */
+    /* the original reads ground[x] before checking the x range - same result */
     if (y >= MAX_Y || x < 0 || x >= MAX_X || ground[x] >= y) {
         deallobj(ob);
         return 0;
     }
     insertx(ob, ob->ob_xnext);
-    ob->ob_newsym = SYMCLR(0x83);   /* 흰 점을 XOR 로 */
+    ob->ob_newsym = SYMCLR(0x83);   /* white dot with XOR */
     return 1;
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1BBE  폭탄
+ *  original: 1BBE  bomb
  * ------------------------------------------------------------------------- */
 int movebomb(OBJECTS *ob)
 {
@@ -536,7 +536,7 @@ int movebomb(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1D27  속도 방향 -> 8방향 그림 번호
+ *  original: 1D27  velocity direction -> 8-direction image number
  * ------------------------------------------------------------------------- */
 int symangle(OBJECTS *ob)
 {
@@ -564,11 +564,11 @@ int symangle(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1DBE  표적 (난이도가 오르면 가까이 온 비행기를 쏜다)
+ *  original: 1DBE  target (as difficulty rises, fires at planes that come close)
  * ------------------------------------------------------------------------- */
 int movetarg(OBJECTS *ob)
 {
-    OBJECTS *obt = objtop;          /* 이 자리 사람의 비행기 */
+    OBJECTS *obt = objtop;          /* this station's human plane */
     int r;
 
     ob->ob_firing = 0;
@@ -578,7 +578,7 @@ int movetarg(OBJECTS *ob)
         && (gamenum > 1 || (gamecount & 1))) {
         r = range(ob->ob_x, ob->ob_y, obt->ob_x, obt->ob_y);
         if (r > 0 && r < targrnge) {
-            ob->ob_firing = 1;      /* 원본은 obt 의 주소를 넣었다 */
+            ob->ob_firing = 1;      /* the original stored obt's address */
             initshot(ob, obt);
         }
     }
@@ -592,7 +592,7 @@ int movetarg(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1EAE  파편
+ *  original: 1EAE  debris
  * ------------------------------------------------------------------------- */
 int moveexpl(OBJECTS *ob)
 {
@@ -634,7 +634,7 @@ int moveexpl(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 201C  연기 (떨어지는 비행기 꼬리)
+ *  original: 201C  smoke (tail of a falling plane)
  * ------------------------------------------------------------------------- */
 int movesmok(OBJECTS *ob)
 {
@@ -650,7 +650,7 @@ int movesmok(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2077  새떼
+ *  original: 2077  flock
  * ------------------------------------------------------------------------- */
 int moveflck(OBJECTS *ob)
 {
@@ -678,7 +678,7 @@ int moveflck(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 2153  새 (새떼가 흩어진 것)
+ *  original: 2153  bird (from a scattered flock)
  * ------------------------------------------------------------------------- */
 int movebird(OBJECTS *ob)
 {
@@ -699,7 +699,7 @@ int movebird(OBJECTS *ob)
     }
     movexy(ob, &x, &y);
     if (y >= MAX_Y || x < 0 || x >= MAX_X || ground[x] >= y) {
-        ob->ob_y -= ob->ob_dy;      /* 되튄다 */
+        ob->ob_y -= ob->ob_dy;      /* bounce back */
         ob->ob_life = -2;
         insertx(ob, ob->ob_xnext);
         return 0;
@@ -710,7 +710,7 @@ int movebird(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 227D  소
+ *  original: 227D  ox
  * ------------------------------------------------------------------------- */
 int moveox(OBJECTS *ob)
 {
@@ -719,7 +719,7 @@ int moveox(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 22A7  땅에 부딪혔다
+ *  original: 22A7  hit the ground
  * ------------------------------------------------------------------------- */
 void crashpln(OBJECTS *ob)
 {
@@ -735,7 +735,7 @@ void crashpln(OBJECTS *ob)
     ob->ob_hitcount = 10;
 }
 
-/* 원래: 233F  맞았다 */
+/* original: 233F  got hit */
 void hitpln(OBJECTS *ob)
 {
     ob->ob_ldy = ob->ob_ldx = 0;
@@ -744,7 +744,7 @@ void hitpln(OBJECTS *ob)
     ob->ob_athome = 0;
 }
 
-/* 원래: 2378  실속 */
+/* original: 2378  stall */
 void stallpln(OBJECTS *ob)
 {
     ob->ob_dx = 0;
@@ -759,7 +759,7 @@ void stallpln(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 23E7  x 목록에 끼우기 (obp 근처부터 찾는다)
+ *  original: 23E7  insert into the x list (search starts near obp)
  * ------------------------------------------------------------------------- */
 void insertx(OBJECTS *ob, OBJECTS *obp)
 {
@@ -780,7 +780,7 @@ void insertx(OBJECTS *ob, OBJECTS *obp)
     obp->ob_xnext = ob;
 }
 
-/* 원래: 246C  x 목록에서 빼기 */
+/* original: 246C  remove from the x list */
 void deletex(OBJECTS *ob)
 {
     ob->ob_xnext->ob_xprev = ob->ob_xprev;
@@ -788,7 +788,7 @@ void deletex(OBJECTS *ob)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 68EE  여럿이 할 때 다른 자리 사람의 비행기 (이 판에서는 쓰이지 않는다)
+ *  original: 68EE  another station's human plane in multiplayer (unused in this version)
  * ------------------------------------------------------------------------- */
 int movemult(OBJECTS *ob)
 {

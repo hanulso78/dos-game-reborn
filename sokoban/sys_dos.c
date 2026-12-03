@@ -1,16 +1,16 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 옮긴 코드의 int / in / out 을 진짜로 한다
+ *  sys_dos.c  -  DOS (djgpp) platform: performs the translated code's int / in / out for real
  * ----------------------------------------------------------------------------
- *  화면   원본은 CGA 모드 4 (320x200 4색) 나 Tandy 모드 9 (320x200 16색) 에 그린다.
- *         옮긴 코드는 M[] 안의 B800 자리에 그리고, 여기서 그것을 VGA 모드 13h 로
- *         풀어 보인다 (키를 읽거나 시계를 볼 때, 70분의 1초에 한 번까지).
- *         시작할 때의 글자 화면(시스템 고르기)은 진짜 BIOS/DOS 가 한다.
- *  자판   BIOS (int 16h), DOS (int 21h 07h).  게임이 BIOS 자판 버퍼를 비우면 진짜로 비운다.
- *         원본은 그림이 움직이는 동안 PIC 에서 자판 IRQ 를 막는다 -> 막았다 풀 때 비운다.
- *  시계   int 1Ah 는 BIOS 틱(0:046C)을 읽되, 게임이 시각을 바꾸면(AH=1) 차이만 기억한다.
- *  소리   포트 42h/43h/61h 그대로.  원본의 "loop $" 시간 끌기는 8088 4.77MHz 의 시간만큼
- *         기다린다 (delay_loop) -> 스피커를 직접 켜고 끄는 효과음도 원래 높이로 난다.
- *  파일   DOS 파일 함수 그대로 (점수, 이름, 만든 판을 저장한다)
+ *  Screen   The original draws in CGA mode 4 (320x200 4 colors) or Tandy mode 9 (320x200 16 colors).
+ *           The translated code draws at B800 inside M[], and this file expands that into VGA mode 13h
+ *           (when reading keys or the clock, at most once per 1/70 s).
+ *           The text screen at startup (system selection) is handled by the real BIOS/DOS.
+ *  Keyboard BIOS (int 16h), DOS (int 21h 07h).  When the game empties the BIOS keyboard buffer, it is really emptied.
+ *           The original masks the keyboard IRQ at the PIC while pictures move -> empty the buffer on unmask.
+ *  Clock    int 1Ah reads the BIOS ticks (0:046C), but when the game sets the time (AH=1) only the difference is remembered.
+ *  Sound    ports 42h/43h/61h as is.  The original's "loop $" stalls wait as long as on an 8088 at 4.77MHz
+ *           (delay_loop) -> sound effects toggling the speaker directly come out at their original pitch.
+ *  Files    DOS file functions as is (saves scores, names, and user-made levels)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,13 +29,13 @@
 static int use_joystick;
 #endif
 
-static int gfx;                 /* 0 글자, 4 CGA, 9 Tandy */
+static int gfx;                 /* 0 text, 4 CGA, 9 Tandy */
 static int vga_on;
 static uint8_t vbuf[64000];
 static uclock_t last_present;
-static int32_t tick_ofs;        /* 게임이 본 시계 = BIOS 틱 + tick_ofs */
+static int32_t tick_ofs;        /* clock seen by the game = BIOS ticks + tick_ofs */
 static int kbd_masked;
-static int dos_ext_pending;      /* int 21h 07h 이 확장 키의 0 을 돌려줬다 */
+static int dos_ext_pending;      /* int 21h 07h returned the 0 of an extended key */
 #ifdef SKBVGA
 static struct {
     char name[16];
@@ -43,7 +43,7 @@ static struct {
 } hfiles[64];
 #endif
 
-/* ---- 화면 ------------------------------------------------------------------ */
+/* ---- Screen ------------------------------------------------------------------ */
 static const uint8_t cga16[16][3] = {
     {0, 0, 0}, {0, 0, 42}, {0, 42, 0}, {0, 42, 42}, {42, 0, 0}, {42, 0, 42}, {42, 21, 0}, {42, 42, 42},
     {21, 21, 21}, {21, 21, 63}, {21, 63, 21}, {21, 63, 63}, {63, 21, 21}, {63, 21, 63}, {63, 63, 21}, {63, 63, 63},
@@ -76,7 +76,7 @@ static void set_vga(void)
 
 static void present(void)
 {
-    static const uint8_t pal1[4] = {0, 11, 13, 15};     /* 모드 4 기본: 밝은 팔레트 1 */
+    static const uint8_t pal1[4] = {0, 11, 13, 15};     /* mode 4 default: bright palette 1 */
     const uint8_t *v = M + 0xB8000;
     uint8_t *d = vbuf;
     int x, y;
@@ -138,12 +138,12 @@ static void text_mode(void)
     gfx = 0;
 }
 
-/* ---- 시험 모드 ---------------------------------------------------------------
- *  SKBTEST=스크립트파일 이면 자판 대신 스크립트를 읽는다 (tools/dosshot.py 가 쓴다)
- *     <밀리초> key <이름|16진>    그 시각부터 누른 것으로 친다
- *     <밀리초> shot <이름>        화면을 <이름>.BMP 로
- *     <밀리초> quit
- *  시작 화면의 두 물음(시스템, 입력 장치)에는 SKBMODE(c/t) 와 k 로 답한다.
+/* ---- Test mode ---------------------------------------------------------------
+ *  With SKBTEST=script file, a script is read instead of the keyboard (used by tools/dosshot.py)
+ *     <ms> key <name|hex>    counted as pressed from that time on
+ *     <ms> shot <name>        screen to <name>.BMP
+ *     <ms> quit
+ *  The two questions on the start screen (system, input device) are answered with SKBMODE (c/t) and k.
  * -------------------------------------------------------------------------- */
 static int test_on;
 static struct {
@@ -231,7 +231,7 @@ static void save_bmp(const char *name)
 
 static void present(void);
 
-/* 시각이 된 shot/quit 을 처리 */
+/* Handle shot/quit whose time has come */
 static void test_poll(void)
 {
     long t = now_ms();
@@ -257,7 +257,7 @@ static void test_poll(void)
     }
 }
 
-/* 지금 누를 수 있는 키 (-1 없음) */
+/* Key that can be pressed now (-1 none) */
 static int test_peek(void)
 {
     test_poll();
@@ -308,7 +308,7 @@ static void test_init(void)
     tstart = uclock();
 }
 
-/* ---- 인터럽트 ---------------------------------------------------------------- */
+/* ---- Interrupts ---------------------------------------------------------------- */
 void int10(void)
 {
     __dpmi_regs r;
@@ -317,7 +317,7 @@ void int10(void)
         memset(M + 0xB8000, 0, 0x8000);
 #ifdef SKBVGA
         memset(COL + 0xB8000, 0, 0x8000 * sizeof(uint32_t));
-        if (AL != 3) {                      /* 시작 글자 화면도 VGA 로 (보이지 않게) */
+        if (AL != 3) {                      /* the start text screen also goes to VGA (hidden) */
             gfx = 4;
             if (!vga_on)
                 set_vga();
@@ -337,7 +337,7 @@ void int10(void)
     } else if (gfx) {
         if (AH == 0x0F)
             AX = (uint16_t)(0x2800 | gfx);
-        return;                             /* 그래픽 화면에서는 커서 따위를 쓰지 않는다 */
+        return;                             /* no cursor and such on the graphics screen */
     }
     memset(&r, 0, sizeof r);
     r.x.ax = AX;
@@ -358,7 +358,7 @@ void int12(void)
 
 void int13(void)
 {
-    AX = 0;                                 /* 디스크는 늘 준비됨 */
+    AX = 0;                                 /* the disk is always ready */
     CF = 0;
 }
 
@@ -377,7 +377,7 @@ void int16(void)
             AX = (uint16_t)test_get();
         return;
     }
-    if (AH == 0 || AH == 0x10) {           /* 막고 읽기: 기다리는 동안 화면을 보인다 */
+    if (AH == 0 || AH == 0x10) {           /* blocking read: show the screen while waiting */
         present();
         while (_farpeekw(_dos_ds, 0x41A) == _farpeekw(_dos_ds, 0x41C)) {
             __dpmi_yield();
@@ -416,7 +416,7 @@ void kbd_flush_hook(void)
 {
     __dpmi_regs r;
 
-    if (test_on) {                          /* 시각이 지난 키를 버린다 */
+    if (test_on) {                          /* drop keys whose time has passed */
         while (test_peek() >= 0)
             tpos++;
         return;
@@ -433,7 +433,7 @@ void kbd_flush_hook(void)
     }
 }
 
-/* DOS 호출: 메모리 자리(DS:DX)를 옮겨 주고 받을 것만 */
+/* DOS calls: move only the memory (DS:DX) to be passed and received */
 static void dos_call(__dpmi_regs *r)
 {
     __dpmi_int(0x21, r);
@@ -451,10 +451,10 @@ void int21(void)
     r.x.cx = CX;
     r.x.dx = DX;
     switch (ah) {
-    case 0x09: {                            /* '$' 로 끝나는 글 */
+    case 0x09: {                            /* '$'-terminated text */
         unsigned n = 0;
 #ifdef SKBVGA
-        return;                             /* 개선판: 시작 물음은 보이지 않는다 */
+        return;                             /* remaster: the start questions are not shown */
 #endif
         while (n < 2000 && M[src + n] != '$')
             n++;
@@ -464,10 +464,10 @@ void int21(void)
         dos_call(&r);
         return;
     }
-    case 0x0A: {                            /* 줄 입력 */
+    case 0x0A: {                            /* line input */
         unsigned len = M[src] + 2;
 #ifdef SKBVGA
-        {   /* 시스템은 CGA, 입력 장치는 키보드 (/J 면 조이스틱) */
+        {   /* system is CGA, input device is the keyboard (joystick with /J) */
             static int nq;
             M[src + 1] = 1;
             M[src + 2] = (uint8_t)(nq++ == 0 ? 'c' : (use_joystick ? 'j' : 'k'));
@@ -508,7 +508,7 @@ void int21(void)
             }
             return;
         }
-        /* 확장 키의 두 번째 바이트는 DOS 가 들고 있다 (BIOS 버퍼는 이미 비었다): 기다리지 않는다 */
+        /* DOS holds the second byte of an extended key (the BIOS buffer is already empty): don't wait */
         if (gfx && !dos_ext_pending) {
             present();
             while (_farpeekw(_dos_ds, 0x41A) == _farpeekw(_dos_ds, 0x41C)) {
@@ -520,7 +520,7 @@ void int21(void)
         AL = r.h.al;
         dos_ext_pending = !dos_ext_pending && AL == 0;
         return;
-    case 0x0E:                              /* 드라이브 고르기: 지금 드라이브만 찾게 */
+    case 0x0E:                              /* select drive: make it search only the current drive */
         AL = 1;
         return;
     case 0x19:
@@ -529,9 +529,9 @@ void int21(void)
         return;
     case 0x25:
     case 0x35:
-        return;                             /* Ctrl-C 처리기는 우리가 따로 */
+        return;                             /* we handle the Ctrl-C handler ourselves */
     case 0x3C:
-    case 0x3D: {                            /* 만들기 / 열기: 이름을 옮겨 준다 */
+    case 0x3D: {                            /* create / open: pass the name across */
         unsigned n = 0;
         while (n < 127 && M[src + n])
             n++;
@@ -552,7 +552,7 @@ void int21(void)
 #endif
         return;
     }
-    case 0x3F: {                            /* 읽기: 전송 버퍼를 조각조각 */
+    case 0x3F: {                            /* read: transfer buffer piece by piece */
         unsigned want = CX, got = 0, chunk;
         CF = 0;
         while (got < want) {
@@ -590,7 +590,7 @@ void int21(void)
 #endif
         return;
     }
-    case 0x40: {                            /* 쓰기 */
+    case 0x40: {                            /* write */
         unsigned want = CX, put = 0, chunk;
         CF = 0;
         while (put < want) {
@@ -620,7 +620,7 @@ void int21(void)
     case 0x4C:
         text_mode();
         exit(AL);
-    default:                                /* 3E 닫기, 42 옮기기 ... */
+    default:                                /* 3E close, 42 seek ... */
         dos_call(&r);
         AX = r.x.ax;
         DX = r.x.dx;
@@ -629,7 +629,7 @@ void int21(void)
     }
 }
 
-/* ---- 포트 ------------------------------------------------------------------ */
+/* ---- Ports ------------------------------------------------------------------ */
 uint8_t port_in(uint16_t port)
 {
     return inportb(port);
@@ -638,7 +638,7 @@ uint8_t port_in(uint16_t port)
 void port_out(uint16_t port, uint8_t v)
 {
     if (port == 0x21) {
-        /* 원본은 PIC 에서 자판 IRQ 를 막는다.  막아 두는 대신, 푸는 때에 버퍼를 비운다 */
+        /* The original masks the keyboard IRQ at the PIC.  Instead of masking, empty the buffer when it is unmasked */
         int m = (v & 2) != 0;
         if (kbd_masked && !m)
             kbd_flush_hook();
@@ -646,7 +646,7 @@ void port_out(uint16_t port, uint8_t v)
         return;
     }
 #ifdef SKBVGA
-    if (port == 0x61 && vga_in_tune && music_found()) {   /* 승리 곡은 애드립이 대신 */
+    if (port == 0x61 && vga_in_tune && music_found()) {   /* the AdLib plays the victory tune instead */
         outportb(0x61, inportb(0x61) & 0xFC);
         return;
     }
@@ -654,7 +654,7 @@ void port_out(uint16_t port, uint8_t v)
     outportb(port, v);
 }
 
-/* 8088 4.77MHz 에서 "loop $" 한 번 = 17 클럭 */
+/* One "loop $" on an 8088 at 4.77MHz = 17 clocks */
 void delay_loop(uint16_t n)
 {
     uclock_t end = uclock() + (uclock_t)n * 17 * UCLOCKS_PER_SEC / 4772727;

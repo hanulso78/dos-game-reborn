@@ -1,11 +1,11 @@
-# 원조 Digger (최적화 없는 16비트 C 컴파일러) 코드를 초벌 C 로 옮기는 보조 도구 (sopwith c86dec.py 를 고친 것)
-#   python tools/gdec.py [함수주소 ...]  > raw.c
-#   이 컴파일러의 틀: push bp / sub sp,N / mov bp,sp  -> 지역 [bp+0..N-1], 인자 [bp+N+4..]
-#   호출 뒤 인자 정리는 mov sp,bp (몇 개였는지는 쌓인 push 수로 안다)
-# 결과는 goto 가 섞인 "읽기용" C 다.  사람이 이걸 보고 구조화된 C 로 다시 쓴다.
-#   인자 [bp+4],[bp+6].. -> a0,a1..     지역 [bp-N] -> lN (16진)
-#   전역 [xxxx] -> names.txt 이름 또는 g_XXXX
-#   E->_NN  : E 가 가리키는 곳 +NN 워드,  E->bNN : 바이트
+# Helper tool that translates original Digger code (unoptimized 16-bit C compiler) into rough C (modified from sopwith c86dec.py)
+#   python tools/gdec.py [function-address ...]  > raw.c
+#   This compiler's frame: push bp / sub sp,N / mov bp,sp  -> locals [bp+0..N-1], args [bp+N+4..]
+#   Argument cleanup after a call is mov sp,bp (the count is known from the number of pushes)
+# The output is "for reading" C mixed with gotos.  A person reads it and rewrites it as structured C.
+#   args [bp+4],[bp+6].. -> a0,a1..     locals [bp-N] -> lN (hex)
+#   globals [xxxx] -> name from names.txt or g_XXXX
+#   E->_NN  : word at +NN from where E points,  E->bNN : byte
 import sys, os, re
 sys.path.insert(0, os.path.dirname(__file__))
 from gscan import *
@@ -84,7 +84,7 @@ class Func:
                 self.frame = 0
 
 def opstr(fn, o, ins, st, size=None):
-    """피연산자를 C 식으로"""
+    """Operand as a C expression"""
     if o.type == X86_OP_REG:
         r = ins.reg_name(o.reg)
         if r in R8:
@@ -133,7 +133,7 @@ def memstr(fn, o, ins, st, addr_only=False):
             v = gname(d)
         if addr_only: return '&' + v
         return ('BYTE(%s)' % v) if byte else v
-    # 포인터 + 변위
+    # pointer + displacement
     parts = []
     if base: parts.append(st.get(base, base))
     if idx: parts.append(st.get(idx, idx))
@@ -193,7 +193,7 @@ def liveness(fn):
                 rr, ww = [], []
             u = {r16(i.reg_name(x)) for x in rr} - {None}
             d = {r16(i.reg_name(x)) for x in ww} - {None}
-            # 8비트 레지스터에 쓰기는 나머지 반을 보존하므로 읽기로도 친다
+            # writing an 8-bit register preserves the other half, so it also counts as a read
             for x in ww:
                 if i.reg_name(x) in R8: u.add(R8[i.reg_name(x)][0])
             if mn in ('xor', 'sub') and len(ops) == 2 and ops[0].type == X86_OP_REG and ops[1].type == X86_OP_REG and ops[0].reg == ops[1].reg and i.reg_name(ops[0].reg) not in R8:
@@ -232,20 +232,20 @@ def decompile(start):
             labs.update(j[4])
             if j[3]: labs.add(j[3])
     out = fn.out
-    st = {}          # 레지스터 -> 식
-    stack = []       # push 된 식
-    flags = None     # (종류, a, b)
+    st = {}          # register -> expression
+    stack = []       # pushed expressions
+    flags = None     # (kind, a, b)
     def setreg(r, e):
         st[r] = e
     def flush_all(live=None):
-        # 블록 끝: 식이 들어 있는 살아 있는 레지스터를 변수로 내린다
+        # block end: spill live registers holding expressions into variables
         for r in list(st):
             e = st[r]
             if e != r and (live is None or r in live):
                 out.append('    %s = %s;' % (r, e))
         st.clear()
     def kill_mem():
-        # 메모리에 쓰기 전: 메모리를 읽는 식을 가진 레지스터를 변수로 내린다
+        # before a memory write: spill registers whose expressions read memory into variables
         for r in list(st):
             e = st[r]
             if e != r and not isconst(e) and not e.startswith('&') and not re.fullmatch(r'a\d+|l[0-9a-f]+', e) is None:
@@ -335,12 +335,12 @@ def decompile(start):
                 kill_mem()
                 d = memstr(fn, o, i, st)
                 out.append('    %s = %s;' % (d, e))
-        # prologue/epilogue 생략
+        # prologue/epilogue omitted
         if a == fn.start and mn == 'push' and ops[0].type == X86_OP_REG and i.reg_name(ops[0].reg) == 'bp':
             k += 1; continue
         if mn == 'mov' and i.op_str == 'bp, sp': k += 1; continue
         if k == 1 and mn == 'sub' and i.op_str.startswith('sp,') and fn.frame:
-            out.append('    /* 지역 %d 바이트 */' % ops[1].imm); k += 1; continue
+            out.append('    /* locals %d bytes */' % ops[1].imm); k += 1; continue
         if mn == 'mov' and i.op_str == 'sp, bp': k += 1; stack.clear(); continue
         if mn == 'add' and i.op_str.startswith('sp,') and fn.frame and k + 2 < n and fn.ins[k + 1].op_str == 'bp' and fn.ins[k + 2].mnemonic == 'ret': k += 1; continue
         if mn == 'pop' and i.op_str == 'bp' and k + 1 < n and fn.ins[k + 1].mnemonic == 'ret': k += 1; continue
@@ -348,13 +348,13 @@ def decompile(start):
             j = jtabs[a]
             flush_all(LIN[k])
             if j[0] == 'v':
-                out.append('    switch (ax) {   /* 값 표 */')
+                out.append('    switch (ax) {   /* value table */')
                 for v, t in zip(j[2], j[4]):
                     out.append('    case %s: goto L_%04X;' % (hexs(v), t))
                 out.append('    default: goto L_%04X;' % j[3])
             else:
                 tab, lo, nn, d, tg = j
-                out.append('    switch (si) {   /* si = 값 - %d 을 두 배 한 것 */' % lo)
+                out.append('    switch (si) {   /* si = (value - %d) * 2 */' % lo)
                 for kk, t in enumerate(tg):
                     out.append('    case %d: goto L_%04X;' % (lo + kk, t))
                 out.append('    default: goto L_%04X;' % d if d else '    }')
@@ -454,7 +454,7 @@ def decompile(start):
                 fe = fname(t)
             else:
                 fe = '(*%s)' % O(0)
-            # 인자 개수: 뒤따르는 add sp, N  또는 mov sp, bp (그때는 쌓인 것 전부)
+            # argument count: from the following add sp, N  or mov sp, bp (then everything pushed)
             nb = 0
             if k + 1 < n and fn.ins[k + 1].mnemonic == 'add' and fn.ins[k + 1].op_str.startswith('sp,'):
                 nb = fn.ins[k + 1].operands[1].imm
@@ -464,7 +464,7 @@ def decompile(start):
             args = []
             for _ in range(na):
                 args.append(stack.pop() if stack else '?')
-            # 결과를 쓰는가?
+            # is the result used?
             j = k + 1 + (1 if nb else 0)
             uses = False
             if j < n:
@@ -492,7 +492,7 @@ def decompile(start):
             k += 1
             if nb: k += 1
             continue
-        elif mn == 'cwde':   # 16비트 모드에서는 cbw
+        elif mn == 'cwde':   # cbw in 16-bit mode
             st['ax'] = '(int)(char)%s' % paren(st.get('ax', 'ax') if True else 'al')
             x = st.get('ax')
         elif mn == 'cdq':    # cwd
@@ -527,10 +527,10 @@ def decompile(start):
                 out.append('    goto L_%04X;' % t if t is not None else '    goto *%s;' % O(0))
             else:
                 c = jcc_cond(mn)
-                # 조건식이 레지스터 식을 쓰므로 flush 전에 만든다
+                # the condition uses register expressions, so build it before flush
                 flush_all(LOUT[k])
                 out.append('    if (%s) goto L_%04X;' % (c, t))
-                # flush 후 레지스터는 변수 이름 그대로
+                # after flush, registers keep their variable names
             flags = flags
         elif mn == 'ret':
             ax = st.get('ax')

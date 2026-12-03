@@ -1,35 +1,35 @@
 /* ============================================================================
  *  BONG BONG  -  [Bong Bong] (1989)  Programed By Lee T.K. / Yonsei COMSCI
  * ----------------------------------------------------------------------------
- *  BONGBONG.EXE (32,064 bytes) 를 역어셈블해서 C 로 옮긴 것.
+ *  A C translation of the disassembled BONGBONG.EXE (32,064 bytes).
  *
- *  원본은 볼랜드 **터보 파스칼** 로 만든 16비트 리얼모드 DOS 프로그램이다
- *  (문자열이 전부 길이 접두 파스칼 문자열이고, Graph(BGI)/Crt/System 유닛을
- *   far call 로 부른다).  화면은 BGI CGA 드라이버, 320x200.
+ *  The original is a 16-bit real-mode DOS program written in Borland **Turbo Pascal**
+ *  (all strings are length-prefixed Pascal strings, and the Graph(BGI)/Crt/System
+ *   units are called with far calls).  Display: BGI CGA driver, 320x200.
  *
- *  실행 파일 구조 (MZ 헤더 뒤 이미지 기준)
- *      0x0000..0x268F  주 프로그램 : 게임 코드 + 파스칼 문자열 상수  <- 이 파일
- *      0x2690 (seg 0269)  Dos 유닛   (GetTime/SetTime)
- *      0x2710 (seg 0271)  Crt 유닛   (Sound/NoSound/Delay/ReadKey/KeyPressed)
- *      0x2D30 (seg 02D3)  Graph 유닛 (BGI)
- *      0x60D0 (seg 060D)  System 유닛(런타임)
- *  진입점 CS:IP = 0000:2602 = 아래 main().
+ *  Executable layout (offsets in the image after the MZ header)
+ *      0x0000..0x268F  main program: game code + Pascal string constants  <- this file
+ *      0x2690 (seg 0269)  Dos unit    (GetTime/SetTime)
+ *      0x2710 (seg 0271)  Crt unit    (Sound/NoSound/Delay/ReadKey/KeyPressed)
+ *      0x2D30 (seg 02D3)  Graph unit  (BGI)
+ *      0x60D0 (seg 060D)  System unit (runtime)
+ *  Entry point CS:IP = 0000:2602 = main() below.
  *
- *  원본에는 심볼이 없다.  함수 이름은 하는 일에 맞게 새로 붙였고, 각 함수 위에
- *  원래 오프셋을 적어 두었다(아래 [함수 목록] 표로도 대조할 수 있다).
- *  전역변수도 하는 일에 맞게 이름을 붙였고(player_col, stage, score ...),
- *  선언마다 원래 DS 오프셋을 주석에 남겨 두었다.
- *  컴파일러가 넣은 스택검사(@StackCheck)와 I/O 결과검사(@IOCheck)는 뺐다.
+ *  The original has no symbols.  Functions were given new names that describe what
+ *  they do, with the original offset noted above each (also see the [Function list] table below).
+ *  Globals were likewise named after their role (player_col, stage, score ...),
+ *  and each declaration keeps its original DS offset in a comment.
+ *  Compiler-inserted stack checks (@StackCheck) and I/O result checks (@IOCheck) were removed.
  *
- *  터보 파스칼 Graph(BGI)/Crt/Dos/System 함수는 tp.h / tp.c 에 djgpp 용으로
- *  다시 구현해 두었다(djgpp 는 보호모드라 BGI 드라이버를 못 쓴다).
+ *  The Turbo Pascal Graph(BGI)/Crt/Dos/System routines are reimplemented for djgpp
+ *  in tp.h / tp.c (djgpp runs in protected mode, so the BGI drivers cannot be used).
  *
- *  ※ 이 파일은 bongbong.c 의 **부드럽게 움직이는 판**이다.
- *    게임 로직(칸 좌표, 충돌 판정, 시간)은 원본 그대로 두고, 화면에 그리는
- *    방식만 바꿨다 - 뒤 버퍼에 그려 한 번에 뿌리고(깜빡임 제거), 움직이는
- *    것은 목표 칸까지 픽셀 단위로 미끄러진다(뚝뚝 끊김 제거).
- *    원본에 충실한 판은 bongbong.c 에 그대로 남아 있다.
- *      make -f bongbong.mak smooth   - BONGS.EXE 를 만든다
+ *  NOTE: this file is the **smooth-motion edition** of bongbong.c.
+ *    Game logic (cell coordinates, collision checks, timing) is kept exactly
+ *    as in the original; only the drawing changed - everything is drawn to a
+ *    back buffer and shown at once (no flicker), and moving things slide pixel by pixel to their target cell (no jerky steps).
+ *    The faithful edition remains unchanged in bongbong.c.
+ *      make -f bongbong.mak smooth   - builds BONGS.EXE
  * ========================================================================== */
 
 #include <stddef.h>
@@ -39,250 +39,250 @@
 
 #include "tp.h"
 
-/* ============================ 전역 변수 ====================================
-   (원본에 심볼이 없어 DS 오프셋으로만 알 수 있었다. 오프셋을 주석에 남긴다) */
+/* ============================ Global variables ==============================
+   (the original has no symbols, so these were known only by DS offset; offsets are kept in comments) */
 
-FILE_T  file_sprites;        /* 0x028C  16X16.DAT 파일 변수 */
-FILE_T  file_stages;         /* 0x038C  B_ST.DAT 파일 변수 */
+FILE_T  file_sprites;        /* 0x028C  16X16.DAT file variable */
+FILE_T  file_stages;         /* 0x038C  B_ST.DAT file variable */
 
-void  * sprite[128];         /* 0x0488  16x16 그림 42장의 버퍼 포인터 [1..42]
-                                (원본은 43칸.  43번부터는 꼬리 흔들기·몸 꿈틀
-                                 거리기 변형을 만들어 넣으려고 늘린 자리다.
-                                 43..52 는 11~20판에 쓰는 새 먹이 그림이다) */
+void  * sprite[128];         /* 0x0488  buffer pointers for the 42 16x16 images [1..42]
+                                (the original had 43 slots.  Enlarged so that
+                                 tail-wag and body-wiggle variants can be added from 43 on.
+                                 43..52 are the new food images for stages 11-20) */
 
-/* [원본에 없던 것] 11~20판에 쓰는 새 먹이 그림 10장이 들어가는 자리.
-   16X16B.DAT 을 읽어 채운다.  파일이 없으면 예전처럼 원본 10가지를 돌려 쓴다. */
-#define TITLE_VGM  "BB00.VGM"     /* [원본에 없던 것] 첫 화면 애드립 곡 */
-#define STAGE_VGM  "BB01.VGM"     /* [원본에 없던 것] 게임 중 애드립 곡 (되풀이) */
-#define OVER_VGM   "BB03.VGM"     /* [원본에 없던 것] 게임 끝 애드립 곡 */
-#define CLEAR_VGM  "BB02.VGM"     /* [원본에 없던 것] 판 깼을 때 팡파르 */
-#define END_VGM    "BB04.VGM"     /* [원본에 없던 것] 20판을 다 깼을 때 끝맺음 곡 */
-#define FALL_VGM   "BB05.VGM"     /* [원본에 없던 것] 떨어질 때 "삐이익~" */
-#define HISCORE_VGM "BB06.VGM"    /* [원본에 없던 것] 최고 기록 화면 곡 (되풀이) */
-#define CONT_VGM   "BB07.VGM"     /* [원본에 없던 것] 이어하기 화면 곡 (되풀이) */
+/* [Not in original] Slots for the 10 new food images used in stages 11-20.
+   Filled from 16X16B.DAT.  If the file is missing, the original 10 are reused as before. */
+#define TITLE_VGM  "BB00.VGM"     /* [Not in original] title screen AdLib tune */
+#define STAGE_VGM  "BB01.VGM"     /* [Not in original] in-game AdLib tune (loops) */
+#define OVER_VGM   "BB03.VGM"     /* [Not in original] game over AdLib tune */
+#define CLEAR_VGM  "BB02.VGM"     /* [Not in original] stage clear fanfare */
+#define END_VGM    "BB04.VGM"     /* [Not in original] ending tune after clearing all 20 stages */
+#define FALL_VGM   "BB05.VGM"     /* [Not in original] falling "wheee~" */
+#define HISCORE_VGM "BB06.VGM"    /* [Not in original] high score screen tune (loops) */
+#define CONT_VGM   "BB07.VGM"     /* [Not in original] continue screen tune (loops) */
 #define NEWFOOD_BASE  0x2b       /* 43 */
 #define NEWFOOD_N     10
-int     new_food_ok;             /* 새 먹이 그림 10장을 다 읽었는가 */
-int     sprite_size;         /* 0x0534  그림 한 장의 바이트 크기 */
-#define SPR_FLOOR  sprite[4]    /* 0x0498  바닥 타일     */
-#define SPR_LIFE   sprite[14]   /* 0x04C0  목숨 아이콘   */
+int     new_food_ok;             /* were all 10 new food images loaded? */
+int     sprite_size;         /* 0x0534  byte size of one image */
+#define SPR_FLOOR  sprite[4]    /* 0x0498  floor tile    */
+#define SPR_LIFE   sprite[14]   /* 0x04C0  life icon     */
 
-/* 원본은 스테이지가 10개라 [2700] 이었다.  20개로 늘리면서 자리도 늘렸다.
-   (필요한 최대 첨자 = 20*240 + 20*12 + 12 = 5052) */
-int     map_cur[5100];       /* 0x033C  현재 타일맵  [stage*240 + col*12 + row] */
-int     map_orig[5100];      /* 0x15FC  원본 타일맵(스테이지 재시작용) */
+/* The original had 10 stages, hence [2700].  Enlarged along with the move to 20 stages.
+   (largest index needed = 20*240 + 20*12 + 12 = 5052) */
+int     map_cur[5100];       /* 0x033C  current tile map  [stage*240 + col*12 + row] */
+int     map_orig[5100];      /* 0x15FC  original tile map (for stage restart) */
 
 int     graph_driver;        /* 0x0286  InitGraph driver */
 int     graph_mode;          /* 0x0288  InitGraph mode */
-byte    last_key;            /* 0x028A  마지막으로 읽은 키 */
+byte    last_key;            /* 0x028A  last key read */
 
-int     stage;               /* 0x2AE4  현재 스테이지 1..10 */
-int     round_no;            /* 0x2AE6  화면 오른쪽에 나오는 판 번호.
-                                원본은 판이 끝없이 돌아서 통산 횟수였지만,
-                                20판이 끝인 한글판에서는 stage 와 같다 */
-int     lives;               /* 0x2AE8  남은 목숨(3에서 시작, 0이면 게임 끝) */
-long    score;               /* 0x2B94  점수 (longint) */
-long    hi_score;            /* 0x2B90  하이스코어 (longint, 초기 30000) */
-int     time_left;           /* 0x2B8E  남은 시간(100에서 감소) */
+int     stage;               /* 0x2AE4  current stage 1..10 */
+int     round_no;            /* 0x2AE6  stage number shown on the right of the screen.
+                                In the original stages cycled endlessly so this was a running count,
+                                but in the Korean edition, which ends at stage 20, it equals stage */
+int     lives;               /* 0x2AE8  lives left (starts at 3, 0 = game over) */
+long    score;               /* 0x2B94  score (longint) */
+long    hi_score;            /* 0x2B90  high score (longint, initially 30000) */
+int     time_left;           /* 0x2B8E  time left (counts down from 100) */
 
-int     food_tile;           /* 0x2AEA  이번 판 먹이 타일 번호(0x12..0x1B) */
-int     food_left[22];       /* 0x2AB4  스테이지별 남은 먹이 수  (원본 [12]) */
-int     food_total[22];      /* 0x2AC8  스테이지별 먹이 총수(원본) (원본 [12]) */
-int     stage_param[88];     /* 배열 밑번지 0x2AE2, 자료는 0x2AEC 부터. 스테이지별
-                                적 속도 [stage*4+i]  (원본 [48]) */
+int     food_tile;           /* 0x2AEA  food tile number for this round (0x12..0x1B) */
+int     food_left[22];       /* 0x2AB4  food left per stage  (original [12]) */
+int     food_total[22];      /* 0x2AC8  total food per stage (original) (original [12]) */
+int     stage_param[88];     /* array base 0x2AE2, data starts at 0x2AEC.  Per-stage
+                                enemy speed [stage*4+i]  (original [48]) */
 
-int     player_col;          /* 0x2B82  플레이어 칸(col) 1..20 */
-int     player_row;          /* 0x2B84  플레이어 줄(row) 1..12 */
-int     player_sprite;       /* 0x2AE0  플레이어 자세(그림 번호) */
-int     move_dir;            /* 0x2B8C  플레이어 이동 방향 -1 왼쪽 / 0 정지 / +1 오른쪽 */
+int     player_col;          /* 0x2B82  player column 1..20 */
+int     player_row;          /* 0x2B84  player row 1..12 */
+int     player_sprite;       /* 0x2AE0  player pose (image number) */
+int     move_dir;            /* 0x2B8C  player move direction -1 left / 0 still / +1 right */
 
-/* 적 4마리 (인덱스 1..4) */
-/* 원본은 적이 4마리(1..4, 줄 11/8/5/2 에 한 마리씩)다.  11판부터는 한 줄에
-   두 마리씩 나오도록 5..8 번을 더 쓴다 - 5번은 1번과 같은 줄, 6번은 2번과
-   같은 줄... 이런 식이고 속도도 짝이 되는 적과 같다.  대신 반대쪽에서
-   반대 방향으로 출발한다. */
+/* 4 enemies (index 1..4) */
+/* The original has 4 enemies (1..4, one each on rows 11/8/5/2).  From stage 11
+   on, 5..8 are also used so that two appear per row - 5 shares row with 1, 6 with 2,
+   and so on, with the same speed as its partner.  But it starts from the
+   opposite side, heading the opposite way. */
 #define ENEMY_MAX   8
-#define ENEMY_ROW2_COL 14        /* 둘째 무리가 출발하는 칸.
-                                    10칸(한가운데)에서 출발시키면 두 마리가
-                                    거울처럼 움직여 늘 가운데에서 만났다 헤어진다.
-                                    14칸에서 시작하면 만나는 자리가 한쪽으로
-                                    치우쳐 줄 전체를 고루 훑는다. */
+#define ENEMY_ROW2_COL 14        /* column where the second group starts.
+                                    Starting at column 10 (the middle) made the two
+                                    mirror each other, always meeting and parting in the middle.
+                                    Starting at column 14 shifts the meeting point to one side
+                                    so they sweep the whole row evenly. */
 
-int     enemy_col[ENEMY_MAX + 1];        /* 0x2B4A  적의 칸(col) */
-int     enemy_row[ENEMY_MAX + 1];        /* 0x2B52  적의 줄(row) - 11/8/5/2 */
-int     enemy_dir[ENEMY_MAX + 1];        /* 0x2B3A  적의 진행 방향 (+1/-1) */
-int     enemy_sprite[ENEMY_MAX + 1];     /* 0x2B5A  적의 그림 번호 */
-double  enemy_last_move[ENEMY_MAX + 1];  /* 0x2B5E  마지막으로 움직인 시각
-                                            (원본 6바이트 real) */
+int     enemy_col[ENEMY_MAX + 1];        /* 0x2B4A  enemy column */
+int     enemy_row[ENEMY_MAX + 1];        /* 0x2B52  enemy row - 11/8/5/2 */
+int     enemy_dir[ENEMY_MAX + 1];        /* 0x2B3A  enemy direction (+1/-1) */
+int     enemy_sprite[ENEMY_MAX + 1];     /* 0x2B5A  enemy sprite number */
+double  enemy_last_move[ENEMY_MAX + 1];  /* 0x2B5E  time of last move
+                                            (6-byte real in the original) */
 
-/* 움직이는 발판 */
-int     platform_col;        /* 0x2B86  움직이는 발판의 칸 */
-int     platform_row;        /* 0x2B88  움직이는 발판의 줄 */
-int     platform_dir;        /* 0x2B8A  발판의 진행 방향 */
-int     platform_sprite;     /* 0x2AE2  움직이는 발판의 현재 그림 번호 */
-byte    platform_on;         /* 0x2BA0  움직이는 발판이 살아 있는가 */
-byte    platform_phase;      /* 0x2BA1  발판 애니메이션 위상 */
-double  platform_last_move;  /* 0x2B7C  발판이 마지막으로 움직인 시각(6바이트 real) */
+/* Moving platform */
+int     platform_col;        /* 0x2B86  moving platform column */
+int     platform_row;        /* 0x2B88  moving platform row */
+int     platform_dir;        /* 0x2B8A  platform direction */
+int     platform_sprite;     /* 0x2AE2  current image number of the moving platform */
+byte    platform_on;         /* 0x2BA0  is the moving platform alive */
+byte    platform_phase;      /* 0x2BA1  platform animation phase */
+double  platform_last_move;  /* 0x2B7C  time the platform last moved (6-byte real) */
 
-int     now_sec;             /* 0x2B9A  현재 시각 - 초    (GetTime) */
-int     now_csec;            /* 0x2B9C  현재 시각 - 1/100초(GetTime) */
-byte    stage_cleared;       /* 0x2B9E  스테이지 클리어 플래그 */
-byte    player_dead;         /* 0x2B9F  죽음 플래그 */
-byte    quit_flag;           /* 0x2BA6  프로그램 종료 플래그 */
+int     now_sec;             /* 0x2B9A  current time - seconds    (GetTime) */
+int     now_csec;            /* 0x2B9C  current time - 1/100 sec  (GetTime) */
+byte    stage_cleared;       /* 0x2B9E  stage clear flag */
+byte    player_dead;         /* 0x2B9F  death flag */
+byte    quit_flag;           /* 0x2BA6  program exit flag */
 
-/* ===== [함수 목록]  이름 <-> 원본 오프셋 대조표 =========================
-     LoadSprites       0x000A   16X16.DAT 스프라이트 42장 적재
-     LoadStageData     0x01DC   B_ST.DAT 스테이지 10개 적재
-     GridToPixel       0x03CC   격자->픽셀 ((n-1)*16)
-     DrawTile          0x03EF   격자 칸에 스프라이트 그리기
-     DrawTitleRow      0x0430   타이틀 캐릭터 줄
-     TitleScreen       0x0500   타이틀 화면 + 멜로디
-     DrawStage         0x07DB   스테이지 복원 후 전체 그리기
-     DrawStatusBar     0x09D2   하단 상태표시줄 틀
-     FormatNumber      0x0A2F   longint -> 6자리 문자열
-     UpdateActors      0x0B12   매 프레임: 적4 + 발판 이동, 시간 감소
-     DelayAnimated     0x0EAC   적 굴리며 대기
-     EatFood           0x0F06   먹이 획득 (+100, 클리어 판정)
-     EatBonus          0x1033   보너스 획득 (+500/+1000)
-     SpawnPlatform     0x11D1   움직이는 발판 생성
-     FallAndDie        0x1289   추락 4프레임 후 사망
-     CheckCurrentCell  0x1358   선 칸 판정 -> 알맞은 처리로
-     JumpMove          0x14BF   점프 / 대각선 위 이동
-     LandLeft          0x1927   왼쪽 아래로 착지
-     LandRight         0x1A87   오른쪽 아래로 착지
-     ClimbUp           0x1BE7   사다리 위로
-     WalkLeft          0x1C84   왼쪽으로 걷기
-     WalkRight         0x1D18   오른쪽으로 걷기
-     ClimbDown         0x1DBD   사다리 아래로
-     HandleKey         0x1E5B   키 입력 처리
-     StartNewGame      0x1ECB   새 게임 초기화 (목숨3/점수0/시간100)
-     DeathAnim         0x1FDC   죽는 연출 + 목숨 -1
-     RestartStage      0x20BC   스테이지 처음 상태로 재시작
-     HandleDeath       0x22CB   죽음 처리
-     StageClear        0x2309   클리어 -> 다음 판 + 시간 보너스
-     GameLoop          0x24D8   한 게임의 메인 루프
-     ResetGame         0x2540   게임 상태 리셋
-     GameOverScreen    0x2579   GAME OVER 화면
-     main              0x2602   프로그램 본체
+/* ===== [Function list]  name <-> original offset ==========================
+     LoadSprites       0x000A   load 42 sprites from 16X16.DAT
+     LoadStageData     0x01DC   load 10 stages from B_ST.DAT
+     GridToPixel       0x03CC   grid -> pixel ((n-1)*16)
+     DrawTile          0x03EF   draw a sprite in a grid cell
+     DrawTitleRow      0x0430   title character row
+     TitleScreen       0x0500   title screen + melody
+     DrawStage         0x07DB   restore the stage and redraw everything
+     DrawStatusBar     0x09D2   bottom status bar frame
+     FormatNumber      0x0A2F   longint -> 6-digit string
+     UpdateActors      0x0B12   every frame: move 4 enemies + platform, count down time
+     DelayAnimated     0x0EAC   wait while keeping enemies moving
+     EatFood           0x0F06   pick up food (+100, check for clear)
+     EatBonus          0x1033   pick up bonus (+500/+1000)
+     SpawnPlatform     0x11D1   create the moving platform
+     FallAndDie        0x1289   4-frame fall, then die
+     CheckCurrentCell  0x1358   check the current cell -> dispatch to the right handler
+     JumpMove          0x14BF   jump / diagonal move up
+     LandLeft          0x1927   land down-left
+     LandRight         0x1A87   land down-right
+     ClimbUp           0x1BE7   climb up the ladder
+     WalkLeft          0x1C84   walk left
+     WalkRight         0x1D18   walk right
+     ClimbDown         0x1DBD   climb down the ladder
+     HandleKey         0x1E5B   key input handling
+     StartNewGame      0x1ECB   new game init (3 lives / score 0 / time 100)
+     DeathAnim         0x1FDC   death animation + lives -1
+     RestartStage      0x20BC   restart the stage from its initial state
+     HandleDeath       0x22CB   death handling
+     StageClear        0x2309   clear -> next round + time bonus
+     GameLoop          0x24D8   main loop of one game
+     ResetGame         0x2540   reset game state
+     GameOverScreen    0x2579   GAME OVER screen
+     main              0x2602   program body
    ====================================================================== */
 
 
 /* ============================================================================
-   [원본에 없던 것]  움직이는 것을 픽셀 단위로 옮기는 층
+   [Not in original]  Layer that moves things pixel by pixel
    ----------------------------------------------------------------------------
-   원본은 칸(16픽셀) 단위로 "원래 타일로 지웠다가 새 칸에 다시 찍기" 를 했다.
-   그래서 이동이 16픽셀씩 뚝뚝 끊기고, 지우는 순간과 찍는 순간 사이에 깜빡였다.
+   The original worked per cell (16 pixels): "erase with the original tile, then draw in the new cell".
+   So movement jumped 16 pixels at a time and flickered between the erase and the draw.
 
-   여기서는
-     - 게임 로직(칸 좌표 player_col/enemy_col..., 충돌, 시간)은 손대지 않고,
-     - 화면에 나오는 위치만 목표 칸을 향해 시간에 비례해 미끄러지게 하고,
-     - 배경(타일/글자)은 배경 페이지에 남겨 두었다가 매 프레임 스프라이트
-       자국만 되살린다(GfxRestoreRect).  그래서 지우개 자국이 안 보인다.
+   Here,
+     - game logic (cell coordinates player_col/enemy_col..., collisions, timing) is untouched,
+     - only the on-screen position slides toward the target cell in proportion to time,
+     - the background (tiles/text) is kept on a background page and each frame only the
+       sprite footprints are restored (GfxRestoreRect).  So no eraser marks are visible.
 
-   AcMove(id, col, row, 그림, ms)  목표 칸을 바꾸고 ms 안에 도착하게 한다
-   AcPut (id, col, row, 그림)      보간 없이 그 칸에 바로 세운다
+   AcMove(id, col, row, image, ms)  changes the target cell and arrives within ms
+   AcPut (id, col, row, image)      places it in that cell at once, no interpolation
    AcSprite / AcHide / AcReset
    ========================================================================== */
 
 
 /* ============================================================================
-   [원본에 없던 것]  스프라이트에 입체감 주기
+   [Not in original]  Giving sprites depth
    ----------------------------------------------------------------------------
-   원본은 CGA 4색(0 검정 / 1 청록 / 2 자홍 / 3 흰색)뿐이다.  화면은 이미
-   VGA 모드 13h(256색)이므로, 색 하나마다 어두움~밝음 4단계를 팔레트에
-   더 만들어 두고, 스프라이트를 읽어 들인 뒤 테두리에 음영을 넣는다.
+   The original has only CGA's 4 colors (0 black / 1 cyan / 2 magenta / 3 white).  The screen is
+   already VGA mode 13h (256 colors), so 4 shades from dark to bright are added to the palette
+   for each color, and edges of sprites are shaded after loading.
 
-       왼쪽 위 모서리 -> 제일 밝게      (빛이 왼쪽 위에서 온다고 본다)
-       위/왼쪽 테두리 -> 밝게
-       아래/오른쪽    -> 어둡게
-       속             -> 원래 색
+       top-left corner   -> brightest      (light is assumed to come from the top left)
+       top/left edge     -> bright
+       bottom/right      -> dark
+       interior          -> original color
 
-   상자 밖은 "속이 찬 것" 으로 친다.  그래야 발판처럼 옆으로 이어 붙이는
-   타일에 16픽셀마다 세로 줄이 생기지 않는다.
+   Outside the box counts as "solid".  That way tiles placed side by side, like
+   platforms, don't get a vertical seam every 16 pixels.
    ========================================================================== */
 
-/* ---- 스프라이트마다 다른 색 ------------------------------------------------
-   원본은 온 화면이 청록/자홍 두 색뿐이라 열 가지 먹이가 전부 같은 자홍색이다.
-   VGA 256색이니 스프라이트 종류마다 "무엇을 무슨 색으로 칠할지"(테마)를 정해
-   두고, 테마마다 색 3개 x 음영 4단계 = 12칸씩 팔레트를 잡는다.
-   발판·사다리·글자는 원본 색 그대로 두고, 먹이·항아리처럼 단조롭던 것만
-   제 색을 준다. */
+/* ---- A different color for each sprite ----------------------------------------
+   The original screen has only cyan/magenta, so all ten foods are the same magenta.
+   With VGA 256 colors, each sprite kind gets a theme ("which part is painted what color"),
+   and each theme takes 3 colors x 4 shades = 12 palette slots.
+   Platforms, ladders and text keep the original colors; only things that were dull,
+   like food and pots, get their own colors. */
 
 #define TH_N     19
-#define TH_BASE  16                         /* 팔레트 16번부터 19*12=228칸 */
+#define TH_BASE  16                         /* palette 16 onward, 19*12=228 slots */
 #define SH(t, c, k)  (TH_BASE + (t) * 12 + ((c) - 1) * 4 + (k))
 
-/* 테마마다 색1 / 색2 / 색3 의 RGB (VGA DAC 0..63) */
+/* RGB of color 1 / color 2 / color 3 for each theme (VGA DAC 0..63) */
 static const unsigned char theme_rgb[TH_N][9] = {
-/*  0 원본 그대로 (발판·사다리) */ { 21,63,63,  63,21,63,  58,58,58 },
-/*  1 너구리 (주황)            */ { 44, 6, 0,  60,28,10,  60,56,44 },
-                       /* 세 색이 각각 귀·코 / 몸 / 배다.
-                          원본 CGA 는 몸이 자홍, 귀와 코가 하늘색, 배가 흰색
-                          이었다 - 색이 넷뿐이라 그렇게 그린 것이다.
-                          여기서는 짙은 빨강 귀·코 + 주황 몸 + 크림색 배로,
-                          진짜 너구리에 가깝게 칠했다.  적(보랏빛)·발판(청록)
-                          과도 잘 갈린다.  음영 4단계는 ShadeRamp 가 이 세
-                          색에서 자동으로 만든다. */
-/*  2 적 (보랏빛)              */ { 26,52,63,  48,18,63,  56,56,56 },
-/*  3 체리                     */ { 22,52,20,  58,10,20,  58,58,58 },
-/*  4 당근                     */ { 24,54,22,  63,32, 6,  58,58,58 },
-/*  5 사과                     */ { 24,52,20,  60,12,14,  58,58,58 },
-/*  6 바나나                   */ { 30,50,18,  56,42, 8,  61,50, 8 },
-/*  7 포도                     */ { 28,52,22,  36,16,58,  58,58,58 },
-/*  8 아이스크림               */ { 52,36,16,  63,36,48,  60,52,34 },
-/*  9 핫도그                   */ { 58,20,14,  56,38,18,  60,56,44 },
-/* 10 수박                     */ { 18,50,20,  58,14,26,  58,58,58 },
-/* 11 케이크                   */ { 26,52,24,  62,24,40,  62,60,50 },
-/* 12 파인애플                 */ { 26,52,20,  58,40, 8,  62,52,16 },
-/* 13 보너스 항아리 (금빛)     */ { 30,60,60,  60,42,10,  62,60,46 },
-/* 14 +500 / +1000 표시        */ { 63,58,24,  63,44,12,  63,63,50 },
-/* 15 움직이는 발판            */ { 24,58,63,  52,30,63,  58,58,58 },
-/* 16 즉사 기둥 (상아색)       */ { 30,60,63,  63,30,30,  60,56,48 }
+/*  0 original (platform/ladder)*/ { 21,63,63,  63,21,63,  58,58,58 },
+/*  1 raccoon (orange)          */ { 44, 6, 0,  60,28,10,  60,56,44 },
+                       /* The three colors are ears/nose, body, belly.
+                          In the original CGA the body was magenta, ears and nose cyan, the belly white
+                          - drawn that way because there were only four colors.
+                          Here it is dark red ears/nose + orange body + cream belly,
+                          closer to a real raccoon dog.  It also stands apart from the enemies (purplish)
+                          and platforms (cyan).  ShadeRamp builds the 4 shades from these three
+                          colors automatically. */
+/*  2 enemy (purplish)          */ { 26,52,63,  48,18,63,  56,56,56 },
+/*  3 cherry                    */ { 22,52,20,  58,10,20,  58,58,58 },
+/*  4 carrot                    */ { 24,54,22,  63,32, 6,  58,58,58 },
+/*  5 apple                     */ { 24,52,20,  60,12,14,  58,58,58 },
+/*  6 banana                    */ { 30,50,18,  56,42, 8,  61,50, 8 },
+/*  7 grapes                    */ { 28,52,22,  36,16,58,  58,58,58 },
+/*  8 ice cream                 */ { 52,36,16,  63,36,48,  60,52,34 },
+/*  9 hot dog                   */ { 58,20,14,  56,38,18,  60,56,44 },
+/* 10 watermelon                */ { 18,50,20,  58,14,26,  58,58,58 },
+/* 11 cake                      */ { 26,52,24,  62,24,40,  62,60,50 },
+/* 12 pineapple                 */ { 26,52,20,  58,40, 8,  62,52,16 },
+/* 13 bonus pot (gold)          */ { 30,60,60,  60,42,10,  62,60,46 },
+/* 14 +500 / +1000 marker       */ { 63,58,24,  63,44,12,  63,63,50 },
+/* 15 moving platform           */ { 24,58,63,  52,30,63,  58,58,58 },
+/* 16 deadly pillar (ivory)     */ { 30,60,63,  63,30,30,  60,56,48 }
 ,
-/* 17 밤·버섯 (갈색)         */ { 30,18, 8,  50,32,14,  62,56,42 },
-/* 18 가지 (보라)            */ { 24,52,20,  30,10,48,  52,34,63 }
+/* 17 chestnut/mushroom (brown)*/ { 30,18, 8,  50,32,14,  62,56,42 },
+/* 18 eggplant (purple)       */ { 24,52,20,  30,10,48,  52,34,63 }
 };
 
-/* 스프라이트 번호 -> 테마 번호  (0번 자리는 안 쓴다) */
+/* sprite number -> theme number  (slot 0 is unused) */
 static const unsigned char spr_theme[53] = {
      0,
-/*  1 빈칸        */ 0,
-/*  2..5 발판     */ 0, 0, 0, 0,
-/*  6 사다리      */ 0,
-/*  7 즉사 기둥   */ 16,
-/*  8,9 적        */ 2, 2,
-/* 10..17 플레이어*/ 1, 1, 1, 1, 1, 1, 1, 1,
-/* 18 체리        */ 3,
-/* 19 당근        */ 4,
-/* 20 사과        */ 5,
-/* 21 바나나      */ 6,
-/* 22 포도        */ 7,
-/* 23 아이스크림  */ 8,
-/* 24 핫도그      */ 9,
-/* 25 수박        */ 10,
-/* 26 케이크      */ 11,
-/* 27 파인애플    */ 12,
-/* 28,29,30 항아리*/ 13, 13, 13,
-/* 31..34 점수표시*/ 14, 14, 14, 14,
-/* 35..38 발판    */ 15, 15, 15, 15,
-/* 39..42 추락    */ 1, 1, 1, 1
+/*  1 empty       */ 0,
+/*  2..5 platform */ 0, 0, 0, 0,
+/*  6 ladder      */ 0,
+/*  7 deadly pillar*/ 16,
+/*  8,9 enemy     */ 2, 2,
+/* 10..17 player  */ 1, 1, 1, 1, 1, 1, 1, 1,
+/* 18 cherry      */ 3,
+/* 19 carrot      */ 4,
+/* 20 apple       */ 5,
+/* 21 banana      */ 6,
+/* 22 grapes      */ 7,
+/* 23 ice cream   */ 8,
+/* 24 hot dog     */ 9,
+/* 25 watermelon  */ 10,
+/* 26 cake        */ 11,
+/* 27 pineapple   */ 12,
+/* 28,29,30 pot   */ 13, 13, 13,
+/* 31..34 score   */ 14, 14, 14, 14,
+/* 35..38 platform*/ 15, 15, 15, 15,
+/* 39..42 falling */ 1, 1, 1, 1
 ,
-/* --- 11~20판에 쓰는 새 먹이 10가지 (16X16B.DAT) --- */
-/* 43 딸기        */ 3,
-/* 44 오렌지      */ 4,
-/* 45 레몬        */ 12,
-/* 46 배          */ 6,
-/* 47 복숭아      */ 11,
-/* 48 키위        */ 10,
-/* 49 라임        */ 5,
-/* 50 망고스틴    */ 18,
-/* 51 사포딜라    */ 17,
-/* 52 파파야      */ 9
+/* --- 10 new foods for stages 11-20 (16X16B.DAT) --- */
+/* 43 strawberry  */ 3,
+/* 44 orange      */ 4,
+/* 45 lemon       */ 12,
+/* 46 pear        */ 6,
+/* 47 peach       */ 11,
+/* 48 kiwi        */ 10,
+/* 49 lime        */ 5,
+/* 50 mangosteen  */ 18,
+/* 51 sapodilla   */ 17,
+/* 52 papaya      */ 9
 };
 
 static void ShadeRamp(int t, int c, int r, int g, int b)
 {
-    /* k0 어두움 / k1 원래 색 / k2 밝게 / k3 아주 밝게 */
+    /* k0 dark / k1 original color / k2 bright / k3 very bright */
     SetPaletteEntry(SH(t, c, 0), r * 40 / 100, g * 40 / 100, b * 40 / 100);
     SetPaletteEntry(SH(t, c, 1), r, g, b);
     SetPaletteEntry(SH(t, c, 2), r + (63 - r) * 30 / 100,
@@ -293,25 +293,25 @@ static void ShadeRamp(int t, int c, int r, int g, int b)
                                  b + (63 - b) * 62 / 100);
 }
 
-/* (x,y) 가 비어 있는가.  좌우로 상자를 벗어나면 "속이 찬 것" 으로 친다
-   (발판처럼 옆으로 이어 붙이는 타일에 16픽셀마다 세로 줄이 생기지 않게).
-   위아래로 벗어나면 "빈 것" 으로 친다 (칸 위쪽에 딱 붙은 발판도 윗면이
-   빛나야 하므로). */
+/* Is (x,y) empty?  Outside the box to the left/right counts as "solid"
+   (so tiles placed side by side, like platforms, get no vertical seam every 16 pixels).
+   Outside above/below counts as "empty" (a platform flush against the top of a cell
+   still needs a lit top edge). */
 static int sh_empty(const unsigned char *src, int x, int y)
 {
-    if (x < 0 || x > 15) return 0;              /* 좌우 바깥 = 찬 것 */
-    if (y < 0 || y > 15) return 1;              /* 위아래 바깥 = 빈 것 */
+    if (x < 0 || x > 15) return 0;              /* outside left/right = solid */
+    if (y < 0 || y > 15) return 1;              /* outside above/below = empty */
     return src[y * 16 + x] == 0;
 }
 
-#define SPR_BLACK 249            /* 스프라이트 안쪽(눈동자) 검정 - 비치지 않는다 */
+#define SPR_BLACK 249            /* black inside sprites (pupils) - not transparent */
 
-/* [원본에 없던 것] 그림 "안쪽" 에 있는 빈 칸을 진짜 검정으로 채운다.
-   원본은 CGA 4색이라 눈동자·입을 색 0(검정)으로 찍었는데, 여기서는 색 0 을
-   "비침"(TransPut)으로 쓰기 때문에 그 자리로 배경이 비쳐 보인다 - 눈이
-   뚫린 것처럼 보이고, 발판 위에 서면 눈에 발판이 비친다.
-   테두리에서 번져 닿는 색 0 만 진짜 바깥(비침)이고, 닿지 않는 색 0 은
-   그림 안쪽이므로 검정으로 칠한다. */
+/* [Not in original] Fill empty pixels "inside" an image with real black.
+   The original is CGA 4-color and drew pupils and mouths in color 0 (black), but here color 0
+   is used as "transparent" (TransPut), so the background shows through there - the eyes
+   look like holes, and standing on a platform the platform shows through the eyes.
+   Only color 0 reachable by flood fill from the border is truly outside (transparent); color 0
+   that is not reached is inside the image and is painted black. */
 static void FillHoles(unsigned char *buf)
 {
     unsigned char *px = buf + 4;
@@ -319,7 +319,7 @@ static void FillHoles(unsigned char *buf)
     int st[16 * 16], sp = 0, i, k;
 
     memset(seen, 0, sizeof seen);
-    for (i = 0; i < 16; i++) {                   /* 네 변에서 시작한다 */
+    for (i = 0; i < 16; i++) {                   /* start from the four edges */
         int e[4];
         e[0] = i;  e[1] = 15 * 16 + i;  e[2] = i * 16;  e[3] = i * 16 + 15;
         for (k = 0; k < 4; k++)
@@ -336,14 +336,14 @@ static void FillHoles(unsigned char *buf)
         if (!px[i] && !seen[i]) px[i] = SPR_BLACK;
 }
 
-/* 비침으로 그려지는 것(너구리·오리)만 안쪽을 메운다.  발판·사다리·먹이는
-   배경에 통째로 찍히므로 그럴 까닭이 없다. */
+/* Only things drawn transparently (raccoon, ducks) get their inside filled.  Platforms,
+   ladders and food are stamped whole onto the background, so there is no need. */
 static int SprIsActor(int i)
 {
-    return (i == 8 || i == 9)                    /* 오리 */
-        || (i >= 0x0a && i <= 0x11)              /* 너구리 여덟 자세 */
-        || (i >= 0x1f && i <= 0x22)              /* 먹는 자세 */
-        || (i >= 0x27 && i <= 0x2a);             /* 추락 */
+    return (i == 8 || i == 9)                    /* duck */
+        || (i >= 0x0a && i <= 0x11)              /* raccoon's eight poses */
+        || (i >= 0x1f && i <= 0x22)              /* eating poses */
+        || (i >= 0x27 && i <= 0x2a);             /* falling */
 }
 
 static void ShadeOne(unsigned char *buf, int t)
@@ -351,55 +351,55 @@ static void ShadeOne(unsigned char *buf, int t)
     unsigned char src[16 * 16];
     int x, y;
 
-    memcpy(src, buf + 4, sizeof src);           /* 앞 4바이트는 폭/높이 */
+    memcpy(src, buf + 4, sizeof src);           /* first 4 bytes are width/height */
 
     for (y = 0; y < 16; y++) {
         for (x = 0; x < 16; x++) {
             int c = src[y * 16 + x];
             int up, lf, dn, rt, thick, k;
 
-            if (c == 0 || c > 3) continue;      /* 빈 칸/이미 칠한 것은 그대로 */
+            if (c == 0 || c > 3) continue;      /* empty / already painted: leave as is */
 
             up = sh_empty(src, x, y - 1);
             lf = sh_empty(src, x - 1, y);
             dn = sh_empty(src, x, y + 1);
             rt = sh_empty(src, x + 1, y);
 
-            /* 1~2픽셀짜리 가는 선(양쪽이 다 비었음)에는 음영을 넣지 않는다.
-               넣으면 원래 그림이 뭉개져 알아보기 어려워진다. */
+            /* Thin lines 1-2 pixels wide (empty on both sides) get no shading.
+               Shading them would smear the original drawing and make it hard to read. */
             thick = (!dn && !rt);
 
             if (thick && (up || lf))
-                k = 3;                          /* 두꺼운 덩어리의 위/왼쪽 가장자리 */
+                k = 3;                          /* top/left edge of a thick blob */
             else if (thick && (sh_empty(src, x, y - 2) || sh_empty(src, x - 2, y)))
-                k = 2;                          /* 그 안쪽 한 줄 */
+                k = 2;                          /* the row just inside it */
             else if (!up && !lf && (dn || rt))
-                k = 0;                          /* 아래/오른쪽 가장자리 */
+                k = 0;                          /* bottom/right edge */
             else
-                k = 1;                          /* 속 / 가는 선 - 원래 색 */
+                k = 1;                          /* interior / thin line - original color */
 
             buf[4 + y * 16 + x] = (unsigned char)SH(t, c, k);
         }
     }
 }
 
-/* 먼지 색 (테마가 쓰는 16..219 뒤의 빈 칸을 쓴다) */
-#define DUST_C1 244              /* 먼지 - 옅은 회색 */
-#define DUST_C2 245              /* 먼지 - 짙은 회색 */
-#define SCORE_C1 247             /* 떠오르는 점수 - 밝은 노랑 */
-#define SCORE_C2 248             /* 떠오르는 점수 - 사라질 때 */
-#define SPARK_C 246              /* 아이템 반짝임 - 흰색 */
+/* Dust colors (uses free slots after 16..219 used by the themes) */
+#define DUST_C1 244              /* dust - light gray */
+#define DUST_C2 245              /* dust - dark gray */
+#define SCORE_C1 247             /* floating score - bright yellow */
+#define SCORE_C2 248             /* floating score - when fading */
+#define SPARK_C 246              /* item sparkle - white */
 
 static void ShadeSprites(void)
 {
     int t, i;
 
-    SetPaletteEntry(DUST_C1, 48, 48, 48);        /* 밝은 회색 */
-    SetPaletteEntry(DUST_C2, 26, 26, 26);        /* 짙은 회색 */
-    SetPaletteEntry(SCORE_C1, 63, 60, 24);       /* 떠오르는 점수 - 노랑 */
-    SetPaletteEntry(SCORE_C2, 40, 34,  8);       /* 그 점수가 사그라들 때 */
-    SetPaletteEntry(SPARK_C, 63, 63, 63);        /* 반짝임 (흰색) */
-    SetPaletteEntry(SPR_BLACK, 0, 0, 0);         /* 눈동자 - 진짜 검정 */
+    SetPaletteEntry(DUST_C1, 48, 48, 48);        /* light gray */
+    SetPaletteEntry(DUST_C2, 26, 26, 26);        /* dark gray */
+    SetPaletteEntry(SCORE_C1, 63, 60, 24);       /* floating score - yellow */
+    SetPaletteEntry(SCORE_C2, 40, 34,  8);       /* that score as it fades */
+    SetPaletteEntry(SPARK_C, 63, 63, 63);        /* sparkle (white) */
+    SetPaletteEntry(SPR_BLACK, 0, 0, 0);         /* pupils - real black */
 
     for (t = 0; t < TH_N; t++)
         for (i = 0; i < 3; i++)
@@ -412,78 +412,78 @@ static void ShadeSprites(void)
         }
 }
 
-/* [원본에 없던 것] 이 판에 나오는 적 마리 수와, 적 i 의 속도.
-   11판부터는 한 층에 두 마리씩 나온다. */
+/* [Not in original] Number of enemies in this stage, and the speed of enemy i.
+   From stage 11 on, two appear per floor. */
 #define ENEMY_N()   ((stage > 10) ? ENEMY_MAX : 4)
-#define ENEMY_SLOW_NUM 2         /* 두 마리일 때 속도를 2/3 로 늦춘다 */
-#define ENEMY_LOSS     1         /* 원본이 1초마다 빠뜨리던 걸음 한 칸 */
+#define ENEMY_SLOW_NUM 2         /* with two per floor, slow them to 2/3 speed */
+#define ENEMY_LOSS     1         /* the one step per second the original dropped */
 #define ENEMY_SLOW_DEN 3
 
-/* 적 i 의 속도(초당 몇 칸).  짝이 되는 두 마리는 B_ST.DAT 의 같은 값을 쓰되,
-   한 층을 둘이 훑으면 너무 빡빡하므로 조금 느리게 한다. */
+/* Speed of enemy i (cells per second).  A pair uses the same value from B_ST.DAT,
+   but two sweeping one floor is too tight, so they are made a little slower. */
 static int ENEMY_SPEED(int i)
 {
     int v = stage_param[stage * 4 + ((i - 1) & 3) + 1];
-    if (v == 0) return 0;                    /* 그 층엔 적이 없다 */
+    if (v == 0) return 0;                    /* no enemy on that floor */
     if (stage > 10) {
         v = v * ENEMY_SLOW_NUM / ENEMY_SLOW_DEN;
         if (v < 1) v = 1;
     }
-    /* [원본 빠르기에 맞추기] 원본은 1초마다 걸음 하나를 빠뜨려서, 적힌 속도
-       보다 대략 한 칸 느리게 걸었다(속도 2 는 초당 1칸, 속도 5 는 초당 4칸...).
-       걸음을 빠뜨리던 버릇은 고쳤으므로 - 안 고치면 제자리에서 어물거린다 -
-       속도 쪽에서 한 칸을 빼서 눈에 보이던 빠르기를 그대로 지킨다.
-       ENEMY_LOSS 를 0 으로 하면 B_ST.DAT 에 적힌 속도 그대로 달린다. */
+    /* [Matching original speed] The original dropped one step every second, so it
+       walked about one cell slower than the listed speed (speed 2 = 1 cell/s, speed 5 = 4 cells/s...).
+       The step-dropping habit has been fixed - otherwise they dither in place -
+       so one cell is subtracted from the speed to keep the speed seen on screen.
+       Set ENEMY_LOSS to 0 to run at exactly the speed listed in B_ST.DAT. */
     v -= ENEMY_LOSS;
     if (v < 1) v = 1;
     return v;
 }
 
-/* 플레이어가 한 칸 옮기는 데 걸리는 시간(ms).  원본이 그 동작에 쓰는
-   시간(DelayAnimated 두 번 = 약 74ms 등)에 맞춰 두었다.  이 시간 내내
-   픽셀 단위로 미끄러지므로 멈췄다 튀는 느낌이 없다. */
-/* [원본에 없던 것] 상태표시줄 자리.  한글 라벨이 12픽셀이라 새로 잡았다.
-   바닥 타일은 한 칸 중 위 8줄만 쓰므로 y 184 아래는 비어 있다. */
-#define STAGE_MAX  20        /* B_ST.DAT 에 든 스테이지 수 (원본은 10) */
+/* Time (ms) for the player to move one cell.  Matched to the time the original
+   spends on that action (two DelayAnimated calls = about 74ms, etc.).  The sprite
+   slides pixel by pixel the whole time, so there is no stop-and-jump feel. */
+/* [Not in original] Status bar position.  Re-laid out because Korean labels are 12 pixels.
+   Floor tiles use only the top 8 rows of a cell, so below y 184 is empty. */
+#define STAGE_MAX  20        /* number of stages in B_ST.DAT (original: 10) */
 
 #define HUD_Y       186
-/* 화면 가운데에 오도록 잡은 자리.  한글 한 글자 12, 숫자 한 글자 6 픽셀이라
-   전체 폭이 292 이고 양쪽 여백이 14 씩이다. */
-#define HUD_HI_X     14      /* "최고"           14..38   */
-#define HUD_HIN_X    44      /* 하이스코어 6자리 44..80   */
-#define HUD_SC_X     94      /* "점수"           94..118  */
-#define HUD_SCN_X   124      /* 점수 6자리      124..160  */
-#define HUD_TM_X    174      /* "시간"          174..198  */
-#define HUD_TMN_X   204      /* 남은 시간 3자리 204..222  */
-#define HUD_ST_X    236      /* "판"            236..248  */
-#define HUD_STN_X   254      /* 판 번호 2자리   254..266  */
-#define HUD_LIFE_X  280      /* 목숨 아이콘     280..296  */
-#define HUD_LV_X    300      /* 목숨 수         300..306  */
-#define NUM_W         6      /* 숫자 한 글자 폭 */
+/* Positions chosen to center it on screen.  A Korean glyph is 12 pixels and a digit 6,
+   so the total width is 292 with a 14-pixel margin on each side. */
+#define HUD_HI_X     14      /* "best" label    14..38   */
+#define HUD_HIN_X    44      /* high score, 6 digits 44..80   */
+#define HUD_SC_X     94      /* "score" label   94..118  */
+#define HUD_SCN_X   124      /* score, 6 digits 124..160  */
+#define HUD_TM_X    174      /* "time" label   174..198  */
+#define HUD_TMN_X   204      /* time left, 3 digits 204..222  */
+#define HUD_ST_X    236      /* "stage" label  236..248  */
+#define HUD_STN_X   254      /* stage no., 2 digits 254..266  */
+#define HUD_LIFE_X  280      /* lives icon      280..296  */
+#define HUD_LV_X    300      /* lives count     300..306  */
+#define NUM_W         6      /* width of one digit */
 
-#define WALK_MS   88          /* 걷기 : DelayAnimated(0x19) x 2 */
-/* 사다리 한 칸.  원본은 걷기와 똑같다(DelayAnimated(0x19) x 2).
-   느리게 해 보고 싶으면 이 숫자 둘을 같은 비율로 키우면 된다.  다만 느려질수록
-   시범 플레이(D)의 자동 조종이 불리해진다 - 안전 판단이 "오리가 오기까지"와
-   "사다리로 피하기까지"를 견주는 것이라 그렇다.  두 배(0x32/176)까지는
-   DEMO_STUCK_MS 45초 + 길찾기 사다리 값 176 으로 맞추면 20판을 다 깬다. */
+#define WALK_MS   88          /* walk : DelayAnimated(0x19) x 2 */
+/* One ladder cell.  The original is the same as walking (DelayAnimated(0x19) x 2).
+   To try it slower, scale these two numbers by the same ratio.  But the slower it gets,
+   the worse the demo play (D) autopilot does - its safety check compares "time until the duck arrives"
+   with "time to escape by ladder".  Up to double (0x32/176) it still
+   clears all 20 stages if DEMO_STUCK_MS is 45 s and the pathfinding ladder cost is 176. */
 #define CLIMB_DELAY 0x19
 #define CLIMB_MS   88
-#define DIAG_MS   78          /* 대각선 : DelayAnimated(0x25) */
-#define HOP_MS   110          /* 제자리 점프 : DelayAnimated(0x32) */
+#define DIAG_MS   78          /* diagonal : DelayAnimated(0x25) */
+#define HOP_MS   110          /* jump in place : DelayAnimated(0x32) */
 
 #define A_PLAYER    0
 #define A_PLATFORM  (ENEMY_MAX + 1)
-#define A_N         (ENEMY_MAX + 2)   /* 0 플레이어, 1..8 적, 9 발판 */
-#define FP          256L           /* 화면 좌표는 1/256 픽셀 고정소수점 */
+#define A_N         (ENEMY_MAX + 2)   /* 0 player, 1..8 enemies, 9 platform */
+#define FP          256L           /* screen coordinates are 1/256-pixel fixed point */
 
 static struct {
-    int  on;                       /* 보이는가 */
-    int  spr;                      /* 그림 번호 */
-    long x, y;                     /* 지금 그려지는 자리 (x256) */
-    long tx, ty;                   /* 목표 자리 (x256) */
-    long vx, vy;                   /* 초당 픽셀 (x256), 항상 0 이상 */
-    int  ox, oy, drawn;            /* 지난 프레임에 그린 자리 */
+    int  on;                       /* visible? */
+    int  spr;                      /* image number */
+    long x, y;                     /* position currently drawn (x256) */
+    long tx, ty;                   /* target position (x256) */
+    long vx, vy;                   /* pixels per second (x256), always >= 0 */
+    int  ox, oy, drawn;            /* position drawn in the previous frame */
 } act[A_N];
 
 static long render_last_ms = 0;
@@ -508,7 +508,7 @@ static void AcMove(int id, int col, int row, int spr, int ms)
     long dx, dy;
 
     act[id].spr = spr;
-    if (!act[id].on) {                       /* 처음 나타나면 제자리에서 시작 */
+    if (!act[id].on) {                       /* when it first appears, start in place */
         act[id].on = 1;
         act[id].x = tx; act[id].y = ty;
     }
@@ -538,64 +538,64 @@ static void ac_step(long *cur, long tgt, long vel, int dt)
     long s;
     if (d == 0) return;
     s = vel * dt / 1000L;
-    if (s <= 0) { *cur = tgt; return; }      /* 속도 0 이면 그냥 도착시킨다 */
+    if (s <= 0) { *cur = tgt; return; }      /* speed 0: just arrive */
     if (d > 0) { *cur += s; if (*cur > tgt) *cur = tgt; }
     else       { *cur -= s; if (*cur < tgt) *cur = tgt; }
 }
 
-/* ---- 걷는 모습 + 꼬리 흔들기 ---------------------------------------------
-   원본에는 "걷는 자세"(0x0b / 0x0f - 몸을 낮춘 그림)가 그려져 있는데도
-   대각선 점프 때만 잠깐 쓰고 걸을 때는 쓰지 않는다.  그래서 그림이 그대로
-   미끄러지기만 한다.
+/* ---- Walking look + tail wag ---------------------------------------------
+   The original has a "walking pose" drawn (0x0b / 0x0f - a crouched image), yet
+   uses it only briefly in diagonal jumps and not when walking.  So the image just
+   slides along unchanged.
 
-     1) 움직이는 동안 서 있는 자세 <-> 걷는 자세를 90ms 마다 번갈아 쓴다.
-        원래 있던 그림이라 한눈에 걷는 게 보인다.
-     2) 그 위에 꼬리를 살짝 흔든다.  꼬리는 몸 뒤에 붙은 세로로 긴 덩어리라,
-        뿌리(아래)는 그대로 두고 위로 갈수록 좌우로 많이 밀어(shear) 옮긴
-        변형 두 장을 만들어 두고 왼쪽-가운데-오른쪽-가운데로 돌린다
-        (WAG_MS 마다 한 단계 - 초당 두 번쯤 살랑거린다).
-        16x16 상자 안이라 한 픽셀 넘게 밀면 꼬리가 잘리거나 몸에서 떨어져
-        보이므로 폭은 한 픽셀로 둔다.
-        서 있을 때도 흔든다 - 걸을 때만 흔들면 한 걸음이 짧아 눈에 안 띈다.
-   몸통은 한 픽셀도 옮기지 않는다. */
+     1) While moving, alternate standing pose <-> walking pose every 90ms.
+        These are images from the original, so the walking is obvious at a glance.
+     2) On top of that, wag the tail slightly.  The tail is a tall blob behind the body;
+        two variants are made by keeping the root (bottom) fixed and shifting (shear) more
+        toward the top, and they cycle left-middle-right-middle
+        (one step per WAG_MS - about two swishes per second).
+        Inside a 16x16 box, shifting more than one pixel makes the tail look clipped or
+        detached from the body, so the amplitude is one pixel.
+        It wags while standing too - wagging only while walking is not noticeable since a step is short.
+   The body itself is not moved by a single pixel. */
 
-#define TAIL_PH   4                              /* 만들어 둘 변형 장수 */
-#define WAG_MS  120      /* 꼬리 한 단계 (여덟 단계가 한 번 왕복) */
-#define POSE_MS  90      /* 걷는 자세가 바뀌는 간격 (한 걸음에 한 번쯤) */
+#define TAIL_PH   4                              /* number of variants to build */
+#define WAG_MS  120      /* one tail step (eight steps = one round trip) */
+#define POSE_MS  90      /* interval between walking pose changes (about once per step) */
 
-/* 옆모습 꼬리는 뿌리를 축으로 "돌린다".  기울이거나(shear) 밀면 꼬리가
-   몸 앞뒤로 미끄러지는 것처럼 보이는데, 뿌리를 고정하고 통째로 돌리면
-   꼬리 끝이 호를 그려서 좌우로 쓸리는 것처럼 보인다.
-   각도는 1/256 고정소수점 sin/cos 로 준다 (약 -22, -11, +11, +22도). */
+/* The side-view tail is "rotated" about its root.  Tilting (shear) or shifting makes it
+   look like the tail slides back and forth on the body, but rotating it whole about a fixed root
+   makes the tip trace an arc, so it looks like it is sweeping side to side.
+   Angles are given as 1/256 fixed-point sin/cos (about -22, -11, +11, +22 degrees). */
 static const short TAIL_COS[TAIL_PH] = { 237, 251, 251, 237 };
 static const short TAIL_SIN[TAIL_PH] = { -96, -49,  49,  96 };
-/* 사다리(뒤모습)는 그냥 좌우로 민다 */
+/* The ladder pose (back view) is simply shifted left/right */
 static const signed char TAIL_DH[TAIL_PH] = { -1, -1, 1, 1 };
-/* 보여 줄 순서.  -1 은 원본 그대로 */
+/* Display order.  -1 means the original image */
 static const signed char WAG_SEQ[8] = { -1, 1, 0, 1, -1, 2, 3, 2 };
 
-/* base : 원본 그림 번호
-   c0..c1, r0..r1 : 꼬리가 들어 있는 네모
-   tip_right : 꼬리가 오른쪽에 있으면 1 (뿌리 위치와 미는 방향이 뒤집힌다)
-   rot       : 1 이면 뿌리를 축으로 돌린다(옆모습), 0 이면 좌우로 민다(사다리)
+/* base : original image number
+   c0..c1, r0..r1 : rectangle containing the tail
+   tip_right : 1 if the tail is on the right (root position and shift direction are flipped)
+   rot       : 1 = rotate about the root (side view), 0 = shift left/right (ladder)
 
-   사다리 자세는 뒤에서 본 모습이라 화면 좌우가 실제 좌우와 같고, 꼬리도
-   두 다리 사이로 아래로 늘어져 있다.  그래서 그때만 좌우로 민다. */
+   The ladder pose is seen from behind, so screen left/right is the real left/right, and the tail
+   hangs down between the two legs.  So only then is it shifted sideways. */
 #define TAILSRC_N 5
 static const struct {
     unsigned char base, c0, c1, r0, r1, tip_right, rot;
 } TAILSRC[TAILSRC_N] = {
-    { 0x0a, 11, 15,  6, 15, 1, 1 },   /* 왼쪽 보고 서기  - 꼬리는 오른쪽 */
-    { 0x0b, 11, 15,  7, 15, 1, 1 },   /* 왼쪽 걷기        */
-    { 0x0e,  0,  4,  6, 15, 0, 1 },   /* 오른쪽 보고 서기 - 꼬리는 왼쪽  */
-    { 0x0f,  0,  4,  7, 15, 0, 1 },   /* 오른쪽 걷기      */
-    { 0x0d,  6,  9,  8, 15, 1, 0 }    /* 사다리 (뒤에서 본 모습) */
+    { 0x0a, 11, 15,  6, 15, 1, 1 },   /* standing facing left  - tail on the right */
+    { 0x0b, 11, 15,  7, 15, 1, 1 },   /* walking left     */
+    { 0x0e,  0,  4,  6, 15, 0, 1 },   /* standing facing right - tail on the left  */
+    { 0x0f,  0,  4,  7, 15, 0, 1 },   /* walking right    */
+    { 0x0d,  6,  9,  8, 15, 1, 0 }    /* ladder (seen from behind) */
 };
 
-static unsigned char tail_var[43][TAIL_PH];      /* 원본 번호 -> 변형 번호 */
-static int extra_next = NEWFOOD_BASE + NEWFOOD_N;/* 만든 그림이 들어가는 자리 */
+static unsigned char tail_var[43][TAIL_PH];      /* original number -> variant number */
+static int extra_next = NEWFOOD_BASE + NEWFOOD_N;/* slot where built images go */
 
-/* 반올림 나눗셈 (음수도 대칭으로) */
+/* Rounded division (symmetric for negatives too) */
 static int div_round(int num, int den)
 {
     return (num >= 0) ? (num + den / 2) / den : -((-num + den / 2) / den);
@@ -612,7 +612,7 @@ static void MakeTailFrames(void)
         int span = r1 - r0 + 1;
         int sgn  = TAILSRC[t].tip_right ? 1 : -1;
         int rot  = TAILSRC[t].rot;
-        int px   = TAILSRC[t].tip_right ? c0 : c1;   /* 꼬리 뿌리(회전축) */
+        int px   = TAILSRC[t].tip_right ? c0 : c1;   /* tail root (pivot) */
         int py   = r1 - 1;
         unsigned char *src = (unsigned char *)sprite[b];
 
@@ -623,14 +623,14 @@ static void MakeTailFrames(void)
             if (!out) return;
             memcpy(out, src, (size_t)sprite_size);
 
-            /* 1) 꼬리가 있던 자리를 비운다 */
+            /* 1) clear where the tail was */
             for (y = r0; y <= r1; y++)
                 for (x = c0; x <= c1; x++)
                     out[4 + y * 16 + x] = 0;
 
             if (rot) {
-                /* 2a) 뿌리를 축으로 돌린다.  결과 픽셀마다 원래 자리를 거꾸로
-                       찾아오므로 구멍이 생기지 않는다. */
+                /* 2a) rotate about the root.  Each result pixel is traced back to its
+                       source position, so no holes appear. */
                 int co = TAIL_COS[k], si = TAIL_SIN[k] * sgn;
                 for (y = r0 - 3; y <= r1; y++) {
                     for (x = c0 - 3; x <= c1 + 2; x++) {
@@ -645,7 +645,7 @@ static void MakeTailFrames(void)
                     }
                 }
             } else {
-                /* 2b) 뿌리는 그대로, 끝(아래)으로 갈수록 많이 좌우로 민다 */
+                /* 2b) root fixed, shifted further sideways toward the tip (bottom) */
                 for (y = r0; y <= r1; y++) {
                     int dx = div_round(sgn * TAIL_DH[k] * (y - r0 + 1), span);
                     for (x = c0; x <= c1; x++) {
@@ -664,19 +664,19 @@ static void MakeTailFrames(void)
     }
 }
 
-/* ---- 눈 깜빡임 -----------------------------------------------------------
-   너구리 눈은 흰자(색 3) 안에 검은 눈동자가 들어 있는 모양이다.  색칠하기
-   전의 그림에서 위쪽 절반에 있는 흰자 픽셀을 찾아 눈 자리를 알아내고,
-   깜빡일 때 그 자리를 살색으로 덮은 뒤 가운데에 어두운 선 하나를 긋는다.
-   그림을 따로 만들지 않고 찍은 위에 덧그리므로 (걷는 자세 x 꼬리 단계)
-   조합마다 그림을 만들 필요가 없다. */
+/* ---- Eye blink -----------------------------------------------------------
+   The raccoon's eye is a white (color 3) with a black pupil inside.  The white
+   pixels in the upper half of the uncolored image are located to find the eyes,
+   and when blinking that area is covered with skin color and a dark line is drawn across the middle.
+   It is drawn over the already-stamped image instead of being a separate image, so no image
+   is needed for every (walking pose x tail step) combination. */
 
-#define BLINK_PERIOD 3400        /* 이 간격마다 한 번 */
-#define BLINK_LEN     110        /* 감고 있는 시간(ms) */
+#define BLINK_PERIOD 3400        /* once every this many ms */
+#define BLINK_LEN     110        /* time the eyes stay closed (ms) */
 
 static struct { unsigned char on, x0, y0, x1, y1; } eyebox[43];
 
-static void FindEyes(void)       /* ShadeSprites 보다 먼저 불러야 한다 */
+static void FindEyes(void)       /* must be called before ShadeSprites */
 {
     static const unsigned char list[6] = { 0x0a, 0x0b, 0x0c, 0x0e, 0x0f, 0x10 };
     int i, x, y;
@@ -687,7 +687,7 @@ static void FindEyes(void)       /* ShadeSprites 보다 먼저 불러야 한다 
         int x0 = 99, y0 = 99, x1 = -1, y1 = -1;
 
         if (!p) continue;
-        for (y = 0; y < 8; y++) {             /* 얼굴은 위쪽 절반에 있다 */
+        for (y = 0; y < 8; y++) {             /* the face is in the upper half */
             for (x = 0; x < 16; x++) {
                 if (p[4 + y * 16 + x] != 3) continue;
                 if (x < x0) x0 = x;
@@ -696,7 +696,7 @@ static void FindEyes(void)       /* ShadeSprites 보다 먼저 불러야 한다 
                 if (y > y1) y1 = y;
             }
         }
-        if (x1 < 0) continue;                 /* 사다리 자세엔 눈이 안 보인다 */
+        if (x1 < 0) continue;                 /* eyes are not visible in the ladder pose */
         eyebox[b].on = 1;
         eyebox[b].x0 = (unsigned char)x0; eyebox[b].y0 = (unsigned char)y0;
         eyebox[b].x1 = (unsigned char)x1; eyebox[b].y1 = (unsigned char)y1;
@@ -718,7 +718,7 @@ static void DrawClosedEye(int pose, int sx, int sy)
             PutPixel(sx + x, sy + y, (y == mid) ? SH(1, 2, 0) : SH(1, 2, 1));
 }
 
-/* 움직이는 동안: 서 있는 자세 <-> 걷는 자세 (원본에 있는 그림) */
+/* While moving: standing pose <-> walking pose (images from the original) */
 static int WalkPose(int spr, long ms)
 {
     if (!(((ms / POSE_MS) & 1))) return spr;
@@ -729,7 +729,7 @@ static int WalkPose(int spr, long ms)
     return spr;
 }
 
-/* 그 위에 꼬리 한 픽셀 흔들기 */
+/* plus a one-pixel tail wag on top */
 static int TailWag(int spr, long ms)
 {
     int k;
@@ -738,21 +738,21 @@ static int TailWag(int spr, long ms)
     return (k < 0) ? spr : tail_var[spr][k];
 }
 
-/* ---- 적(벌레) 몸 꿈틀거리기 --------------------------------------------
-   적도 그림이 두 장(왼쪽·오른쪽)뿐이라 그냥 미끄러지기만 한다.
-   머리(위 5줄)는 그대로 두고 몸통 줄들을 좌우로 한 픽셀씩 어긋나게 밀어
-   물결이 아래로 흘러가는 변형 네 장을 만들어 두고 번갈아 보여 준다. */
+/* ---- Enemy (worm) body wiggle --------------------------------------------
+   The enemy also has only two images (left, right), so it just slides.
+   The head (top 5 rows) is kept and the body rows are shifted left/right by one pixel each,
+   building four variants in which a wave flows downward; they are shown in turn. */
 
 #define WAVE_PH  4
 static const signed char WAVE_TAB[8] = { 0, 1, 1, 0, 0, -1, -1, 0 };
 static unsigned char wave_var[43][WAVE_PH];
 
-#define WAVE_R0  6                                /* 몸통 시작 줄 */
+#define WAVE_R0  6                                /* first body row */
 #define WAVE_R1 14
 
 static void MakeWaveFrames(void)
 {
-    static const unsigned char base[2] = { 8, 9 };   /* 적 그림 두 장 */
+    static const unsigned char base[2] = { 8, 9 };   /* the two enemy images */
     int t, ph, x, y;
 
     for (t = 0; t < 2; t++) {
@@ -778,23 +778,23 @@ static void MakeWaveFrames(void)
     }
 }
 
-/* ---- 사다리를 오르내릴 때 손발 엇갈리기 ----------------------------------
-   원본은 사다리 자세(0x0d)가 한 장뿐이라, 오르내려도 그림이 그대로 미끄러져
-   올라갈 뿐이었다.  한쪽 손과 그 반대쪽 발을 한 픽셀 들어 올린 그림 두 장을
-   만들어 한 칸 오르내릴 때마다 번갈아 쓴다.  왼손이 올라가면 오른발이,
-   오른손이 올라가면 왼발이 올라가므로 실제로 사다리를 타는 것처럼 보인다.
+/* ---- Alternating arms and legs on ladders ----------------------------------
+   The original has only one ladder pose (0x0d), so climbing just slid the same image
+   up and down.  Two images are made, each with one hand and the opposite foot raised
+   by a pixel, and used alternately each cell climbed.  Left hand up goes with right foot,
+   right hand up with left foot, so it looks like real ladder climbing.
 
-   뒤에서 본 자세라 가운데 세로줄(6~9칸)은 꼬리다 - 거기는 건드리지 않는다.
-       팔  왼쪽 x1..4  / 오른쪽 x11..14   (y9..11)
-       발  왼쪽 x2..5  / 오른쪽 x10..13   (y14..15)
-   꼬리 흔들림(TailWag)이 만든 그림에도 똑같이 만들어 두어야 사다리에서도
-   꼬리가 살랑거린다. */
+   The pose is seen from behind, so the middle vertical strip (columns 6-9) is the tail - left untouched.
+       arms  left x1..4  / right x11..14   (y9..11)
+       feet  left x2..5  / right x10..13   (y14..15)
+   The same must be built for the images made by the tail wag (TailWag) so the tail
+   also swishes on ladders. */
 #define CLIMB_SPR 0x0d
 
 static unsigned char climb_var[128][2];
-static int climb_phase;                      /* 한 칸 갈 때마다 뒤집는다 */
+static int climb_phase;                      /* flipped every cell moved */
 
-/* 그 네모 안을 dy 픽셀만큼 위로 민다 (원래 자리는 비운다) */
+/* Shift that rectangle up by dy pixels (the vacated area is cleared) */
 static void climb_lift(unsigned char *out, const unsigned char *src,
                        int x0, int x1, int y0, int y1, int dy)
 {
@@ -809,8 +809,8 @@ static void climb_lift(unsigned char *out, const unsigned char *src,
         }
 }
 
-/* 팔은 두 픽셀, 발은 한 픽셀.  16픽셀짜리 그림이라 한 픽셀만 움직이면
-   눈에 잘 안 띄는데, 발은 두 픽셀 올리면 몸에서 떨어져 보인다. */
+/* Arms two pixels, feet one pixel.  In a 16-pixel image a one-pixel move is
+   hard to notice, but feet raised two pixels look detached from the body. */
 #define CLIMB_ARM_DY 2
 #define CLIMB_LEG_DY 1
 
@@ -824,11 +824,11 @@ static void climb_make(int b)
         if (!out) return;
         memcpy(out, src, (size_t)sprite_size);
         if (k == 0) {
-            climb_lift(out, src,  1,  4,  9, 11, CLIMB_ARM_DY);  /* 왼손 올리고 */
-            climb_lift(out, src, 10, 13, 14, 15, CLIMB_LEG_DY);  /* 오른발 올린다 */
+            climb_lift(out, src,  1,  4,  9, 11, CLIMB_ARM_DY);  /* raise left hand */
+            climb_lift(out, src, 10, 13, 14, 15, CLIMB_LEG_DY);  /* and right foot */
         } else {
-            climb_lift(out, src, 11, 14,  9, 11, CLIMB_ARM_DY);  /* 오른손 올리고 */
-            climb_lift(out, src,  2,  5, 14, 15, CLIMB_LEG_DY);  /* 왼발 올린다 */
+            climb_lift(out, src, 11, 14,  9, 11, CLIMB_ARM_DY);  /* raise right hand */
+            climb_lift(out, src,  2,  5, 14, 15, CLIMB_LEG_DY);  /* and left foot */
         }
         sprite[extra_next] = out;
         climb_var[b][k] = (unsigned char)extra_next;
@@ -836,7 +836,7 @@ static void climb_make(int b)
     }
 }
 
-/* MakeTailFrames 다음에 불러야 한다 (꼬리 변형까지 같이 만든다) */
+/* Must be called after MakeTailFrames (builds the tail variants as well) */
 static void MakeClimbFrames(void)
 {
     int k;
@@ -857,39 +857,39 @@ static int WaveFrame(int spr, long ms)
     return wave_var[spr][(int)((ms / 90) & 3)];
 }
 
-/* ---- 오른쪽 "지나온 판" 아이콘 --------------------------------------------
-   원본은 16x16 그림을 세로로 한 줄 늘어놓아서 11개밖에 못 올린다.
-   판이 20개가 되었으니 그림을 절반(8x8)으로 줄여 두 줄로 늘어놓는다.
-   2 x 10 = 20개가 y 2..92 안에 들어간다. */
+/* ---- "Stages passed" icons on the right -----------------------------------
+   The original lines up 16x16 images in one vertical column, so only 11 fit.
+   Now that there are 20 stages, the images are halved (8x8) and laid out in two columns.
+   2 x 10 = 20 fit within y 2..92. */
 
 /* ============================================================================
-   [원본에 없던 것]  층마다 다른 발판 색 (256색)
+   [Not in original]  A different platform color per floor (256 colors)
    ----------------------------------------------------------------------------
-   원본 발판은 온통 한 가지 청록이라 두께도 층도 느껴지지 않는다.  256색이니
-   위에서 아래로 12단계 색띠를 하나 만들어 두고, 발판 한 칸(위 8줄)을 그 띠로
-   칠한다 - 윗면은 빛을 받아 희끗하고 아래로 갈수록 짙어져 두툼해 보인다.
-   층마다 띠에서 시작하는 자리를 한 칸씩 내려서, 위층은 밝고 아래층은 묵직하게
-   깔린다.  맨 아래 바닥은 가장 짙어 땅처럼 보인다.
-   왼쪽/위 가장자리는 한 단계 밝게, 오른쪽/아래는 한 단계 어둡게 해서 빛이
-   왼쪽 위에서 오는 것으로 맞춘다 (스프라이트 음영과 같은 규칙).
-   칸 밖(좌우)은 "이어져 있는 것" 으로 치므로 16픽셀마다 세로 줄이 생기지 않는다.
+   The original platforms are all one flat cyan, with no sense of thickness or floor.  With 256 colors,
+   a 12-step top-to-bottom color band is built and one platform cell (top 8 rows) is
+   painted with it - the top catches the light and looks whitish, darkening downward so it looks thick.
+   Each floor starts one step lower in the band, so upper floors are bright and lower ones
+   heavier.  The bottom floor is darkest and looks like ground.
+   Left/top edges are one step brighter and right/bottom one step darker so the light
+   comes from the top left (same rule as the sprite shading).
+   Outside the cell (left/right) counts as "continuing", so no vertical seam appears every 16 pixels.
    ========================================================================== */
 
-#define PLAT_N    18             /* 색띠 단계 수 */
-#define PLAT_H     8             /* 발판 두께 (한 칸 16줄 중 위 8줄) */
-#define PLAT_STEP  2             /* 한 줄 내려갈 때마다 색띠에서 두 칸씩 */
-#define PLAT_LV    4             /* 층 0(위) .. 3(맨 아래 바닥) */
-#define PLAT_T0    2             /* 발판 스프라이트 번호 2..5 */
+#define PLAT_N    18             /* number of steps in the color band */
+#define PLAT_H     8             /* platform thickness (top 8 of a cell's 16 rows) */
+#define PLAT_STEP  2             /* two band steps per row down */
+#define PLAT_LV    4             /* floor 0 (top) .. 3 (bottom ground) */
+#define PLAT_T0    2             /* platform sprite numbers 2..5 */
 #define PLAT_T1    5
-#define PLAT_PH    2             /* 빛줄기 무늬의 마디 = 두 칸(32픽셀) */
+#define PLAT_PH    2             /* period of the light-streak pattern = two cells (32 pixels) */
 
-/* 색띠가 들어앉을 팔레트 칸.  4..15 와 250..255 는 다른 데서 안 쓴다. */
+/* Palette slots for the color band.  4..15 and 250..255 are not used elsewhere. */
 static const unsigned char plat_pal[PLAT_N] = {
     4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 250, 251, 252, 253, 254, 255
 };
 
-/* 원본 청록(21,63,63)을 가운데에 두고 위는 희끗하게 아래는 짙은 청록으로.
-   색 자체는 예전과 같은 청록 계열이라 화면 인상이 바뀌지 않는다. */
+/* Original cyan (21,63,63) in the middle, whitish above and dark cyan below.
+   The colors stay in the same cyan family as before, so the screen's look does not change. */
 static const unsigned char plat_rgb[PLAT_N][3] = {
     {58,63,63}, {47,63,63}, {36,63,63},
     {28,63,63}, {21,63,63}, {20,60,60},
@@ -898,13 +898,13 @@ static const unsigned char plat_rgb[PLAT_N][3] = {
     {12,39,41}, {11,36,38}, {10,33,35},
     { 9,30,32}, { 8,27,29}, { 7,24,26}
 };
-/* 층마다 색띠에서 시작하는 자리 (아래층일수록 짙게).
-   발판은 3 / 6 / 9 행과 맨 아래 바닥에 놓이므로 네 단이면 넉넉하다. */
+/* Where each floor starts in the color band (darker for lower floors).
+   Platforms sit on rows 3 / 6 / 9 and the bottom ground, so four levels are enough. */
 static const unsigned char plat_off[PLAT_LV] = { 0, 1, 2, 3 };
 
 static void *plat_spr[PLAT_LV][PLAT_T1 + 1][PLAT_PH];
 
-/* 행 번호 -> 층 번호.  발판은 3 / 6 / 9 행에 놓이고 맨 아래가 바닥이다. */
+/* row number -> floor number.  Platforms sit on rows 3 / 6 / 9, and the bottom is the ground. */
 static int PlatLevel(int row)
 {
     return (row <= 3) ? 0 : (row <= 6) ? 1 : (row <= 9) ? 2 : 3;
@@ -930,29 +930,29 @@ static void MakePlatFrames(void)
             for (y = 0; y < 16; y++) {
                 for (x = 0; x < 16; x++) {
                     int k, sh, up, dn, lf, rt;
-                    if (!src[4 + y * 16 + x]) continue;      /* 빈 칸은 그대로 */
+                    if (!src[4 + y * 16 + x]) continue;      /* empty pixel: leave as is */
 
                     up = (y > 0)  && !src[4 + (y - 1) * 16 + x];
                     dn = (y < 15) && !src[4 + (y + 1) * 16 + x];
-                    lf = (x > 0)  && !src[4 + y * 16 + (x - 1)];   /* 칸 밖은 이어짐 */
+                    lf = (x > 0)  && !src[4 + y * 16 + (x - 1)];   /* outside the cell continues */
                     rt = (x < 15) && !src[4 + y * 16 + (x + 1)];
 
-                    /* 줄마다 두 단계씩 - 위는 밝고 아래로 갈수록 짙다 */
+                    /* two steps per row - bright at the top, darker downward */
                     k = ((y < PLAT_H) ? y : PLAT_H - 1) * PLAT_STEP;
 
-                    /* 사선으로 스치는 빛 (유리에 비친 것처럼).
-                       화면에서의 가로 자리는 col*16 + x 이고 32 로 나눈 나머지만
-                       쓰므로, 칸 번호의 홀짝(ph)만 알면 된다.  그래서 빛줄기가
-                       칸을 건너서도 끊기지 않고 비스듬히 길게 이어진다.
-                       넓은 줄기 하나와 가는 줄기 하나가 32픽셀마다 짝을 이룬다. */
+                    /* A slanted glint of light (like a reflection on glass).
+                       The on-screen x position is col*16 + x and only its remainder mod 32
+                       is used, so only the parity of the cell number (ph) is needed.  That way the streak
+                       continues diagonally across cells without breaking.
+                       A wide streak and a thin one form a pair every 32 pixels. */
                     sh = (x + y + ph * 16) & 31;
-                    if (sh == 0 || sh == 1) k -= 3;          /* 넓은 빛줄기 */
-                    else if (sh == 2 || sh == 31) k -= 1;    /* 그 가장자리 */
-                    else if (sh == 6) k -= 2;                /* 가는 빛줄기 */
+                    if (sh == 0 || sh == 1) k -= 3;          /* wide streak */
+                    else if (sh == 2 || sh == 31) k -= 1;    /* its edge */
+                    else if (sh == 6) k -= 2;                /* thin streak */
                     else if (sh == 7) k -= 1;
 
-                    if (up || lf) k--;                        /* 위/왼쪽 - 밝게 */
-                    if (dn || rt) k++;                        /* 아래/오른쪽 - 어둡게 */
+                    if (up || lf) k--;                        /* top/left - brighter */
+                    if (dn || rt) k++;                        /* bottom/right - darker */
                     k += plat_off[lv];
                     if (k < 0) k = 0;
                     if (k > PLAT_N - 1) k = PLAT_N - 1;
@@ -965,8 +965,8 @@ static void MakePlatFrames(void)
     }
 }
 
-/* 그 칸에 쓸 발판 그림.  칸 번호의 홀짝으로 빛줄기 무늬가 이어진다.
-   발판이 아니거나 아직 안 만들었으면 원래 것 */
+/* Platform image to use for that cell.  The parity of the cell number keeps the streak pattern continuous.
+   If it is not a platform or not built yet, the original one */
 static void *PlatImage(int tile, int lv, int col)
 {
     if (tile >= PLAT_T0 && tile <= PLAT_T1 && lv >= 0 && lv < PLAT_LV
@@ -976,9 +976,9 @@ static void *PlatImage(int tile, int lv, int col)
 }
 
 #define ICON_W    8
-#define ICON_STEP 9              /* 세로 간격 (그림 8 + 틈 1) */
+#define ICON_STEP 9              /* vertical spacing (image 8 + gap 1) */
 
-static void *icon_small[20];     /* 먹이 그림 20가지의 8x8 판 */
+static void *icon_small[20];     /* 8x8 versions of the 20 food images */
 
 static void MakeSmallIcons(void)
 {
@@ -992,11 +992,11 @@ static void MakeSmallIcons(void)
         if (!src) continue;
         out = (unsigned char *)malloc(4 + ICON_W * ICON_W);
         if (!out) return;
-        out[0] = ICON_W - 1; out[1] = 0;          /* 폭-1 */
-        out[2] = ICON_W - 1; out[3] = 0;          /* 높이-1 */
+        out[0] = ICON_W - 1; out[1] = 0;          /* width-1 */
+        out[2] = ICON_W - 1; out[3] = 0;          /* height-1 */
         for (y = 0; y < ICON_W; y++) {
             for (x = 0; x < ICON_W; x++) {
-                /* 2x2 칸에서 가장 자주 나오는 색을 고른다 (빈 칸은 빼고) */
+                /* pick the most frequent color in the 2x2 block (excluding empty pixels) */
                 int cnt[256], i, best = 0, bn = 0;
                 for (i = 0; i < 256; i++) cnt[i] = 0;
                 for (i = 0; i < 4; i++) {
@@ -1012,21 +1012,21 @@ static void MakeSmallIcons(void)
     }
 }
 
-/* ---- 점프할 때 발밑 먼지 --------------------------------------------------
-   원본에는 없다.  뛰어오를 때와 내려앉을 때 발밑에서 작은 점 몇 개가
-   옆으로 퍼지며 살짝 올라갔다 떨어지고, 곧 어두워지다 사라진다.
-   눈에 거슬리지 않게 점 3개 / 0.19초로 옅게 잡았다 (DUST_PUFF / DUST_LIFE).
-   배경 페이지에는 안 남기고 뒤 버퍼에만 찍으므로 다음 프레임에 저절로 지워진다. */
+/* ---- Dust under the feet when jumping --------------------------------------
+   Not in the original.  On take-off and landing a few small dots under the feet
+   spread sideways, rise a little and fall, then darken and vanish.
+   Kept faint so it isn't distracting: 3 dots / 0.19 s (DUST_PUFF / DUST_LIFE).
+   Drawn only to the back buffer, not the background page, so it erases itself the next frame. */
 
 #define DUST_N     12
-#define DUST_PUFF   5            /* 한 번에 이는 점 개수 */
-#define DUST_LIFE 280            /* 한 점이 살아 있는 시간(ms) */
+#define DUST_PUFF   5            /* dots per puff */
+#define DUST_LIFE 280            /* lifetime of one dot (ms) */
 
 static struct {
     int  on;
     long born;
-    long x, y, vx, vy;           /* 1/256 픽셀, 초당 1/256 픽셀 */
-    long gy;                     /* 바닥 높이 - 이보다 아래로는 안 내려간다 */
+    long x, y, vx, vy;           /* 1/256 pixel, 1/256 pixel per second */
+    long gy;                     /* ground height - never goes below this */
     int  ox, oy, drawn;
 } dust[DUST_N];
 
@@ -1038,12 +1038,12 @@ static int dust_rand(int lo, int hi)
     return lo + (int)((dust_seed >> 16) % (unsigned long)(hi - lo + 1));
 }
 
-/* 발밑에서 먼지를 낸다.  화면 위치가 아니라 칸 좌표로 자리를 잡으므로
-   아직 미끄러지는 중이어도 먼지는 정확히 발판 위에서 인다. */
+/* Raise dust under the feet.  Placed by cell coordinates, not screen position,
+   so the dust rises exactly on the platform even while still sliding. */
 static void SpawnDustN(int col, int row, int puff, int spread)
 {
-    long bx = ((long)(col - 1) * 16 + 8) * FP;   /* 발 가운데 */
-    long by = ((long)(row - 1) * 16 + 15) * FP;  /* 발판 바로 위 */
+    long bx = ((long)(col - 1) * 16 + 8) * FP;   /* center of the feet */
+    long by = ((long)(row - 1) * 16 + 15) * FP;  /* just above the platform */
     int  i, n = 0;
 
     for (i = 0; i < DUST_N && n < puff; i++) {
@@ -1052,7 +1052,7 @@ static void SpawnDustN(int col, int row, int puff, int spread)
         dust[i].born  = TicksMs();
         dust[i].x     = bx + (long)dust_rand(-3, 3) * FP;
         dust[i].y     = by;
-        dust[i].gy    = by;                      /* 이 높이 아래로는 안 간다 */
+        dust[i].gy    = by;                      /* never goes below this height */
         dust[i].vx    = (long)dust_rand(-spread, spread) * FP;
         dust[i].vy    = (long)dust_rand(-30, -10) * FP;
         dust[i].drawn = 0;
@@ -1060,15 +1060,15 @@ static void SpawnDustN(int col, int row, int puff, int spread)
     }
 }
 
-static void SpawnDust(int col, int row)          /* 내려앉을 때 */
+static void SpawnDust(int col, int row)          /* on landing */
 {
     SpawnDustN(col, row, DUST_PUFF, 52);
 }
 
-/* [원본에 없던 것] 뛰어오를 때 발밑에서 차이는 먼지.  내려앉을 때보다
-   점 수를 줄이고 옆으로 더 세게 퍼뜨려, "밟고 찼다" 는 느낌만 남긴다.
-   자리는 화면 좌표가 아니라 뛰기 시작한 칸으로 잡으므로, 몸이 올라간 뒤에도
-   먼지는 발판 위에 그대로 남는다. */
+/* [Not in original] Dust kicked up underfoot on take-off.  Fewer dots than on
+   landing and spread harder sideways, leaving just a "push-off" feel.
+   Placed at the cell where the jump started rather than at screen coordinates, so the dust
+   stays on the platform even after the body has risen. */
 static void SpawnDustKick(int col, int row)
 {
     SpawnDustN(col, row, 3, 74);
@@ -1090,21 +1090,21 @@ static void DustStep(long now, int dt)
         age = now - dust[i].born;
         if (age > DUST_LIFE) { dust[i].on = 0; continue; }
 
-        dust[i].vy += 200L * FP * dt / 1000;         /* 중력 */
+        dust[i].vy += 200L * FP * dt / 1000;         /* gravity */
         dust[i].x  += dust[i].vx * dt / 1000;
         dust[i].y  += dust[i].vy * dt / 1000;
-        if (dust[i].y > dust[i].gy) {                /* 바닥에 내려앉으면 멈춘다 */
+        if (dust[i].y > dust[i].gy) {                /* stop once it lands on the ground */
             dust[i].y  = dust[i].gy;
             dust[i].vy = 0;
         }
 
-        c = (age < DUST_LIFE / 2) ? DUST_C1          /* 밝은 회색으로 시작해 */
-                                  : DUST_C2;         /* 곧 짙어지며 사라진다 */
+        c = (age < DUST_LIFE / 2) ? DUST_C1          /* starts light gray */
+                                  : DUST_C2;         /* then darkens and vanishes */
         x = (int)(dust[i].x / FP);
         y = (int)(dust[i].y / FP);
         dust[i].ox = x; dust[i].oy = y; dust[i].drawn = 1;
         PutPixel(x, y, c);
-        if (age < DUST_LIFE / 2) {                    /* 처음엔 2x2 로 굵게 */
+        if (age < DUST_LIFE / 2) {                    /* thick 2x2 at first */
             PutPixel(x + 1, y,     c);
             PutPixel(x,     y - 1, c);
             PutPixel(x + 1, y - 1, c);
@@ -1112,24 +1112,24 @@ static void DustStep(long now, int dt)
     }
 }
 
-/* ---- 아이템 반짝임 --------------------------------------------------------
-   먹이·보너스 항아리·발판 타일 위에 가끔 흰 점이 반짝 하고 커졌다 사라진다.
-   배경은 그대로 두고 뒤 버퍼에만 찍으므로 다음 프레임에 저절로 지워진다. */
+/* ---- Item sparkle --------------------------------------------------------
+   Every now and then a white dot flashes, grows and vanishes on food, bonus pots and platform tiles.
+   The background is untouched and it is drawn only to the back buffer, so it erases itself the next frame. */
 
-#define SPARK_N      2           /* 동시에 반짝이는 개수 */
-#define SPARK_LIFE 260           /* 한 번 반짝이는 시간(ms) */
-#define SPARK_GAP  380           /* 다음 반짝임까지 쉬는 시간(ms) */
-/* 색 SPARK_C 는 위 팔레트 칸에 잡아 두었다 */
+#define SPARK_N      2           /* number sparkling at once */
+#define SPARK_LIFE 260           /* duration of one sparkle (ms) */
+#define SPARK_GAP  380           /* pause before the next sparkle (ms) */
+/* color SPARK_C is reserved in the palette slots above */
 
 static struct {
     int  on;
     long born;
-    int  x, y;                   /* 화면 좌표 */
+    int  x, y;                   /* screen coordinates */
     int  drawn;
 } spark[SPARK_N];
 static long spark_next[SPARK_N];
 
-/* 지금 화면에 있는 아이템 칸 하나를 고른다 (한 번 훑으며 고르는 저수지 뽑기) */
+/* Pick one item cell currently on screen (reservoir sampling in a single pass) */
 static int PickItemCell(int *px, int *py)
 {
     int c, r, n = 0, cc = 0, rr = 0;
@@ -1170,7 +1170,7 @@ static void SparkStep(long now)
             continue;
         }
         PutPixel(spark[i].x, spark[i].y, SPARK_C);
-        if (age > SPARK_LIFE / 4 && age < SPARK_LIFE * 3 / 4) {   /* 가운데쯤 커진다 */
+        if (age > SPARK_LIFE / 4 && age < SPARK_LIFE * 3 / 4) {   /* grows around the middle */
             PutPixel(spark[i].x - 1, spark[i].y,     SPARK_C);
             PutPixel(spark[i].x + 1, spark[i].y,     SPARK_C);
             PutPixel(spark[i].x,     spark[i].y - 1, SPARK_C);
@@ -1188,21 +1188,21 @@ static void SparkClear(void)
     }
 }
 
-/* ---- 먹으면 점수가 떠오른다 ----------------------------------------------
-   원본에는 없다.  먹은 자리에서 "+100" 이 위로 떠오르며 옅어지다 사라진다.
-   화면 아래 점수판만 바뀌면 무엇이 몇 점인지 눈에 잘 안 들어오는데, 먹은
-   자리에 점수가 뜨면 보너스 항아리(+500/+1000)가 왜 좋은지 바로 보인다.
-   먼지·반짝임과 마찬가지로 배경에는 안 남기고 뒤 버퍼에만 찍는다. */
+/* ---- Score floats up when eating ----------------------------------------------
+   Not in the original.  A "+100" rises from where the food was eaten, fading as it goes.
+   If only the score panel at the bottom changes it is hard to see what is worth how much, but with
+   the score shown at the spot, it's obvious why bonus pots (+500/+1000) are good.
+   Like dust and sparkles, it is drawn only to the back buffer, never left on the background. */
 
-#define SCORE_N      4           /* 동시에 떠 있을 수 있는 개수 */
-#define SCORE_LIFE 800           /* 떠 있는 시간(ms) */
-#define SCORE_RISE  18           /* 그동안 올라가는 높이(픽셀) */
+#define SCORE_N      4           /* how many can float at once */
+#define SCORE_LIFE 800           /* time it stays up (ms) */
+#define SCORE_RISE  18           /* height it rises meanwhile (pixels) */
 
 static struct {
     int  on;
     long born;
-    int  x, y;                   /* 뜨기 시작하는 자리 (글자 가운데 위) */
-    int  ox, oy, ow, drawn;      /* 지난 프레임에 그린 자리 */
+    int  x, y;                   /* start position (top center of the text) */
+    int  ox, oy, ow, drawn;      /* position drawn in the previous frame */
     char s[8];
 } spop[SCORE_N];
 
@@ -1212,7 +1212,7 @@ static void ScoreClear(void)
     for (i = 0; i < SCORE_N; i++) { spop[i].on = 0; spop[i].drawn = 0; }
 }
 
-/* 그 칸에서 점수를 띄운다 */
+/* Float a score from that cell */
 static void SpawnScore(int col, int row, int value)
 {
     int i, pick = 0;
@@ -1223,7 +1223,7 @@ static void SpawnScore(int col, int row, int value)
     }
     spop[pick].on   = 1;
     spop[pick].born = TicksMs();
-    spop[pick].x    = (col - 1) * 16 + 8;        /* 칸 가운데 */
+    spop[pick].x    = (col - 1) * 16 + 8;        /* center of the cell */
     spop[pick].y    = (row - 1) * 16 + 2;
     sprintf(spop[pick].s, "+%d", value);
     spop[pick].drawn = 0;
@@ -1242,13 +1242,13 @@ static void ScoreStep(long now)
         y = spop[i].y - (int)(age * SCORE_RISE / SCORE_LIFE);
         if (y < 0) y = 0;
         w = TextWidth(spop[i].s);
-        /* 화면 밖으로 잘리지 않게 한다 (맨 왼쪽/오른쪽 칸에서 먹었을 때) */
+        /* keep it from being clipped off screen (when eaten in the leftmost/rightmost cell) */
         if (spop[i].x - w / 2 < 1)        spop[i].x = w / 2 + 1;
         if (spop[i].x + w / 2 > 318)      spop[i].x = 318 - w / 2;
 
-        /* 마지막 1/3 동안은 어두워지며 사라진다 */
+        /* darkens and vanishes over the last third */
         SetColor(age * 3 < SCORE_LIFE * 2 ? SCORE_C1 : SCORE_C2);
-        SetTextJustify(1, 2);                    /* 가운데 맞춤 */
+        SetTextJustify(1, 2);                    /* centered */
         OutTextXY(spop[i].x, y, spop[i].s);
         SetTextJustify(0, 2);
         SetColor(3);
@@ -1260,14 +1260,14 @@ static void ScoreStep(long now)
     }
 }
 
-/* 한 프레임: 지난 자국 지우기 -> 조금 이동 -> 다시 찍기 -> 화면으로 */
+/* One frame: erase last marks -> move a little -> draw again -> to the screen */
 static void RenderFrame(void)
 {
     long now = TicksMs();
     int  dt  = (int)(now - render_last_ms);
     int  i;
 
-    if (dt < 0 || dt > 200) dt = 16;         /* 멈췄다 다시 돌기 시작한 경우 */
+    if (dt < 0 || dt > 200) dt = 16;         /* resuming after a pause */
     render_last_ms = now;
 
     for (i = 0; i < A_N; i++)
@@ -1297,37 +1297,37 @@ static void RenderFrame(void)
         ac_step(&act[i].y, act[i].ty, act[i].vy, dt);
     }
 
-    GfxStatic(0);                            /* 움직이는 것은 배경에 안 남긴다 */
-    for (i = A_N - 1; i >= 0; i--) {         /* 플레이어(0)를 맨 나중에 = 맨 위 */
+    GfxStatic(0);                            /* moving things are not left on the background */
+    for (i = A_N - 1; i >= 0; i--) {         /* player (0) last = on top */
         int spr, pose;
         if (!act[i].on) continue;
         spr = pose = act[i].spr;
-        /* 너구리: 움직이면 걷는 자세를 섞고, 꼬리는 늘 살랑거린다 */
+        /* raccoon: mix in the walking pose when moving; the tail always swishes */
         if (i == A_PLAYER) {
             if (act[i].x != act[i].tx || act[i].y != act[i].ty)
                 spr = WalkPose(spr, now);
-            pose = spr;                          /* 눈 자리는 자세로 찾는다 */
+            pose = spr;                          /* eye position is found by pose */
             spr  = TailWag(spr, now);
-            if (pose == CLIMB_SPR) spr = ClimbPose(spr);   /* 사다리 손발 */
+            if (pose == CLIMB_SPR) spr = ClimbPose(spr);   /* ladder arms/legs */
         }
-        else if (i >= 1 && i <= ENEMY_MAX)       /* 적은 늘 몸을 꿈틀거린다 */
+        else if (i >= 1 && i <= ENEMY_MAX)       /* enemies always wiggle */
             spr = WaveFrame(spr, now + i * 53);
         act[i].ox = (int)(act[i].x / FP);
         act[i].oy = (int)(act[i].y / FP);
         PutImage(act[i].ox, act[i].oy, sprite[spr], TransPut);
-        if (i == A_PLAYER && EyesShut(now))      /* 가끔 눈을 깜빡인다 */
+        if (i == A_PLAYER && EyesShut(now))      /* blinks now and then */
             DrawClosedEye(pose, act[i].ox, act[i].oy);
         act[i].drawn = 1;
     }
-    DustStep(now, dt);                       /* 발밑 먼지 */
-    SparkStep(now);                          /* 아이템 반짝임 */
-    ScoreStep(now);                          /* 떠오르는 점수 */
+    DustStep(now, dt);                       /* dust underfoot */
+    SparkStep(now);                          /* item sparkle */
+    ScoreStep(now);                          /* floating score */
     GfxStatic(1);
 
     GfxFlip();
 }
 
-/* 검증용 훅 (테스트 하네스에서 부를 수 있게) */
+/* Hook for verification (so the test harness can call it) */
 void SmoothRenderHook(void) { RenderFrame(); }
 void SmoothScoreHook(int col, int row, int v) { SpawnScore(col, row, v); }
 int  SmoothClimbHook(int k) { climb_phase = k; return ClimbPose(CLIMB_SPR); }
@@ -1337,20 +1337,20 @@ void SmoothShadeHook(void)  { FindEyes(); ShadeSprites(); MakeTailFrames();
                               MakeSmallIcons(); MakePlatFrames(); }
 
 
-/* Delay 하는 동안에도 화면을 계속 갱신한다 */
+/* Keep updating the screen during Delay too */
 static void DelayFrames(int ms)
 {
     long end = TicksMs() + ms;
     do {
-        FrameSync(120);                      /* 수직귀선이 안 잡히는 경우의 상한 */
+        FrameSync(120);                      /* upper limit when vertical retrace can't be caught */
         RenderFrame();
     } while (TicksMs() < end);
 }
 
 
 void LoadSprites(void);
-void LoadExtraSprites(void);      /* [원본에 없던 것] 새 먹이 그림 */
-int  FoodTile(int st);            /* [원본에 없던 것] 판별 먹이 타일 번호 */
+void LoadExtraSprites(void);      /* [Not in original] new food images */
+int  FoodTile(int st);            /* [Not in original] per-stage food tile number */
 void LoadStageData(void);
 int  GridToPixel(int idx);
 void DrawTile(int col, int row, int img);
@@ -1380,8 +1380,8 @@ void RestartStage(void);
 void HandleDeath(void);
 void StageClear(void);
 void GameLoop(void);
-/* [원본에 없던 것] */
-static void UpdateHiScore(void);   /* 점수가 최고 기록을 넘으면 위 칸도 바꾼다 */
+/* [Not in original] */
+static void UpdateHiScore(void);   /* when the score beats the high score, update the top field too */
 static void PauseScreen(void);
 static void SoundToggle(void);
 static int  ContinueScreen(void);
@@ -1395,91 +1395,91 @@ void ResetGame(void);
 void GameOverScreen(void);
 
 /* ===========================================================================
-   아래는 원본 어셈블리에서 옮긴 함수 본문이다
+   Below are the function bodies translated from the original assembly
    Turbo Pascal 16bit real mode -> C
    ---------------------------------------------------------------------------
-   런타임 헬퍼 식별 (seg 0x60d):
+   Runtime helpers identified (seg 0x60d):
      0xcc8 = @Assign(f, name)      0xd38 = @Reset(f)       0xd91 = @Close(f)
-     0x1059= @ReadChar  (파일포인터를 스택에 남긴 채 문자 1개 반환, AL)
-     0x111a= @ReadInt   (정수 1개 반환, AX)
-     0x1033= @ReadEnd   (Read 문 종료 - 스택의 파일포인터 정리)
-     0xfeb = @ReadLnEnd (Readln 문 종료 - 줄 끝까지 건너뛰고 정리)
+     0x1059= @ReadChar  (returns 1 char in AL, leaving the file pointer on the stack)
+     0x111a= @ReadInt   (returns 1 integer in AX)
+     0x1033= @ReadEnd   (end of a Read statement - pops the file pointer off the stack)
+     0xfeb = @ReadLnEnd (end of a Readln statement - skips to end of line and cleans up)
      0x329 = @GetMem(p, size)
    BGI (seg 0x2d3):
-     0xb28 ClearDevice  0xbf3 SetLineStyle?(3인자)  0xc2f Rectangle/Bar(4인자)
+     0xb28 ClearDevice  0xbf3 SetLineStyle?(3 args)  0xc2f Rectangle/Bar(4 args)
      0xe00 ImageSize    0xe34 PutImage  0x1756 OutTextXY
      0x1828 PutPixel    0x183f GetImage
-   @StackCheck(0x244) / @IOCheck(0x20e) 는 컴파일러 삽입 코드이므로 생략.
+   @StackCheck(0x244) / @IOCheck(0x20e) are compiler-inserted code, so they are omitted.
    =========================================================================== */
 
-/* [원본 버그 수정]  16X16.DAT 의 그림 사이 구분줄은 앞쪽에서는 빈 줄이지만
-   뒤쪽에서는 "[ 16 * 16 ] : b1.dat" 같은 이름줄이고, 그 위치도 그림 뒤에서
-   그림 앞으로 바뀐다.  원본은 무조건 한 줄만 건너뛰어서 23번째 그림부터
-   한 줄씩 밀렸고, 그 결과 항아리·떨어지는 너구리 같은 그림 위에 엉뚱한
-   줄이 한 줄 붙고 맨 아랫줄이 잘렸다.
-   여기서는 자료 줄(첫 글자가 . 1 2 3)이 나올 때까지 건너뛴다. */
+/* [Original bug fix]  In 16X16.DAT the separator between images is a blank line in
+   the first part, but later it is a name line like "[ 16 * 16 ] : b1.dat", and it moves
+   from after the image to before it.  The original always skipped exactly one line, so
+   from the 23rd image on everything was off by one line; as a result images such as
+   the jar and the falling raccoon got a stray line on top and lost their bottom line.
+   Here we skip until a data line (first char is . 1 2 3) appears. */
 static void SkipToDotData(FILE_T *f)
 {
     for (;;) {
         char c = PeekChar(f);
         if (c == '.' || (c >= '1' && c <= '3')) return;
-        if (c == 26) return;                 /* 파일 끝 */
+        if (c == 26) return;                 /* end of file */
         Readln(f);
     }
 }
 
 
-/* LoadSprites  (원래 오프셋 0x000A)
-   역할: "16X16.DAT" 텍스트 파일에서 16x16 도트 그림 42장을 읽어 화면에 찍고
-         GetImage 로 스프라이트 버퍼 sprite[1..42] 에 캡처한다. */
+/* LoadSprites  (original offset 0x000A)
+   Role: reads 42 16x16 dot images from the "16X16.DAT" text file, draws them on screen
+         and captures them with GetImage into the sprite buffers sprite[1..42]. */
 void LoadSprites(void)
 {
     int  i, j, k;          /* [bp-0xe], [bp-8], [bp-6] */
-    int  color = 0;        /* [bp-4]  : 매칭되는 문자가 없으면 이전 값 유지 */
+    int  color = 0;        /* [bp-4]  : keeps the previous value if no character matches */
     int  px = 0, py = 0;   /* [bp-0xa], [bp-0xc] */
     char ch;               /* [bp-1] */
-    char sep;              /* [bp-2] : 문자 사이의 구분자(공백) - 읽고 버린다 */
+    char sep;              /* [bp-2] : separator (space) between chars - read and discarded */
 
     Assign(&file_sprites, "16X16.DAT");
     Reset(&file_sprites);
-    Readln(&file_sprites);                       /* 첫 줄(헤더/공백) 건너뜀 */
+    Readln(&file_sprites);                       /* skip first line (header/blank) */
 
-    sprite_size = ImageSize(1, 1, 16, 16);      /* 16x16 이미지 1장 크기 */
+    sprite_size = ImageSize(1, 1, 16, 16);      /* size of one 16x16 image */
 
-    for (i = 1; ; i++) {                   /* 그림 42장 */
+    for (i = 1; ; i++) {                   /* 42 images */
 
-        SkipToDotData(&file_sprites);      /* [원본 버그 수정] 구분줄/이름줄 건너뛰기 */
+        SkipToDotData(&file_sprites);      /* [original bug fix] skip separator/name lines */
 
-        for (j = 1; ; j++) {               /* 세로 16줄 */
-            for (k = 1; ; k++) {           /* 가로 16점 */
+        for (j = 1; ; j++) {               /* 16 rows */
+            for (k = 1; ; k++) {           /* 16 dots across */
 
                 if (k == 16) {
-                    /* 줄의 마지막 점: 읽고 줄바꿈까지 소비 */
+                    /* last dot of the row: read it and consume up to the newline */
                     ch = ReadChar(&file_sprites);
                     Readln(&file_sprites);
                 } else {
-                    /* 점 하나 + 뒤따르는 구분자(공백) */
+                    /* one dot + the following separator (space) */
                     ch = ReadChar(&file_sprites);
                     sep = ReadChar(&file_sprites);
                     (void)sep;
                 }
 
-                /* 문자 -> CGA 색상번호 */
+                /* char -> CGA color number */
                 if (ch == '.')      color = 0;
                 else if (ch == '1') color = 1;
                 else if (ch == '2') color = 2;
                 else if (ch == '3') color = 3;
 
-                /* 42장을 화면에 3줄로 배치: 1~17번은 y=0, 18~34번은 y+20,
-                   35~42번은 y+40 위치에 16픽셀 간격으로 그린다. */
-                if (i >= 0x12) {                   /* 18 이상 */
+                /* Lay out the 42 images in 3 rows on screen: #1-17 at y=0, #18-34 at y+20,
+                   #35-42 at y+40, spaced 16 pixels apart. */
+                if (i >= 0x12) {                   /* 18 or more */
                     px = ((i - 0x12) << 4) + k;
                     py = j + 0x14;                 /* +20 */
                 } else {
                     px = ((i - 1) << 4) + k;
                     py = j;
                 }
-                if (i >= 0x23) {                   /* 35 이상 (윗줄 덮어씀) */
+                if (i >= 0x23) {                   /* 35 or more (overwrites the row above) */
                     px = ((i - 0x23) << 4) + k;
                     py = j + 0x28;                 /* +40 */
                 }
@@ -1491,25 +1491,25 @@ void LoadSprites(void)
             if (j == 16) break;
         }
 
-        /* (원본은 여기서 Readln 으로 구분줄 한 줄을 건너뛰었다.
-            위의 SkipToDotData 가 그 일을 대신한다) */
+        /* (The original skipped one separator line here with Readln.
+            SkipToDotData above does that job instead) */
 
-        /* 방금 그린 16x16 영역을 스프라이트로 저장 */
+        /* save the 16x16 area just drawn as a sprite */
         GetMem(&sprite[i], sprite_size);
         GetImage(px - 15, py - 15, px, py, sprite[i]);
 
-        if (i == 0x2a) break;              /* 42장 완료 */
+        if (i == 0x2a) break;              /* all 42 done */
     }
 
     Close(&file_sprites);
 }
 
 
-/* [원본에 없던 것] LoadExtraSprites
-   역할: "16X16B.DAT" 에서 11~20판에 쓰는 새 먹이 그림 10장을 읽어
-         sprite[43..52] 에 넣는다.  16X16.DAT 과 같은 글자 그림 형식이다.
-         파일이 없으면 아무 일도 하지 않고, 게임은 예전처럼 원본 먹이
-         10가지를 11판부터 다시 돌려 쓴다. */
+/* [Not in original] LoadExtraSprites
+   Role: read the 10 new food images for stages 11-20 from "16X16B.DAT"
+         into sprite[43..52].  Same text-art format as 16X16.DAT.
+         If the file is missing it does nothing, and the game reuses the original
+         10 foods from stage 11 on as before. */
 void LoadExtraSprites(void)
 {
     FILE_T f;
@@ -1521,20 +1521,20 @@ void LoadExtraSprites(void)
 
     Assign(&f, "16X16B.DAT");
     if (!ResetTry(&f))
-        return;                                 /* 없으면 조용히 넘어간다 */
+        return;                                 /* missing: skip silently */
 
     for (i = 0; i < NEWFOOD_N; i++) {
 
-        SkipToDotData(&f);                      /* 이름줄/빈줄 건너뛰기 */
+        SkipToDotData(&f);                      /* skip name/blank lines */
 
         GetMem((void **)&buf, sprite_size);
-        buf[0] = 15; buf[1] = 0;                /* 폭 - 1  (16비트) */
-        buf[2] = 15; buf[3] = 0;                /* 높이 - 1 */
+        buf[0] = 15; buf[1] = 0;                /* width - 1  (16-bit) */
+        buf[2] = 15; buf[3] = 0;                /* height - 1 */
 
         for (j = 0; j < 16; j++) {
             for (k = 0; k < 16; k++) {
                 ch = ReadChar(&f);
-                if (k < 15) ReadChar(&f);       /* 점 사이의 빈칸 */
+                if (k < 15) ReadChar(&f);       /* space between dots */
                 else        Readln(&f);
                 if      (ch == '1') color = 1;
                 else if (ch == '2') color = 2;
@@ -1551,9 +1551,9 @@ void LoadExtraSprites(void)
 }
 
 
-/* [원본에 없던 것] 그 판의 먹이 그림 번호.
-   원본은 그림이 10가지뿐이라 11판부터 다시 돌려 썼다.  16X16B.DAT 이 있으면
-   11~20판은 새 그림 10가지를 쓴다. */
+/* [Not in original] Food image number for that stage.
+   The original had only 10 images and reused them from stage 11.  If 16X16B.DAT exists,
+   stages 11-20 use the 10 new images. */
 int FoodTile(int st)
 {
     if (new_food_ok && st >= 11 && st <= STAGE_MAX)
@@ -1562,48 +1562,48 @@ int FoodTile(int st)
 }
 
 
-/* LoadStageData  (원래 오프셋 0x01DC)
-   역할: "B_ST.DAT" 에서 스테이지 1~10 의 맵(11행 x 20열 타일)과 파라미터를 읽어들인다. */
+/* LoadStageData  (original offset 0x01DC)
+   Role: reads the maps (11 rows x 20 columns of tiles) and parameters of stages 1-10 from "B_ST.DAT". */
 void LoadStageData(void)
 {
-    int  row;      /* [bp-4]  : 행(row) 1..11 - 파일의 한 줄에 대응 */
-    int  col;      /* [bp-2]  : 열(col) 1..20 - 한 줄 안의 글자 위치 */
-    int  m;        /* [bp-6]  : 파라미터 인덱스 1..4 */
-    int  v;        /* [bp-0xa]: 타일 코드 */
+    int  row;      /* [bp-4]  : row 1..11 - one line of the file */
+    int  col;      /* [bp-2]  : column 1..20 - character position within a line */
+    int  m;        /* [bp-6]  : parameter index 1..4 */
+    int  v;        /* [bp-0xa]: tile code */
     char ch;       /* [bp-7]  */
 
     Assign(&file_stages, "B_ST.DAT");
     Reset(&file_stages);
 
-    for (stage = 1; ; stage++) {          /* 스테이지 1..10 */
+    for (stage = 1; ; stage++) {          /* stages 1..10 */
 
-        Readln(&file_stages);                    /* 스테이지 구분 줄 건너뜀 */
+        Readln(&file_stages);                    /* skip the stage separator line */
 
-        for (row = 1; ; row++) {            /* 행 1..11 (파일의 11줄) */
-            for (col = 1; ; col++) {        /* 열 1..20 (한 줄에 20글자) */
+        for (row = 1; ; row++) {            /* rows 1..11 (11 lines of the file) */
+            for (col = 1; ; col++) {        /* columns 1..20 (20 chars per line) */
 
                 if (col == 0x14) {
-                    ch = ReadChar(&file_stages); /* 줄의 마지막 글자 + 줄바꿈 */
+                    ch = ReadChar(&file_stages); /* last char of the line + newline */
                     Readln(&file_stages);
                 } else {
                     ch = ReadChar(&file_stages);
                 }
 
-                /* 문자 -> 타일(스프라이트 번호) 변환 */
+                /* char -> tile (sprite number) conversion */
                 if (ch == '.')
-                    v = 1;                              /* 빈칸 */
+                    v = 1;                              /* empty */
                 else
                     v = (unsigned char)ch - '0';        /* '0'~'9' */
 
                 if (ch == '#')
-                    v = FoodTile(stage);           /* 그 판의 먹이 그림
-                                                      (원본: food_tile+stage-1) */
+                    v = FoodTile(stage);           /* food image for that stage
+                                                      (original: food_tile+stage-1) */
 
                 if (ch == 'a')      v = 0x1c;           /* 28 */
                 else if (ch == 'b') v = 0x1d;           /* 29 */
                 else if (ch == 'c') v = 0x1e;           /* 30 */
 
-                /* 현재 맵과 원본 맵 양쪽에 기록 */
+                /* write to both the current map and the original map */
                 map_cur[stage * 240 + col * 12 + row] = v;
                 map_orig[stage * 240 + col * 12 + row] = v;
 
@@ -1612,18 +1612,18 @@ void LoadStageData(void)
             if (row == 0xb) break;
         }
 
-        /* 스테이지 파라미터 4개 (정수) */
+        /* 4 stage parameters (integers) */
         for (m = 1; ; m++) {
             stage_param[stage * 4 + m] = ReadInt(&file_stages);
             if (m == 4) break;
         }
 
-        /* 다섯 번째 정수 + 줄바꿈, 그리고 그 사본 */
+        /* fifth integer + newline, and its copy */
         food_left[stage] = ReadInt(&file_stages);
         Readln(&file_stages);
         food_total[stage] = food_left[stage];
 
-        /* 모든 열의 12번째 행(맵 맨 아래)은 항상 3번 타일(바닥)로 채움 */
+        /* row 12 of every column (bottom of the map) is always filled with tile 3 (floor) */
         for (col = 1; ; col++) {
             map_cur[stage * 240 + col * 12 + 12] = 3;
             if (col == 0x14) break;
@@ -1636,9 +1636,9 @@ void LoadStageData(void)
 }
 
 
-/* GridToPixel  (원래 오프셋 0x03CC)
-   역할: 타일 격자 좌표(1부터 시작)를 픽셀 좌표로 변환한다. ((idx-1)*16) */
-int GridToPixel(int idx)          /* [bp+4] = 유일한 인자 (near call, ret 2) */
+/* GridToPixel  (original offset 0x03CC)
+   Role: converts a tile grid coordinate (1-based) to a pixel coordinate. ((idx-1)*16) */
+int GridToPixel(int idx)          /* [bp+4] = the only argument (near call, ret 2) */
 {
     int px;                     /* [bp-2] */
 
@@ -1647,8 +1647,8 @@ int GridToPixel(int idx)          /* [bp+4] = 유일한 인자 (near call, ret 2
 }
 
 
-/* DrawTile  (원래 오프셋 0x03EF)
-   역할: 격자 좌표 (col,row) 위치에 img 번 스프라이트를 그린다. */
+/* DrawTile  (original offset 0x03EF)
+   Role: draws sprite number img at grid position (col,row). */
 void DrawTile(int col, int row, int img)   /* [bp+8], [bp+6], [bp+4] (ret 6) */
 {
     int x;      /* [bp-2] */
@@ -1661,34 +1661,34 @@ void DrawTile(int col, int row, int img)   /* [bp+8], [bp+6], [bp+4] (ret 6) */
 }
 
 
-/* DrawTitleRow  (원래 오프셋 0x0430)
-   역할: 화면 아래쪽(y=130)에 img 번 스프라이트를 32픽셀 간격으로 10개 나란히 그린다.
-         (타이틀 화면의 캐릭터 행렬 / 하단 표시줄) */
-void DrawTitleRow(int img)         /* [bp+4] = 유일한 인자 (ret 2) */
+/* DrawTitleRow  (original offset 0x0430)
+   Role: draws sprite number img 10 times in a row, 32 pixels apart, near the bottom of the screen (y=130).
+         (character row on the title screen / bottom bar) */
+void DrawTitleRow(int img)         /* [bp+4] = the only argument (ret 2) */
 {
-    int y = 0x92;               /* [bp-4] : 146 (원본은 0x82=130 - 한글판에서
-                                   위에 문구를 넣으려고 내렸다) */
+    int y = 0x92;               /* [bp-4] : 146 (original 0x82=130 - lowered in the Korean
+                                   edition to fit text above) */
     int i;                      /* [bp-2] */
     int x;
 
     for (i = 0; ; i++) {
         x = ((i << 4) << 1) + 8;            /* i*32 + 8 */
         PutImage(x, y, sprite[img], 0);
-        if (i == 9) break;                  /* 10개 */
+        if (i == 9) break;                  /* 10 of them */
     }
 }
 
 
-/* [한글판] 첫 화면 제목 양옆에서 춤추는 너구리 둘.
-   예전의 열 마리 줄(DrawTitleRow)을 대신한다.  제목이 세 배로 커졌으니
-   너구리도 두 배로 키워 찍는다 (빈 칸은 검정으로 덮어 앞 자세를 지운다). */
+/* [Korean edition] Two raccoons dancing on either side of the title screen heading.
+   Replaces the old row of ten (DrawTitleRow).  The title is now three times as big, so
+   the raccoons are drawn twice as big (empty pixels are covered with black to erase the previous pose). */
 #define TT_MASC_Y  20
 static void PutImage2x(int x, int y, int img)
 {
     const unsigned char *p = (const unsigned char *)sprite[img];
     int sx, sy;
     if (!p) return;
-    p += 4;                                   /* 앞 4바이트는 폭/높이 */
+    p += 4;                                   /* first 4 bytes are width/height */
     for (sy = 0; sy < 16; sy++)
         for (sx = 0; sx < 16; sx++) {
             int c = p[sy * 16 + sx];
@@ -1708,12 +1708,12 @@ static void DrawTitleMascots(int img)
 }
 
 
-/* TitleScreen  (원래 오프셋 0x0500)
-   역할: 타이틀/인트로 화면 - 제목·제작자·조작키를 출력하고 캐릭터를 좌우로
-         움직이며 멜로디를 연주한 뒤 키 입력을 기다린다(Esc 면 종료 플래그). */
+/* TitleScreen  (original offset 0x0500)
+   Role: title/intro screen - prints the title, author and controls, moves the characters
+         left and right while playing a melody, then waits for a key (Esc sets the quit flag). */
 int TitleScreen(void)
 {
-    /* 연주할 멜로디: (주파수, 지속시간ms) */
+    /* melody to play: (frequency, duration ms) */
     static const struct { int hz; int ms; } melody[11] = {
         { 0x20b, 400 },   /* 523Hz  C  */
         { 0x293, 400 },   /* 659Hz  E  */
@@ -1727,37 +1727,37 @@ int TitleScreen(void)
         { 0x417, 400 },   /* 1047Hz C  */
         { 0x20b, 200 }    /* 523Hz  C  */
     };
-    int t;      /* [bp-2] : 현재 표시중인 스프라이트 번호(10 <-> 14 를 오감) */
+    int t;      /* [bp-2] : sprite number currently shown (alternates 10 <-> 14) */
     int n;
-    int vgm_title;              /* [원본에 없던 것] 애드립 곡이 울리고 있나 */
+    int vgm_title;              /* [Not in original] is the AdLib tune playing? */
 
     AcReset();
     ClearDevice();
 
-    /* [한글판 - 새로 꾸민 화면]
-       예전에는 글이 여덟 줄로 빽빽하고 너구리가 열 마리 줄지어 있어 어수선했다.
-       큰 제목 / 얇은 가로줄 / 두 칸으로 나눈 조작법 / 작게 내린 만든이 순으로
-       층을 나누고, 너구리는 제목 양옆에 둘만 남겼다. */
+    /* [Korean edition - redesigned screen]
+       It used to be cluttered, with eight dense lines of text and a row of ten raccoons.
+       Now it is layered as big title / thin rule / controls in two columns / small credits,
+       and only two raccoons remain, one on each side of the title. */
     SetLineStyle(0, 3, 1);
-    SetColor(SH(0, 1, 0));                          /* 은은한 청록 */
+    SetColor(SH(0, 1, 0));                          /* subdued cyan */
     Rectangle(4, 4, 315, 195);
 
     SetTextJustify(1, 2);
 
-    /* 제목 - 너구리 빛깔로 크게, 뒤에 그림자 한 겹 */
+    /* title - large, in raccoon colors, with one layer of shadow behind */
     SetColor(SH(1, 1, 0));
     OutTextScaled(163, 21, "봉 봉", 3);
     SetColor(SH(1, 2, 3));
     OutTextScaled(160, 18, "봉 봉", 3);
 
-    SetColor(SH(1, 3, 2));                          /* 크림색 */
+    SetColor(SH(1, 3, 2));                          /* cream */
     OutTextXY(160, 60, "VGA 한글판");
 
     SetColor(SH(0, 1, 0));
     Line(70, 80, 250, 80);
     Line(70, 144, 250, 144);
 
-    /* 조작법 - 키는 오른쪽 맞춤, 뜻은 왼쪽 맞춤으로 두 칸을 만든다 */
+    /* controls - two columns: keys right-aligned, meanings left-aligned */
     for (n = 0; n < 3; n++) {
         static const char *kl[3] = { "화살표", "P", "D" };
         static const char *ll[3] = { "움직이기", "멈춤", "시범 보기" };
@@ -1775,20 +1775,20 @@ int TitleScreen(void)
         OutTextXY(230, y, lr[n]);
     }
 
-    /* 만든이 - 작고 어둑하게 맨 아래 (발판 색띠 가운데쯤 - 읽히되 앞에 안 나선다) */
+    /* credits - small and dim at the very bottom (mid platform color band - readable but not prominent) */
     SetTextJustify(1, 2);
     SetColor(plat_pal[7]);
     OutTextXY(160, 150, "최초 만든이  Lee T.K.  1989");
     OutTextXY(160, 162, "고침  하늘소 (도스박물관)  2026");
 
-    /* 제목 양옆에서 춤추는 너구리 둘 */
+    /* two raccoons dancing on either side of the title */
     t = 10;
     DrawTitleMascots(t);
     NoSound();
     GfxFlip();
 
-    /* [원본에 없던 것] 애드립(OPL2)이 있으면 BB00.VGM 을 튼다.
-       없으면(또는 파일이 없으면) 예전처럼 PC 스피커 멜로디를 울린다. */
+    /* [Not in original] If AdLib (OPL2) is present, play BB00.VGM.
+       Otherwise (or if the file is missing), play the PC speaker melody as before. */
     vgm_title = VgmPlay(TITLE_VGM);
 
     for (n = 0; n < 11; n++) {
@@ -1803,18 +1803,18 @@ int TitleScreen(void)
         if (!vgm_title) NoSound();
     }
 
-    SetTextJustify(0, 2);                           /* 원래대로 */
+    SetTextJustify(0, 2);                           /* restore */
     GfxFlip();
 
-    /* [원본에 없던 것] 한참(12초) 아무 키도 안 누르면 시범 플레이로 넘어간다.
-       D 를 누르면 1판부터 끝까지 보여 주는 "전체 시범" 이다.
-       (5초는 화면을 읽고 D 를 누르기에 너무 짧았다) */
+    /* [Not in original] After a while (12 s) with no key pressed, go to demo play.
+       Pressing D gives the "full demo" that plays from stage 1 to the end.
+       (5 s was too short to read the screen and press D) */
     {
         long end = TicksMs() + 12000L;
         int  blink = -1;
-        /* 곡이 아직 흐르고 있으면 끝까지 들려준다 */
+        /* if the tune is still playing, let it finish */
         while (TicksMs() < end || VgmBusy()) {
-            /* [한글판] "아무 키나" 는 0.45초마다 깜빡인다 */
+            /* [Korean edition] "press any key" blinks every 0.45 s */
             int want = ((TicksMs() / 450L) & 1L) ? 0 : 1;
             if (want != blink) {
                 blink = want;
@@ -1833,39 +1833,39 @@ int TitleScreen(void)
                 last_key = ReadKey();
                 if (last_key == 0) { last_key = ReadKey(); return 1; }
                 if (last_key == 0x1b) { quit_flag = 1; return 1; }   /* Esc */
-                if (last_key == 'd' || last_key == 'D') return 2;    /* 전체 시범 */
+                if (last_key == 'd' || last_key == 'D') return 2;    /* full demo */
                 return 1;
             }
             FrameSync(60);
         }
     }
     VgmStop();
-    return 0;                                  /* 아무도 안 누름 -> 시범 플레이 */
+    return 0;                                  /* nobody pressed -> demo play */
 }
 /* ============================================================================
    --
    ----------------------------------------------------------------------------
-   [배열 표기 규약]
-   접어 넣는다. 아래 이름 뒤의 _a 는 "그 오프셋을 베이스로 하는 배열"이라는 뜻이며
-   실제 첫 원소는 주석에 적어 둔 주소다.
+   [Array notation]
+   folded in. A trailing _a on a name below means "an array based at that offset", and
+   the actual first element is the address noted in the comment.
 
-     map_cur [stage*240 + col*12 + row]  : 현재 타일맵   (col 1..20, row 1..11)
-     map_orig [stage*240 + col*12 + row]  : 원본(무손상) 타일맵
-     sprite [tile]                      : 16x16 스프라이트 far 포인터 배열
-     stage_param[stage*4 + i]              : 스테이지별 적 i(1..4) 이동속도, 베이스 0x2ae2
-     food_left[stage]                    : 스테이지별 남은 먹이 개수
-     enemy_dir[i]                        : 적 i 의 진행방향(+1/-1)      실주소 0x2b3c..
-     enemy_col[i]                        : 적 i 의 열(col)             실주소 0x2b4c..
-     enemy_row[i]                        : 적 i 의 행(row)             실주소 0x2b54..
-     enemy_sprite[i]                        : 적 i 의 스프라이트 번호      실주소 0x2b5c..
-     enemy_last_move[i]                        : 적 i 가 마지막으로 움직인 시각(6바이트 real)
-                                          실주소 0x2b64.. (i 당 6바이트)
-     platform_last_move                             : 움직이는 발판이 마지막으로 움직인 시각(real,
-                                          워드 3개 0x2B7C/7E/80 을 차지)
+     map_cur [stage*240 + col*12 + row]  : current tile map   (col 1..20, row 1..11)
+     map_orig [stage*240 + col*12 + row]  : original (untouched) tile map
+     sprite [tile]                      : array of far pointers to 16x16 sprites
+     stage_param[stage*4 + i]              : per-stage move speed of enemy i (1..4), base 0x2ae2
+     food_left[stage]                    : food left per stage
+     enemy_dir[i]                        : direction of enemy i (+1/-1)  real address 0x2b3c..
+     enemy_col[i]                        : column of enemy i            real address 0x2b4c..
+     enemy_row[i]                        : row of enemy i               real address 0x2b54..
+     enemy_sprite[i]                        : sprite number of enemy i     real address 0x2b5c..
+     enemy_last_move[i]                        : time enemy i last moved (6-byte real)
+                                          real address 0x2b64.. (6 bytes per i)
+     platform_last_move                             : time the moving platform last moved (real,
+                                          occupies 3 words 0x2B7C/7E/80)
    ============================================================================ */
 
 
-/* 파스칼 문자열 대입 (dst := src;  string[max] 로 잘림)  @StrCopy */
+/* Pascal string assignment (dst := src; truncated to string[max])  @StrCopy */
 static void strcopy(char *dst, const char *src, int max)
 {
     int n = (int)strlen(src);
@@ -1875,7 +1875,7 @@ static void strcopy(char *dst, const char *src, int max)
 }
 
 
-/* 파스칼 문자열 앞에 한 글자 덧붙이기 (s := c + s;  최대 max 글자) */
+/* Prepend one character to a Pascal string (s := c + s; at most max chars) */
 static void s_prepend(char *s, char c, int max)
 {
     int n = (int)strlen(s);
@@ -1886,25 +1886,25 @@ static void s_prepend(char *s, char c, int max)
 }
 
 
-/* DrawStage  (원래 오프셋 0x07DB)
-   역할: 한 스테이지 화면을 통째로 새로 그린다 — 원본 맵을 작업 맵으로 복사한 뒤
-         타일 전체 / 맨 아래 바닥줄 / 우측 스테이지 아이콘 / 세로 구분선 / 수치를 출력. */
+/* DrawStage  (original offset 0x07DB)
+   Role: redraws a whole stage screen - copies the original map to the working map, then
+         outputs all tiles / the bottom floor row / stage icons on the right / vertical divider / numbers. */
 void DrawStage(int stage)
 {
-    int row;        /* [bp-4]   세로 1..11 */
-    int col;        /* [bp-2]   가로 1..20 */
-    int last;       /* [bp-0xe] 그릴 아이콘 개수 */
+    int row;        /* [bp-4]   vertical 1..11 */
+    int col;        /* [bp-2]   horizontal 1..20 */
+    int last;       /* [bp-0xe] number of icons to draw */
     char s[7];      /* [bp-0xc] string[6] */
 
     ClearDevice();
 
-    /* 1) 원본 맵 -> 작업 맵 복원 */
+    /* 1) restore original map -> working map */
     for (row = 1; row <= 11; row++)
         for (col = 1; col <= 20; col++)
             map_cur[stage * 240 + col * 12 + row] =
                 map_orig[stage * 240 + col * 12 + row];
 
-    /* 2) 현재 스테이지(stage)의 타일을 전부 찍는다 (0 == 빈 칸이라 건너뜀) */
+    /* 2) draw every tile of the current stage (0 == empty cell, skipped) */
     for (row = 1; row <= 11; row++) {
         for (col = 1; col <= 20; col++) {
             int tile = map_cur[stage * 240 + col * 12 + row];
@@ -1914,14 +1914,14 @@ void DrawStage(int stage)
         }
     }
 
-    /* 3) 맨 아래(y=176) 바닥 타일 한 줄 */
+    /* 3) one row of floor tiles at the bottom (y=176) */
     for (col = 1; col <= 20; col++)
         PutImage((col - 1) * 16, 0xb0,
                  PlatImage(4, PLAT_LV - 1, col - 1),
-                 0 /*CopyPut*/);      /* 맨 아래 바닥은 가장 짙게 */
+                 0 /*CopyPut*/);      /* the bottom ground is darkest */
 
-    /* 4) 우측 20번 열에 "지나온 스테이지" 아이콘.  원본은 16x16 한 줄이라
-          11개까지밖에 못 올렸다.  8x8 로 줄여 두 줄로 늘어놓아 20개를 담는다. */
+    /* 4) "Stages passed" icons in column 20 on the right.  The original was one 16x16 column,
+          so only 11 fit.  Shrunk to 8x8 and laid out in two columns to hold 20. */
     col = 20;
     SetColor(3);
     row = 0;
@@ -1935,30 +1935,30 @@ void DrawStage(int stage)
                 PutImage(0x130 + (i & 1) * ICON_W, (i / 2) * ICON_STEP + 2,
                          ic, TransPut);
         }
-        row = (last + 1) / 2;                    /* 아이콘이 차지한 줄 수 */
+        row = (last + 1) / 2;                    /* number of rows taken by icons */
     }
 
-    /* 5) 놀이판과 우측 정보란을 가르는 세로선 */
+    /* 5) vertical line separating the playfield from the info area on the right */
     Line(0x130, 0, 0x130, 0xa0);
 
-    /* 6) 아이콘 바로 아래에 수치(round_no) 출력 */
+    /* 6) print the number (round_no) just below the icons */
     Str((long)round_no, 0, s /*string[6]*/);          /* @Str */
     OutTextXY(0x130, row * ICON_STEP + 6, s);
 }
 
 
-/* DrawStatusBar  (원래 오프셋 0x09D2)
-   역할: 화면 하단 상태표시줄(HI-SCORE / SCORE / TIME / 목숨)의 바탕 틀을 그린다. */
+/* DrawStatusBar  (original offset 0x09D2)
+   Role: draws the background frame of the bottom status bar (HI-SCORE / SCORE / TIME / lives). */
 void DrawStatusBar(void)
 {
     char sn[8];
     char tmp[0x100];
 
     SetTextJustify(0, 2);           /* LeftText, TopText */
-    SetTextStyle(0, 0, 1);          /* 기본 폰트, 가로, 1배 */
+    SetTextStyle(0, 0, 1);          /* default font, horizontal, size 1 */
 
-    SetFillStyle(1, 0);             /* SolidFill, 검정 */
-    Bar(0, HUD_Y - 2, 0x13f, 0xc7); /* 상태표시줄 자리를 비운다 */
+    SetFillStyle(1, 0);             /* SolidFill, black */
+    Bar(0, HUD_Y - 2, 0x13f, 0xc7); /* clear the status bar area */
 
     SetColor(3);
     OutTextXY(HUD_HI_X, HUD_Y, "최고");
@@ -1974,13 +1974,13 @@ void DrawStatusBar(void)
 
     FormatNumber((long)time_left, '0', tmp);
     strcopy(sn, tmp, 6);
-    Delete(sn, 1, 3);               /* 뒤 3자리만 */
+    Delete(sn, 1, 3);               /* last 3 digits only */
     OutTextXY(HUD_TMN_X, HUD_Y, sn);
 
-    Str((long)stage, 0, sn);                   /* [원본에 없던 것] 판 번호 */
+    Str((long)stage, 0, sn);                   /* [Not in original] stage number */
     OutTextXY(HUD_STN_X, HUD_Y, sn);
 
-    PutImage(HUD_LIFE_X, HUD_Y - 2, SPR_LIFE, TransPut);   /* 목숨 아이콘 */
+    PutImage(HUD_LIFE_X, HUD_Y - 2, SPR_LIFE, TransPut);   /* lives icon */
     Str((long)lives, 0, sn);
     OutTextXY(HUD_LV_X, HUD_Y, sn);
 
@@ -1988,13 +1988,13 @@ void DrawStatusBar(void)
 }
 
 
-/* FormatNumber  (원래 오프셋 0x0A2F)
-   역할: longint 값을 6자리 문자열로 만든다(모자란 앞자리는 pad 문자로 채움).
-         파스칼 string 함수이므로 결과 버퍼 포인터가 숨은 인자([bp+0xa])로 넘어온다. */
+/* FormatNumber  (original offset 0x0A2F)
+   Role: turns a longint into a 6-digit string (missing leading digits are filled with pad).
+         Being a Pascal string function, the result buffer pointer is passed as a hidden argument ([bp+0xa]). */
 void FormatNumber(long value, char pad, char *result /* string[6] */)
 {
-    char s[7];      /* [bp-0xe]  만들어지는 문자열 */
-    int cnt;        /* [bp-4]    만들어진 자릿수 */
+    char s[7];      /* [bp-0xe]  string being built */
+    int cnt;        /* [bp-4]    number of digits built */
     int digit;      /* [bp-2] */
     int nfill;      /* [bp-0x10] */
     int i;          /* [bp-6] */
@@ -2002,15 +2002,15 @@ void FormatNumber(long value, char pad, char *result /* string[6] */)
     s[0] = '\0';
     cnt  = 0;
 
-    /* 아래 자리부터 하나씩 앞에 붙인다 */
+    /* prepend one digit at a time, starting from the lowest */
     do {
-        digit = (int)(value % 10);          /* @LongDiv 의 나머지 */
-        value = value / 10;                 /* @LongDiv 의 몫 */
+        digit = (int)(value % 10);          /* remainder of @LongDiv */
+        value = value / 10;                 /* quotient of @LongDiv */
         s_prepend(s, (char)('0' + digit), 6);
         cnt++;
     } while (value != 0);
 
-    /* 6자리가 안 되면 앞을 pad 로 채운다 */
+    /* if shorter than 6 digits, fill the front with pad */
     if (cnt != 6) {
         nfill = 6 - cnt;
         for (i = 1; i <= nfill; i++)
@@ -2021,96 +2021,96 @@ void FormatNumber(long value, char pad, char *result /* string[6] */)
 }
 
 
-/* UpdateActors  (원래 오프셋 0x0B12)
-   역할: 매 프레임 호출되는 "적 4마리 + 움직이는 발판" 이동/충돌/시간감소 처리기.
-         시스템 시계(1/100초)를 기준으로 각 객체의 다음 이동 시각을 판정한다. */
+/* UpdateActors  (original offset 0x0B12)
+   Role: per-frame handler for moving the "4 enemies + moving platform", collisions and the time countdown.
+         Decides each object's next move time based on the system clock (1/100 sec). */
 void UpdateActors(void)
 {
-    int  hour;      /* [bp-0xe]  GetTime 결과(사용 안 함) */
-    int  minute;    /* [bp-0x10] GetTime 결과(사용 안 함) */
-    int  i;         /* [bp-2]    적 번호 1..4 */
-    char buf[6+1];  /* [bp-0xc]  시간 표시용 string[6] */
-    char tmp[0x100];/* [bp-0x110] FormatNumber 결과 임시 버퍼 */
+    int  hour;      /* [bp-0xe]  GetTime result (unused) */
+    int  minute;    /* [bp-0x10] GetTime result (unused) */
+    int  i;         /* [bp-2]    enemy number 1..4 */
+    char buf[6+1];  /* [bp-0xc]  string[6] for the time display */
+    char tmp[0x100];/* [bp-0x110] temporary buffer for the FormatNumber result */
 
-    /* 초(now_sec) / 1/100초(now_csec) 를 전역에 직접 받는다 */
+    /* seconds (now_sec) / hundredths (now_csec) go directly into globals */
     GetTime(&hour, &minute, &now_sec, &now_csec);
 
-    /* ---------------- 적 (원본 4마리, 11판부터 8마리) ---------------- */
+    /* ---------------- enemies (4 in the original, 8 from stage 11) ---------------- */
     for (i = 1; i <= ENEMY_N(); i++) {
 
-        /* 이 스테이지에서 속도가 0 인 적은 존재하지 않는 것 */
+        /* an enemy with speed 0 does not exist in this stage */
         if (ENEMY_SPEED(i) == 0)
             continue;
 
-        /* 속도 * (현재시각 - 마지막이동시각) / 100 >= 1 이 되면 한 칸 이동 */
+        /* move one cell once speed * (now - last move time) / 100 >= 1 */
         if ((double)ENEMY_SPEED(i)
               * ((double)now_csec - enemy_last_move[i]) / 100.0 < 1.0)
             continue;
 
-        enemy_last_move[i] = (double)now_csec;       /* 마지막 이동 시각 갱신 */
+        enemy_last_move[i] = (double)now_csec;       /* update last move time */
 
-        /* 좌우로 한 칸 이동.  화면에서는 다음 이동 때까지 걸리는 시간
-           (1000/속도 ms) 에 맞춰 그 칸까지 미끄러진다. */
+        /* Move one cell left/right.  On screen it slides into that cell over the time
+           until the next move (1000/speed ms). */
         enemy_col[i] += enemy_dir[i];
         AcMove(i, enemy_col[i], enemy_row[i], enemy_sprite[i],
                1000 / ENEMY_SPEED(i));
 
-        /* 플레이어와 같은 칸이면 죽음 */
+        /* same cell as the player means death */
         if (enemy_col[i] == player_col && enemy_row[i] == player_row)
             player_dead = 1;
 
-        /* 좌우 끝(1 또는 19)에 닿으면 방향과 좌/우 스프라이트를 뒤집는다 */
+        /* at either end (1 or 19) flip the direction and the left/right sprite */
         if (enemy_col[i] == 0x13 || enemy_col[i] == 1) {
             enemy_dir[i] = -enemy_dir[i];
-            enemy_sprite[i] = 0x11 - enemy_sprite[i];   /* 짝을 이루는 두 스프라이트(합 17) */
+            enemy_sprite[i] = 0x11 - enemy_sprite[i];   /* pair of sprites (sum 17) */
             AcSprite(i, enemy_sprite[i]);
         }
     }
 
-    /* ---------------- 움직이는 발판 ---------------- */
+    /* ---------------- moving platform ---------------- */
     if (platform_on != 0) {
 
-        /* 2 * (현재시각 - 마지막이동시각) / 100 >= 0.8 => 0.4초마다 한 박자 */
+        /* 2 * (now - last move time) / 100 >= 0.8 => one beat every 0.4 sec */
         if (2.0 * ((double)now_csec - platform_last_move) / 100.0 >= 0.8) {
 
             platform_last_move = (double)now_csec;
 
-            /* 두 박자에 한 칸씩 움직이며 스프라이트를 2프레임으로 번갈아 쓴다.
-               실제로 칸을 옮기는 박자에서만 다음 칸까지(두 박자 = 0.8초)
-               미끄러지게 한다. */
+            /* Moves one cell every two beats, alternating between 2 sprite frames.
+               Only on the beat where it actually changes cell does it slide to the next cell
+               (two beats = 0.8 s). */
             if (platform_phase != 0) {
-                platform_sprite -= platform_dir;           /* 애니메이션 프레임 되돌리기 */
+                platform_sprite -= platform_dir;           /* step animation frame back */
                 platform_phase  = 0;
                 AcSprite(A_PLATFORM, platform_sprite);
             } else {
-                platform_sprite += platform_dir;           /* 애니메이션 프레임 진행 */
-                platform_col += platform_dir;           /* 실제로 한 칸 이동 */
+                platform_sprite += platform_dir;           /* advance animation frame */
+                platform_col += platform_dir;           /* actually move one cell */
                 platform_phase  = 1;
                 AcMove(A_PLATFORM, platform_col, platform_row, platform_sprite, 800);
             }
 
-            /* 플레이어와 같은 칸이면 죽음 */
+            /* same cell as the player means death */
             if (platform_col == player_col && platform_row == player_row)
                 player_dead = 1;
 
-            /* 끝에 닿으면 방향/스프라이트 반전 */
+            /* at the end, reverse direction/sprite */
             if ((platform_col == 0x13 || platform_col == 1) && platform_phase == 0) {
                 platform_dir = -platform_dir;
-                platform_sprite = 0x49 - platform_sprite;     /* 짝을 이루는 두 스프라이트(합 73) */
+                platform_sprite = 0x49 - platform_sprite;     /* pair of sprites (sum 73) */
             }
         }
     }
 
-    /* ---------------- 1초가 지났으면 남은 시간 1 감소 ---------------- */
+    /* ---------------- after 1 second, time left -1 ---------------- */
     if (now_sec >= 1) {
 
-        SetTime(0, 0, 0, 0);                /* 시계를 0 으로 되돌린다 */
+        SetTime(0, 0, 0, 0);                /* reset the clock to 0 */
 
-        /* [원본 버릇을 고친 것] 원본은 시계를 0 으로 되돌리면서 "마지막 이동
-           시각" 도 0 으로 밀어 버렸다.  그러면 1초가 넘어가는 자리에서 한 걸음이
-           통째로 사라진다.  속도 2칸/초인 적은 초당 한 칸밖에 못 가서, 화면에서
-           보면 제자리에서 어물거리는 것처럼 보인다.
-           시계를 되돌린 만큼(100 = 1초) 같이 빼 주면 걸음 간격이 이어진다. */
+        /* [Original quirk fixed] The original, when resetting the clock to 0, also reset the
+           "last move time" to 0.  That dropped a whole step at each second
+           boundary.  An enemy with speed 2 cells/s managed only one cell per second, and on screen
+           it looked like it was dithering in place.
+           Subtracting the same amount the clock was rewound (100 = 1 s) keeps the step spacing continuous. */
         for (i = 1; i <= ENEMY_MAX; i++) {
             enemy_last_move[i] -= 100.0;
             if (enemy_last_move[i] < -100.0) enemy_last_move[i] = -100.0;
@@ -2118,46 +2118,46 @@ void UpdateActors(void)
         platform_last_move -= 100.0;
         if (platform_last_move < -100.0) platform_last_move = -100.0;
 
-        time_left--;                           /* 남은 시간 */
+        time_left--;                           /* time left */
 
-        /* 시간 표시 영역을 지우고 다시 찍는다 */
+        /* clear the time display area and redraw it */
         Bar(HUD_TMN_X, HUD_Y, HUD_TMN_X + 3 * NUM_W, 0xc7);
         FormatNumber((long)time_left, '0', tmp);
         strcopy(buf, tmp, 6);               /* @StrCopy */
-        Delete(buf, 1, 3);                  /* 앞 3자리 버리고 3자리만 표시 */
+        Delete(buf, 1, 3);                  /* drop the first 3 digits, show only 3 */
         OutTextXY(HUD_TMN_X, HUD_Y, buf);
 
         if (time_left == 0)
-            player_dead = 1;                     /* 시간 초과 => 죽음 */
+            player_dead = 1;                     /* time up => death */
     }
 }
 
 
-/* DelayAnimated  (원래 오프셋 0x0EAC)
-   역할: ms 만큼 "대기"하되 그동안에도 UpdateActors(적 이동)을 계속 돌려 준다. */
+/* DelayAnimated  (original offset 0x0EAC)
+   Role: "waits" for ms while still running UpdateActors (enemy movement) the whole time. */
 void DelayAnimated(int ms)
 {
-    int n;      /* [bp-2], [bp-6]  반복 횟수 */
+    int n;      /* [bp-2], [bp-6]  loop count */
     int k;      /* [bp-4] */
 
     n = ms / 12;
     for (k = 1; k <= n; k++) {
-        DelayFrames(ms / k);    /* 원본은 Delay - 여기서는 그동안 화면도 갱신 */
+        DelayFrames(ms / k);    /* original used Delay - here the screen is also updated meanwhile */
         UpdateActors();
     }
 }
 
 
-/* [원본에 없던 것] 먹을 때 나는 도-레-미-파-솔-라-시-도.
-   원본은 Sound + Delay 로 한 음씩 연주해서 다 울릴 때까지(약 0.3초) 키를
-   받지 않았다.  판마다 먹이가 열몇 개라 먹을 때마다 멈칫하는 느낌이 났다.
-   여기서는 가락을 예약만 하고 곧바로 돌아오므로 먹으면서 계속 움직인다. */
+/* [Not in original] Do-re-mi-fa-sol-la-ti-do when eating.
+   The original played one note at a time with Sound + Delay and ignored keys until it finished
+   (about 0.3 s).  With a dozen or so foods per stage, every bite felt like a hitch.
+   Here the melody is only queued and control returns at once, so the player keeps moving while eating. */
 static const int EAT_TUNE[8] = {
     0x20b, 0x24b, 0x293, 0x2ba, 0x310, 0x370, 0x3dc, 0x417
 };
-#define EAT_MS  37               /* 한 음 길이 (원본 DelayAnimated(0x19) 와 같다) */
+#define EAT_MS  37               /* length of one note (same as original DelayAnimated(0x19)) */
 
-/* 보너스를 먹는 자세를 언제 되돌릴지 (0 이면 없음) */
+/* When to restore the bonus-eating pose (0 = none) */
 long eat_pose_end;
 
 static void EatPosePoll(void)
@@ -2169,213 +2169,213 @@ static void EatPosePoll(void)
 }
 
 
-/* EatFood  (원래 오프셋 0x0F06)
-   역할: 먹이를 하나 먹었을 때 — 도레미 상승음 연주, 점수 +100 표시,
-         해당 칸을 빈 칸으로 바꾸고 남은 먹이가 0 이면 스테이지 클리어 플래그를 세운다. */
+/* EatFood  (original offset 0x0F06)
+   Role: when one food is eaten - plays a rising do-re-mi, shows score +100,
+         turns the cell empty, and sets the stage clear flag if no food is left. */
 void EatFood(void)
 {
-    char tmp[0x100];    /* [bp-0x100] FormatNumber 결과 버퍼 */
+    char tmp[0x100];    /* [bp-0x100] FormatNumber result buffer */
 
-    /* C-D-E-F-G-A-B-C 상승 음계 - 게임을 멈추지 않고 예약만 한다 */
+    /* C-D-E-F-G-A-B-C rising scale - only queued, without stopping the game */
     SoundJingle(EAT_TUNE, 8, EAT_MS);
 
-    /* 점수 +100 (원본은 longint : 0x2B94 하위 / 0x2B96 상위) */
+    /* score +100 (in the original a longint: 0x2B94 low / 0x2B96 high) */
     score += 100;
-    SpawnScore(player_col, player_row, 100);    /* [원본에 없던 것] 떠오르는 점수 */
+    SpawnScore(player_col, player_row, 100);    /* [Not in original] floating score */
     UpdateHiScore();
 
-    /* 점수 표시 갱신 */
+    /* update score display */
     Bar(HUD_SCN_X, HUD_Y, HUD_SCN_X + 6 * NUM_W, 0xc7);
     FormatNumber(score, '0', tmp);
     OutTextXY(HUD_SCN_X, HUD_Y, tmp);
 
-    /* 플레이어가 서 있는 칸을 1(먹은 뒤의 빈 발판)로 바꾼다 */
+    /* change the cell the player stands on to 1 (empty platform after eating) */
     map_cur[stage * 240 + player_col * 12 + player_row] = 1;
-    DrawTile(player_col, player_row, 1);    /* 배경에서도 먹이를 지운다 */
+    DrawTile(player_col, player_row, 1);    /* also erase the food from the background */
 
-    /* 이 스테이지의 남은 먹이 개수 감소 */
+    /* decrement the food left in this stage */
     food_left[stage]--;
     if (food_left[stage] == 0)
-        stage_cleared = 1;                 /* 스테이지 클리어 */
+        stage_cleared = 1;                 /* stage cleared */
 }
 /* ============================================================================
    --
    ----------------------------------------------------------------------------
-   [배열 표기 규약]
+   [Array notation]
 
-     map_cur [stage*240 + col*12 + row]  : 현재 타일맵   (col 1..20, row 1..11)
-     sprite [tile]                      : 16x16 스프라이트 far 포인터 배열
-     enemy_col[i]                        : 적 i 의 열(col)   실주소 0x2b4c..
-     enemy_row[i]                        : 적 i 의 행(row)   실주소 0x2b54..
+     map_cur [stage*240 + col*12 + row]  : current tile map   (col 1..20, row 1..11)
+     sprite [tile]                      : array of far pointers to 16x16 sprites
+     enemy_col[i]                        : column of enemy i   real address 0x2b4c..
+     enemy_row[i]                        : row of enemy i      real address 0x2b54..
 
-   [타일 번호 정리 — 이 배치에서 밝혀진 것]
-     1     : 빈 칸(발밑이 1 이면 추락)
-     7     : 즉사 타일(가시/함정)
-     food_tile: 먹이 타일 번호 (주의: 앞선 분석에서는 "시간"으로 봤지만 여기서는
-             타일 번호로 비교된다. 초기값 18 = 0x12)
-     0x1c  : 보너스 아이템 A (+500)
-     0x1d  : 보너스 아이템 B (+1000)
-     0x1e  : 움직이는 발판 발생 타일
+   [Tile numbers - what this batch revealed]
+     1     : empty cell (if the cell underfoot is 1, you fall)
+     7     : instant-death tile (spikes/trap)
+     food_tile: food tile number (note: earlier analysis took this for "time", but here
+             it is compared as a tile number. Initial value 18 = 0x12)
+     0x1c  : bonus item A (+500)
+     0x1d  : bonus item B (+1000)
+     0x1e  : moving-platform spawn tile
 
-   [플레이어 스프라이트 번호 player_sprite]
-     0x0a 왼쪽 정지 / 0x0b 왼쪽 걷기   0x0e 오른쪽 정지 / 0x0f 오른쪽 걷기
-     0x0d 위(점프) 자세
-     0x1f,0x20 왼쪽 먹는 자세(A,B)     0x21,0x22 오른쪽 먹는 자세(A,B)
-     0x27..0x2a 추락 애니메이션 4프레임
+   [Player sprite numbers player_sprite]
+     0x0a left standing / 0x0b left walking   0x0e right standing / 0x0f right walking
+     0x0d up (jump) pose
+     0x1f,0x20 left eating poses (A,B)     0x21,0x22 right eating poses (A,B)
+     0x27..0x2a 4-frame falling animation
    ============================================================================ */
 
 
-/* EatBonus  (원래 오프셋 0x1033)
-   역할: 보너스 아이템(타일 0x1c/0x1d)을 먹었을 때 — 먹는 자세로 바꾸고
-         상승 음계를 울린 뒤 500/1000점을 더해 점수를 다시 찍고 칸을 비운다. */
+/* EatBonus  (original offset 0x1033)
+   Role: when a bonus item (tile 0x1c/0x1d) is eaten - switches to the eating pose,
+         plays a rising scale, adds 500/1000 points, redraws the score and clears the cell. */
 void EatBonus(void)
 {
-    int  eat;           /* [bp-2]     먹는 자세 스프라이트 번호 */
-    char tmp[0x100];    /* [bp-0x102] FormatNumber 결과 버퍼 */
+    int  eat;           /* [bp-2]     eating pose sprite number */
+    char tmp[0x100];    /* [bp-0x102] FormatNumber result buffer */
 
-    /* 바라보는 방향에 맞는 "먹는 자세" 스프라이트를 고른다 */
+    /* pick the "eating pose" sprite matching the facing direction */
     if (player_sprite == 0x0a)
-        eat = 0x1f;                 /* 왼쪽을 보고 있음 */
+        eat = 0x1f;                 /* facing left */
     else
-        eat = 0x21;                 /* 오른쪽을 보고 있음 */
+        eat = 0x21;                 /* facing right */
 
-    /* 아이템 B(0x1d) 는 한 칸 뒤 스프라이트를 쓴다 */
+    /* item B (0x1d) uses the next sprite */
     if (map_cur[stage * 240 + player_col * 12 + player_row] == 0x1d)
         eat++;
 
     AcSprite(A_PLAYER, eat);
-    /* 먹는 자세는 가락이 끝날 때까지만.  멈춰 서서 기다리지 않고
-       EatPosePoll 이 때가 되면 원래 자세로 되돌린다. */
+    /* The eating pose lasts only until the melody ends.  Instead of stopping to wait,
+       EatPosePoll restores the original pose when the time comes. */
     eat_pose_end = TicksMs() + 8 * EAT_MS;
 
-    /* 도-레-미-파-솔-라-시-도 상승 음계 - 게임을 멈추지 않고 예약만 한다 */
+    /* do-re-mi-fa-sol-la-ti-do rising scale - only queued, without stopping the game */
     SoundJingle(EAT_TUNE, 8, EAT_MS);
 
-    /* 점수 가산 (원본은 longint : 0x2B94 하위 / 0x2B96 상위) */
+    /* add score (in the original a longint: 0x2B94 low / 0x2B96 high) */
     if (map_cur[stage * 240 + player_col * 12 + player_row] == 0x1c) {
-        score += 500;         /* 아이템 A */
+        score += 500;         /* item A */
         SpawnScore(player_col, player_row, 500);
     } else {
-        score += 1000;        /* 아이템 B */
+        score += 1000;        /* item B */
         SpawnScore(player_col, player_row, 1000);
     }
     UpdateHiScore();
 
-    /* 점수 표시 갱신 */
+    /* update score display */
     Bar(HUD_SCN_X, HUD_Y, HUD_SCN_X + 6 * NUM_W, 0xc7);
     FormatNumber(score, '0', tmp);
     OutTextXY(HUD_SCN_X, HUD_Y, tmp);
 
-    /* 먹은 칸을 빈 칸으로 */
+    /* make the eaten cell empty */
     map_cur[stage * 240 + player_col * 12 + player_row] = 1;
-    DrawTile(player_col, player_row, 1);    /* 배경에서도 지운다 */
+    DrawTile(player_col, player_row, 1);    /* also erase it from the background */
 }
 
 
-/* SpawnPlatform  (원래 오프셋 0x11D1)
-   역할: 타일 0x1e 를 밟았을 때 — 효과음을 낸 뒤 플레이어 옆 칸에
-         "움직이는 발판"을 생성하고 그 초기 상태(위치/방향/시각)를 세팅한다. */
+/* SpawnPlatform  (original offset 0x11D1)
+   Role: when tile 0x1e is stepped on - plays a sound effect, then creates a
+         "moving platform" next to the player and sets its initial state (position/direction/time). */
 void SpawnPlatform(void)
 {
-    /* 삑-삐 두 음 - 게임을 멈추지 않고 예약만 한다 */
+    /* beep-beep two notes - only queued, without stopping the game */
     {
         static const int tune[2] = { 0x20b, 0x22a };
         SoundJingle(tune, 2, 150);
     }
 
-    /* 발생 타일은 한 번 쓰면 사라진다 */
+    /* the spawn tile disappears after one use */
     map_cur[stage * 240 + player_col * 12 + player_row] = 1;
-    DrawTile(player_col, player_row, 1);    /* 배경에서도 지운다 */
+    DrawTile(player_col, player_row, 1);    /* also erase it from the background */
 
-    platform_on = 1;                     /* 움직이는 발판 활성화 */
+    platform_on = 1;                     /* activate the moving platform */
 
-    /* 화면 오른쪽 절반이면 왼쪽으로, 왼쪽 절반이면 오른쪽으로 내보낸다 */
+    /* send it left if on the right half of the screen, right if on the left half */
     if (player_col > 9) {
-        platform_sprite = 0x23;              /* 왼쪽으로 가는 발판 스프라이트 */
-        platform_col = player_col - 1;        /* 발판 col */
-        platform_dir = -1;                /* 발판 진행 방향 */
+        platform_sprite = 0x23;              /* left-moving platform sprite */
+        platform_col = player_col - 1;        /* platform col */
+        platform_dir = -1;                /* platform direction */
     } else {
-        platform_sprite = 0x26;              /* 오른쪽으로 가는 발판 스프라이트 */
+        platform_sprite = 0x26;              /* right-moving platform sprite */
         platform_col = player_col + 1;
         platform_dir = 1;
     }
 
-    platform_row = player_row;                /* 발판 row = 플레이어 row */
+    platform_row = player_row;                /* platform row = player row */
 
-    /* 마지막 이동 시각(real 6바이트) 0 으로 */
-    platform_last_move = 0.0;               /* 6바이트 real 을 워드 3개로 0 클리어 */
+    /* last move time (6-byte real) set to 0 */
+    platform_last_move = 0.0;               /* clears the 6-byte real as 3 words */
 
-    platform_phase = 1;                     /* 반박자 위상 */
+    platform_phase = 1;                     /* half-beat phase */
 
     AcPut(A_PLATFORM, platform_col, platform_row, platform_sprite);
 }
 
 
-/* FallAndDie  (원래 오프셋 0x1289)
-   역할: 발밑이 비었을 때의 추락 처리 — 4프레임 애니메이션으로 맨 아래(row 11)
-         까지 떨어뜨린 뒤 죽음 플래그를 세운다. */
+/* FallAndDie  (original offset 0x1289)
+   Role: falling when there is nothing underfoot - drops the player with a 4-frame animation
+         down to the bottom (row 11), then sets the death flag. */
 void FallAndDie(void)
 {
     int row;    /* [bp-2] */
-    int fall;   /* [원본에 없던 것] 떨어지는 데 걸리는 시간 */
-    int fall_vgm;  /* [원본에 없던 것] 애드립으로 우는가 */
+    int fall;   /* [Not in original] time the fall takes */
+    int fall_vgm;  /* [Not in original] does the fall sound play on AdLib? */
 
-    player_sprite = 0x27;                          /* 추락 애니메이션 첫 프레임 */
+    player_sprite = 0x27;                          /* first frame of the fall animation */
 
-    /* [원본에 없던 것] 떨어지는 내내 "삐이익~" 하고 음이 미끄러져 내려간다.
-       애드립이 있으면 BB05.VGM 을 틀고(게임 곡은 잠깐 멈춘다), 없으면
-       예전처럼 피시 스피커로 음을 미끄러뜨린다.  떨어지는 높이에 맞춰
-       길이를 잡으므로 높은 데서 떨어질수록 길게 운다.  게임을 멈추지 않는
-       소리라 떨어지는 그림과 같이 흐른다. */
+    /* [Not in original] Throughout the fall the pitch slides down: "wheeee~".
+       With an AdLib, BB05.VGM plays (the game tune pauses briefly); without
+       one, the PC speaker slides the pitch as before.  The length matches the
+       height of the fall, so a higher fall makes a longer sound.  The sound
+       does not stop the game, so it runs along with the falling animation. */
     fall = (0x0b - player_row) * 0x7d;
     fall_vgm = VgmPlay(FALL_VGM);
     if (!fall_vgm)
         SoundSlide(1800, 180, fall);
 
-    /* 한 줄씩 아래로 (row+1 .. 10) — 한 줄에 125ms 씩 미끄러진다 */
+    /* One row down at a time (row+1 .. 10) - slides 125ms per row */
     for (row = player_row + 1; row <= 0x0a; row++) {
 
         AcMove(A_PLAYER, player_col, row, player_sprite, 0x7d);
 
-        player_sprite++;                           /* 0x27..0x2a 순환 */
+        player_sprite++;                           /* cycles 0x27..0x2a */
         if (player_sprite == 0x2b)
             player_sprite = 0x27;
 
         DelayFrames(0x7d);                  /* 125ms */
     }
 
-    /* 바닥(row 11)에 처박힌다 */
+    /* crashes into the floor (row 11) */
     AcMove(A_PLAYER, player_col, 0x0b, player_sprite, 0x7d);
     DelayFrames(0x7d);
-    SoundSlideStop();                            /* 바닥에 닿으면 소리도 끊는다 */
-    if (fall_vgm) VgmStop();                     /* 애드립으로 울던 것도 끊는다
-                                                    (게임 곡은 RestartStage 가
-                                                     다시 틀어 준다) */
+    SoundSlideStop();                            /* sound stops on hitting the floor */
+    if (fall_vgm) VgmStop();                     /* stop the AdLib sound too
+                                                    (RestartStage starts the
+                                                     game tune again) */
     player_row = 0x0b;
-    player_dead = 1;                             /* 죽음 */
+    player_dead = 1;                             /* death */
 }
 
 
-/* CheckCurrentCell  (원래 오프셋 0x1358)
-   역할: 플레이어가 지금 서 있는 칸을 판정한다 — 함정/적/발판 충돌로 인한 죽음,
-         먹이·보너스 획득, 발판 발생, 그리고 발밑이 비었으면 추락. */
+/* CheckCurrentCell  (original offset 0x1358)
+   Role: checks the cell the player is standing on - death from trap/enemy/platform collision,
+         picking up food or bonus, platform spawn, and a fall if nothing is underfoot. */
 void CheckCurrentCell(void)
 {
-    unsigned char hit;  /* [bp-3]  적/발판과 겹쳤는가 */
-    int i;              /* [bp-2]  적 번호 1..4 */
+    unsigned char hit;  /* [bp-3]  overlapping an enemy/platform? */
+    int i;              /* [bp-2]  enemy number 1..4 */
 
-    /* 1) 즉사 타일 */
+    /* 1) instant-death tile */
     if (map_cur[stage * 240 + player_col * 12 + player_row] == 7)
         player_dead = 1;
 
-    /* 2) 적과 같은 칸인가 */
+    /* 2) Same cell as an enemy? */
     hit = 0;
     for (i = 1; i <= ENEMY_N(); i++) {
         if (player_col == enemy_col[i] && player_row == enemy_row[i])
             hit = 1;
     }
 
-    /* 3) 움직이는 발판과 같은 칸인가 */
+    /* 3) same cell as the moving platform? */
     if (platform_on != 0) {
         if (player_col == platform_col && player_row == platform_row)
             hit = 1;
@@ -2384,79 +2384,79 @@ void CheckCurrentCell(void)
     if (hit == 1)
         player_dead = 1;
 
-    /* 4) 먹이 타일이면 획득 처리 — food_tile 는 여기서 "먹이 타일 번호"로 쓰인다 (?) */
+    /* 4) food tile: pick it up - food_tile is used here as "the food tile number" (?) */
     if (map_cur[stage * 240 + player_col * 12 + player_row] == food_tile)
         EatFood();
 
-    /* 5) 보너스 아이템 */
+    /* 5) bonus item */
     if (map_cur[stage * 240 + player_col * 12 + player_row] == 0x1c ||
         map_cur[stage * 240 + player_col * 12 + player_row] == 0x1d)
         EatBonus();
 
-    /* 6) 움직이는 발판 발생 타일 */
+    /* 6) moving-platform spawn tile */
     if (map_cur[stage * 240 + player_col * 12 + player_row] == 0x1e)
         SpawnPlatform();
 
-    /* 7) 발밑(row+1)이 빈 칸이면 추락 */
+    /* 7) fall if the cell underfoot (row+1) is empty */
     if (map_cur[stage * 240 + player_col * 12 + (player_row + 1)] == 1)
         FallAndDie();
 }
 
 
-/* JumpMove  (원래 오프셋 0x14BF, 1128바이트 — 게임에서 가장 큰 루틴)
-   역할: 플레이어 이동 본체. 현재 자세(player_sprite)에 따라 위로 제자리 점프(0x0d),
-         왼쪽 위 대각선 이동(0x0a), 오른쪽 위 대각선 이동(0x0e)을 반 칸(8픽셀)
-         중간 프레임까지 넣어 애니메이션하고, 이동 경로의 적과 충돌하면 죽인다. */
+/* JumpMove  (original offset 0x14BF, 1128 bytes - the largest routine in the game)
+   Role: main player movement. Depending on the current pose (player_sprite): jump straight up (0x0d),
+         move diagonally up-left (0x0a) or up-right (0x0e), animated with an intermediate
+         half-cell (8-pixel) frame; colliding with an enemy on the path kills the player. */
 void JumpMove(void)
 {
-    int enemy;      /* 이동할 행에 해당하는 적 번호 */
-    int target;     /* 충돌 검사 대상 열 */
+    int enemy;      /* enemy number for the target row */
+    int target;     /* column to check for collision */
 
     switch (player_sprite) {
 
     /* ------------------------------------------------------------------
-       [0x0d] 위 — 계단참(row mod 3 == 2)에서만 제자리에서 한 칸 폴짝 뛴다.
+       [0x0d] up - only on a landing (row mod 3 == 2): hop one cell up in place.
        ------------------------------------------------------------------ */
     case 0x0d:
         if (player_row % 3 != 2)
             break;
 
-        move_dir = 1;                             /* 방향 */
-        SpawnDustKick(player_col, player_row);    /* 뛰어오르며 먼지 */
+        move_dir = 1;                             /* direction */
+        SpawnDustKick(player_col, player_row);    /* dust on takeoff */
 
         Sound(0x417);
         DelayAnimated(0x4b);
         NoSound();
 
-        /* 한 칸 위로 폴짝 (뒤따르는 대기 시간 내내 미끄러진다) */
+        /* Hop up one cell (slides during the whole following wait) */
         player_row--;
         AcMove(A_PLAYER, player_col, player_row, player_sprite, HOP_MS);
 
         DelayAnimated(0x32);
 
-        /* 다시 원래 자리로 내려온다 */
+        /* come back down to the original spot */
         player_row++;
         AcMove(A_PLAYER, player_col, player_row, player_sprite, HOP_MS);
-        SpawnDust(player_col, player_row);        /* 내려앉으며 먼지 */
+        SpawnDust(player_col, player_row);        /* dust on landing */
 
         move_dir = 0;
         break;
 
     /* ------------------------------------------------------------------
-       [0x0a] 왼쪽 — 왼쪽 위로 한 칸 대각선 이동.
+       [0x0a] left - one cell diagonally up-left.
        ------------------------------------------------------------------ */
     case 0x0a:
-        if (player_col <= 2)                        /* 왼쪽 벽 */
+        if (player_col <= 2)                        /* left wall */
             break;
 
         move_dir = -1;
-        SpawnDustKick(player_col, player_row);    /* 뛰어오르며 먼지 */
+        SpawnDustKick(player_col, player_row);    /* dust on takeoff */
 
         Sound(0x417);
         DelayAnimated(0x32);
 
-        /* 지나갈 두 칸(col-2, col-1)에 담당 적이 있으면 죽음.
-           적 번호는 행으로 결정된다 : enemy = 5 - (row+1) div 3
+        /* if the responsible enemy is in either of the two cells passed (col-2, col-1), die.
+           The enemy number is determined by the row: enemy = 5 - (row+1) div 3
            (row 2->4, row 5->3, row 8->2, row 11->1) */
         enemy = 5 - (player_row + 1) / 3;
         for (target = player_col - 2; target <= player_col - 1; target++) {
@@ -2466,35 +2466,35 @@ void JumpMove(void)
 
         NoSound();
 
-        player_sprite = 0x0b;                          /* 걷는 자세 */
+        player_sprite = 0x0b;                          /* walking pose */
 
-        /* 원본은 반 칸(8픽셀) 중간 프레임 한 장으로 대각선을 흉내냈다.
-           여기서는 목표 칸까지 픽셀 단위로 미끄러진다. */
+        /* The original faked the diagonal with one half-cell (8 px) in-between frame.
+           Here we slide pixel by pixel to the target cell. */
         AcMove(A_PLAYER, player_col - 1, player_row - 1, player_sprite, DIAG_MS);
 
         DelayAnimated(0x25);
 
-        player_sprite = 0x0a;                          /* 정지 자세로 */
+        player_sprite = 0x0a;                          /* to standing pose */
 
-        player_col--;                               /* 왼쪽 위 대각선 한 칸 */
+        player_col--;                               /* one cell diagonally up-left */
         player_row--;
 
         AcMove(A_PLAYER, player_col, player_row, player_sprite, 40);
         break;
 
     /* ------------------------------------------------------------------
-       [0x0e] 오른쪽 — 오른쪽 위로 한 칸 대각선 이동. (0x0a 의 좌우 대칭)
+       [0x0e] right - one cell diagonally up-right. (mirror of 0x0a)
        ------------------------------------------------------------------ */
     case 0x0e:
-        if (player_col >= 0x12)                     /* 오른쪽 벽 */
+        if (player_col >= 0x12)                     /* right wall */
             break;
 
         move_dir = 1;
-        SpawnDustKick(player_col, player_row);    /* 뛰어오르며 먼지 */
+        SpawnDustKick(player_col, player_row);    /* dust on takeoff */
 
         Sound(0x417);
 
-        /* 지나갈 두 칸(col+2, col+1)에 담당 적이 있으면 죽음 */
+        /* if the responsible enemy is in either of the two cells passed (col+2, col+1), die */
         enemy = 5 - (player_row + 1) / 3;
         for (target = player_col + 1; target <= player_col + 2; target++) {
             if (enemy_col[enemy] == target) player_dead = 1;
@@ -2504,135 +2504,135 @@ void JumpMove(void)
         DelayAnimated(0x32);
         NoSound();
 
-        player_sprite = 0x0f;                          /* 걷는 자세 */
+        player_sprite = 0x0f;                          /* walking pose */
 
         AcMove(A_PLAYER, player_col + 1, player_row - 1, player_sprite, DIAG_MS);
 
         DelayAnimated(0x25);
 
-        player_sprite = 0x0e;                          /* 정지 자세로 */
+        player_sprite = 0x0e;                          /* to standing pose */
 
-        player_col++;                               /* 오른쪽 위 대각선 한 칸 */
+        player_col++;                               /* one cell diagonally up-right */
         player_row--;
 
         AcMove(A_PLAYER, player_col, player_row, player_sprite, 40);
         break;
 
     default:
-        break;                                  /* 그 밖의 자세는 무시 */
+        break;                                  /* other poses are ignored */
     }
 }
 /* ============================================================================
    --
                ClimbDown / HandleKey
    ----------------------------------------------------------------------------
-   [배열 표기 규약]
+   [Array notation]
 
-     map_cur [stage*240 + col*12 + row]  : 현재 타일맵   (col 1..20, row 1..11)
-     sprite [tile]                      : 16x16 스프라이트 far 포인터 배열
+     map_cur [stage*240 + col*12 + row]  : current tile map   (col 1..20, row 1..11)
+     sprite [tile]                      : array of far pointers to 16x16 sprites
 
-   [이 배치에서 새로 밝혀진 것]
-     타일 6  : 사다리(줄) — 위/아래 키로 오르내릴 수 있는 유일한 타일
-     row % 3 == 2 : 계단참(발판 위) — 좌/우 키는 이 높이에서만 먹힌다
-     플레이어 스프라이트 추가분
-       0x0c : 왼쪽 아래로 내려가는 걷기 자세
-       0x10 : 오른쪽 아래로 내려가는 걷기 자세
-     스캔코드 : 0x48 위, 0x50 아래, 0x4b 왼쪽, 0x4d 오른쪽
-     스페이스(0x20) = 점프, ESC(0x1b) = 종료
+   [Newly revealed in this batch]
+     tile 6  : ladder (rope) - the only tile you can climb with the up/down keys
+     row % 3 == 2 : landing (on a platform) - left/right keys work only at this height
+     additional player sprites
+       0x0c : walking pose going down-left
+       0x10 : walking pose going down-right
+     scan codes : 0x48 up, 0x50 down, 0x4b left, 0x4d right
+     space (0x20) = jump, ESC (0x1b) = quit
 
-   [LandLeft / LandRight 의 위치]
-     메인 루프가 move_dir(방향)가 -1 이면 LandLeft, +1 이면 LandRight 을 부른다.
-     즉 JumpMove 가 대각선 위로 올려보낸 뒤 남겨둔 "관성"을 소비해서
-     반대로 대각선 아래로 한 칸 내려놓는(착지시키는) 루틴이다.
-     끝에서 move_dir 를 0 으로 지우므로 한 번만 실행된다.
+   [Role of LandLeft / LandRight]
+     The main loop calls LandLeft when move_dir (direction) is -1 and LandRight when it is +1.
+     That is, they consume the "momentum" JumpMove left behind after sending the player
+     diagonally up, setting the player down (landing) one cell diagonally downward.
+     They clear move_dir to 0 at the end, so they run only once.
    ============================================================================ */
 
 
-/* LandLeft  (원래 오프셋 0x1927)
-   역할: 왼쪽 아래 대각선으로 한 칸 이동 — 반 칸(8픽셀) 중간 프레임을 거쳐
-         (col-1, row+1) 로 내려놓고 방향을 지운 뒤 착지 칸을 판정한다. */
+/* LandLeft  (original offset 0x1927)
+   Role: moves one cell diagonally down-left - through a half-cell (8-pixel) intermediate frame
+         sets the player down at (col-1, row+1), clears the direction and checks the landing cell. */
 void LandLeft(void)
 {
-    player_sprite = 0x0c;                              /* 왼쪽 아래 걷기 자세 */
+    player_sprite = 0x0c;                              /* down-left walking pose */
 
-    /* 원본은 반 칸 중간 프레임 한 장 — 여기서는 픽셀 단위로 미끄러진다 */
+    /* The original used one half-cell in-between frame - here we slide pixel by pixel */
     AcMove(A_PLAYER, player_col - 1, player_row + 1, player_sprite, DIAG_MS);
 
     DelayAnimated(0x25);
 
-    player_sprite = 0x0a;                              /* 왼쪽 정지 자세로 */
+    player_sprite = 0x0a;                              /* to left standing pose */
 
-    player_col--;                                   /* 왼쪽 아래 대각선 한 칸 */
+    player_col--;                                   /* one cell diagonally down-left */
     player_row++;
 
     AcMove(A_PLAYER, player_col, player_row, player_sprite, 40);
-    SpawnDust(player_col, player_row);              /* 내려앉으며 먼지 */
+    SpawnDust(player_col, player_row);              /* dust on landing */
 
-    move_dir = 0;                                 /* 관성(방향) 소진 */
+    move_dir = 0;                                 /* momentum (direction) used up */
 
-    CheckCurrentCell();                                /* 착지한 칸 판정 */
+    CheckCurrentCell();                                /* check the landing cell */
 }
 
 
-/* LandRight  (원래 오프셋 0x1A87)
-   역할: 오른쪽 아래 대각선으로 한 칸 이동 — LandLeft 의 좌우 대칭. */
+/* LandRight  (original offset 0x1A87)
+   Role: moves one cell diagonally down-right - mirror image of LandLeft. */
 void LandRight(void)
 {
-    player_sprite = 0x10;                              /* 오른쪽 아래 걷기 자세 */
+    player_sprite = 0x10;                              /* down-right walking pose */
 
     AcMove(A_PLAYER, player_col + 1, player_row + 1, player_sprite, DIAG_MS);
 
     DelayAnimated(0x25);
 
-    player_sprite = 0x0e;                              /* 오른쪽 정지 자세로 */
+    player_sprite = 0x0e;                              /* to right standing pose */
 
-    player_col++;                                   /* 오른쪽 아래 대각선 한 칸 */
+    player_col++;                                   /* one cell diagonally down-right */
     player_row++;
 
     AcMove(A_PLAYER, player_col, player_row, player_sprite, 40);
-    SpawnDust(player_col, player_row);              /* 내려앉으며 먼지 */
+    SpawnDust(player_col, player_row);              /* dust on landing */
 
-    move_dir = 0;                                 /* 관성(방향) 소진 */
+    move_dir = 0;                                 /* momentum (direction) used up */
 
-    CheckCurrentCell();                                /* 착지한 칸 판정 */
+    CheckCurrentCell();                                /* check the landing cell */
 }
 
 
-/* ClimbUp  (원래 오프셋 0x1BE7)
-   역할: 위쪽 화살표 — 지금 서 있는 칸이 사다리(타일 6)일 때만 한 칸 올라간다. */
+/* ClimbUp  (original offset 0x1BE7)
+   Role: up arrow - climbs one cell only when the current cell is a ladder (tile 6). */
 void ClimbUp(void)
 {
     if (map_cur[stage * 240 + player_col * 12 + player_row] != 6)
-        return;                                 /* 사다리가 아니면 무시 */
+        return;                                 /* ignored if not a ladder */
 
-    climb_phase++;                          /* [원본에 없던 것] 손발을 바꾼다 */
+    climb_phase++;                          /* [Not in original] swap hands and feet */
 
-    /* [부드럽게] 오르는 동안 내내 미끄러진다 */
+    /* [Smooth] slide throughout the climb up */
     AcMove(A_PLAYER, player_col, player_row - 1, 0x0d, CLIMB_MS);
 
     Sound(0x20b);
     DelayAnimated(CLIMB_DELAY);
 
-    player_sprite = 0x0d;                              /* 위(사다리) 자세 */
-    player_row--;                                   /* 한 칸 위로 */
+    player_sprite = 0x0d;                              /* up (ladder) pose */
+    player_row--;                                   /* one cell up */
 
     NoSound();
 
-    CheckCurrentCell();                                /* 올라간 칸 판정 */
+    CheckCurrentCell();                                /* check the cell climbed to */
     DelayAnimated(CLIMB_DELAY);
 }
 
 
-/* WalkLeft  (원래 오프셋 0x1C84)
-   역할: 왼쪽 화살표 — 계단참(row%3==2)에서만, 먼저 왼쪽을 보게 하고
-         이미 왼쪽을 보고 있었다면 한 칸 왼쪽으로 걷는다. */
+/* WalkLeft  (original offset 0x1C84)
+   Role: left arrow - only on a landing (row%3==2): first turns to face left, and
+         if already facing left, walks one cell left. */
 void WalkLeft(void)
 {
-    if (player_row % 3 != 2)                        /* 계단참 높이가 아니면 무시 */
+    if (player_row % 3 != 2)                        /* ignored if not at landing height */
         return;
 
-    /* [부드럽게] 원본은 걸음 중간에 16픽셀을 건너뛰었다.  여기서는 목표 칸을
-       걸음 시작에 미리 알려 주고 걸음 전체(약 WALK_MS)에 걸쳐 미끄러지게 한다. */
+    /* [Smooth] The original jumped 16 pixels mid-step.  Here the target cell is
+       announced at the start of the step and we slide over the whole step (about WALK_MS). */
     {
         int step = (player_col > 1 && player_sprite == 0x0a) ? 1 : 0;
         AcMove(A_PLAYER, player_col - step, player_row,
@@ -2642,30 +2642,30 @@ void WalkLeft(void)
     Sound(0x20b);
     DelayAnimated(0x19);
 
-    if (player_col > 1) {                           /* 왼쪽 벽이 아니면 */
-        /* 이미 왼쪽을 보고 있었을 때만 실제로 한 칸 이동 */
+    if (player_col > 1) {                           /* if not at the left wall */
+        /* actually move one cell only if already facing left */
         if (player_sprite == 0x0a)
             player_col--;
 
-        player_sprite = 0x0a;                          /* 왼쪽 정지 자세 */
+        player_sprite = 0x0a;                          /* left standing pose */
     }
 
     NoSound();
 
-    CheckCurrentCell();                                /* 옮겨간 칸 판정 */
+    CheckCurrentCell();                                /* check the cell moved to */
     DelayAnimated(0x19);
 }
 
 
-/* WalkRight  (원래 오프셋 0x1D18)
-   역할: 오른쪽 화살표 — WalkLeft 의 좌우 대칭. 오른쪽 끝 한계는
-         맨 아래 줄(row 11)에서만 col 19 까지, 그 위에서는 col 18 까지다. */
+/* WalkRight  (original offset 0x1D18)
+   Role: right arrow - mirror image of WalkLeft. The right limit is
+         col 19 only on the bottom row (row 11), col 18 above it. */
 void WalkRight(void)
 {
-    if (player_row % 3 != 2)                        /* 계단참 높이가 아니면 무시 */
+    if (player_row % 3 != 2)                        /* ignored if not at landing height */
         return;
 
-    /* [부드럽게] 걸음 시작에 목표 칸을 미리 알려 준다 */
+    /* [Smooth] announce the target cell at the start of the step */
     {
         int wall = ((player_col < 0x14 && player_row == 0x0b) || player_col < 0x13);
         int step = (wall && player_sprite == 0x0e) ? 1 : 0;
@@ -2676,62 +2676,62 @@ void WalkRight(void)
     Sound(0x20b);
     DelayAnimated(0x19);
 
-    /* 오른쪽 벽 판정 : 맨 아랫줄만 한 칸 더 갈 수 있다 */
+    /* right wall check: only the bottom row can go one cell further */
     if ((player_col < 0x14 && player_row == 0x0b) || player_col < 0x13) {
-        /* 이미 오른쪽을 보고 있었을 때만 실제로 한 칸 이동 */
+        /* actually move one cell only if already facing right */
         if (player_sprite == 0x0e)
             player_col++;
 
-        player_sprite = 0x0e;                          /* 오른쪽 정지 자세 */
+        player_sprite = 0x0e;                          /* right standing pose */
     }
 
     NoSound();
 
-    CheckCurrentCell();                                /* 옮겨간 칸 판정 */
+    CheckCurrentCell();                                /* check the cell moved to */
     DelayAnimated(0x19);
 }
 
 
-/* ClimbDown  (원래 오프셋 0x1DBD)
-   역할: 아래쪽 화살표 — 바로 아래 칸이 사다리(타일 6)일 때만 한 칸 내려간다. */
+/* ClimbDown  (original offset 0x1DBD)
+   Role: down arrow - climbs down one cell only when the cell just below is a ladder (tile 6). */
 void ClimbDown(void)
 {
     if (map_cur[stage * 240 + player_col * 12 + (player_row + 1)] != 6)
-        return;                                 /* 발밑이 사다리가 아니면 무시 */
+        return;                                 /* ignored if not a ladder underfoot */
 
-    climb_phase++;                          /* [원본에 없던 것] 손발을 바꾼다 */
+    climb_phase++;                          /* [Not in original] swap hands and feet */
 
-    /* [부드럽게] 내려가는 동안 내내 미끄러진다 */
+    /* [Smooth] slide throughout the climb down */
     AcMove(A_PLAYER, player_col, player_row + 1, 0x0d, CLIMB_MS);
 
     Sound(0x20b);
     DelayAnimated(CLIMB_DELAY);
 
-    player_sprite = 0x0d;                              /* 사다리 자세 */
-    player_row++;                                   /* 한 칸 아래로 */
+    player_sprite = 0x0d;                              /* ladder pose */
+    player_row++;                                   /* one cell down */
 
     NoSound();
 
-    CheckCurrentCell();                                /* 내려간 칸 판정 */
+    CheckCurrentCell();                                /* check the cell climbed down to */
     DelayAnimated(CLIMB_DELAY);
 }
 
 
-/* HandleKey  (원래 오프셋 0x1E5B)
-   역할: 키보드 처리 — 스페이스는 점프, ESC 는 종료, 확장키(선행 0x00)는
-         상/하/좌/우 이동 루틴으로 분기한다. */
-/* [원본에 없던 것] Alt + 좌/우 화살표로 스테이지를 건너뛴다 (만든 사람용) */
+/* HandleKey  (original offset 0x1E5B)
+   Role: keyboard handling - space jumps, ESC quits, extended keys (prefix 0x00)
+         branch to the up/down/left/right movement routines. */
+/* [Not in original] Alt + Left/Right arrow skips stages (for the developer) */
 static void JumpStage(int delta)
 {
     stage += delta;
-    if (stage > STAGE_MAX) stage = 1;          /* 20 다음은 다시 1 */
+    if (stage > STAGE_MAX) stage = 1;          /* after 20 comes 1 again */
     if (stage < 1)         stage = STAGE_MAX;
 
-    /* 화면 오른쪽에 나오는 판 번호.  원본은 판이 끝없이 돌아서 통산 횟수를
-       셌지만, 20판이 끝인 한글판에서는 지금 판 번호와 같아야 한다. */
+    /* Stage number shown at the right of the screen.  The original looped stages
+       endlessly and counted the total, but in the Korean edition, which ends at stage 20, it must equal the current stage. */
     round_no = stage;
 
-    food_tile     = FoodTile(stage);           /* 이 판의 먹이 그림 */
+    food_tile     = FoodTile(stage);           /* this stage's food picture */
     player_dead   = 0;
     stage_cleared = 0;
     move_dir      = 0;
@@ -2743,22 +2743,22 @@ void HandleKey(void)
 {
     last_key = ReadKey();
 
-    if (last_key == 0x20) {                        /* 스페이스 = 점프 */
-        /* 대각선 이동(관성)이 남아 있는 동안에는 점프 불가 */
+    if (last_key == 0x20) {                        /* space = jump */
+        /* cannot jump while diagonal movement (momentum) remains */
         if (move_dir != 1 && move_dir != -1)
             JumpMove();
     }
-    else if (last_key == 0x1b) {                   /* ESC = 게임 종료 */
+    else if (last_key == 0x1b) {                   /* ESC = quit game */
         quit_flag = 1;
     }
-    /* [원본에 없던 것] P 멈춤 / S 소리 끄기 */
+    /* [Not in original] P pause / S sound off */
     else if (last_key == 'p' || last_key == 'P') {
         PauseScreen();
     }
     else if (last_key == 's' || last_key == 'S') {
         SoundToggle();
     }
-    else if (last_key == 0) {                      /* 확장키 : 스캔코드를 한 번 더 */
+    else if (last_key == 0) {                      /* extended key: read the scan code once more */
         last_key = ReadKey();
 
         if (last_key == 0x48)                      /* Up    */
@@ -2769,17 +2769,17 @@ void HandleKey(void)
             WalkRight();
         else if (last_key == 0x50)                 /* Down  */
             ClimbDown();
-        else if (last_key == 0x9b)                 /* Alt+Left  : 이전 판 */
+        else if (last_key == 0x9b)                 /* Alt+Left  : previous stage */
             JumpStage(-1);
-        else if (last_key == 0x9d)                 /* Alt+Right : 다음 판 */
+        else if (last_key == 0x9d)                 /* Alt+Right : next stage */
             JumpStage(1);
     }
 
-    /* [원본에 없던 것] 이동키를 누르고 있으면 자판이 되풀이 입력을 버퍼에
-       계속 밀어 넣는다.  원본은 그걸 하나씩 꺼내 쓰기 때문에, 손을 뗀
-       뒤에도 쌓인 만큼 한참 더 움직여서 그대로 함정에 빠지곤 했다.
-       한 번 처리하고 나면 남은 것은 버려서 "누른 만큼만" 움직이게 한다.
-       (ESC 만은 버리지 않는다 - 게임을 끝낼 수 없게 되면 곤란하다) */
+    /* [Not in original] Holding a movement key makes the keyboard keep pushing
+       repeat input into the buffer.  The original consumed it one at a time, so after
+       the key was released it kept moving for as long as input had piled up, often right into a trap.
+       After handling one key the rest is discarded, so it moves "only as much as pressed".
+       (ESC alone is not discarded - not being able to quit the game would be bad) */
     while (KeyPressed()) {
         char c = ReadKey();
         if (c == 0x1b) {
@@ -2787,7 +2787,7 @@ void HandleKey(void)
             quit_flag = 1;
             break;
         }
-        if (c == 0)                                /* 확장키는 두 바이트다 */
+        if (c == 0)                                /* extended keys are two bytes */
             ReadKey();
     }
 }
@@ -2795,52 +2795,52 @@ void HandleKey(void)
    --
                GameLoop / ResetGame / GameOverScreen / main(0x2602)
    ----------------------------------------------------------------------------
-   [배열 표기 규약]
+   [Array notation]
 
-     map_cur [stage*240 + col*12 + row]  : 현재 타일맵   (col 1..20, row 1..11)
-     map_orig [stage*240 + col*12 + row]  : 원본(무손상) 타일맵
-     sprite [tile]                      : 16x16 스프라이트 far 포인터 배열
-     stage_param[stage*4 + i]              : 스테이지별 적 i(1..4) 이동속도, 베이스 0x2ae2
-     food_left[stage]                    : 스테이지별 "남은" 먹이 개수
-     food_total[stage]                    : 스테이지별 "원래" 먹이 개수 (재시작 때 복원용)
+     map_cur [stage*240 + col*12 + row]  : current tile map   (col 1..20, row 1..11)
+     map_orig [stage*240 + col*12 + row]  : original (untouched) tile map
+     sprite [tile]                      : array of far pointers to 16x16 sprites
+     stage_param[stage*4 + i]              : per-stage move speed of enemy i (1..4), base 0x2ae2
+     food_left[stage]                    : food "left" per stage
+     food_total[stage]                    : "original" food count per stage (restored on restart)
      enemy_dir[i] / enemy_col[i] / enemy_row[i] / enemy_sprite[i] / enemy_last_move[i]
-                                        : 적 i 의 방향 / 열 / 행 / 스프라이트 / 최종이동시각
+                                        : direction / column / row / sprite / last move time of enemy i
 
-   [이 배치에서 새로 밝혀진 것]
-     적 4마리의 행(row)은 고정이다 :  적1=11, 적2=8, 적3=5, 적4=2
-       (JumpMove 의 enemy = 5 - (row+1) div 3 공식과 정확히 일치)
-     적은 언제나 col 1, 오른쪽 방향(+1), 스프라이트 9 로 초기화된다.
-     enemy_col[i] 가 0 이면 "이 스테이지에 존재하지 않는 적" 이다.
-     food_tile 는 "이번 스테이지의 먹이 타일 번호"(0x12..0x1b 순환)이다.
-     스프라이트 0x11 : 플레이어가 죽는 자세
-     round_no : 통산 라운드 수(스테이지가 11 에서 1 로 되돌아가도 계속 증가)
+   [Newly revealed in this batch]
+     The rows of the 4 enemies are fixed:  enemy1=11, enemy2=8, enemy3=5, enemy4=2
+       (matches JumpMove's formula enemy = 5 - (row+1) div 3 exactly)
+     Enemies are always initialized at col 1, facing right (+1), with sprite 9.
+     enemy_col[i] == 0 means "an enemy that does not exist in this stage".
+     food_tile is "this stage's food tile number" (cycles 0x12..0x1b).
+     sprite 0x11 : player dying pose
+     round_no : total round count (keeps increasing even when the stage wraps from 11 back to 1)
    ============================================================================ */
 
 
-/* StartNewGame  (원래 오프셋 0x1ECB)
-   역할: 새 게임 한 판을 시작할 때의 전체 초기화 — 목숨 3 / 점수 0 / 시간 100,
-         플레이어와 적 4마리를 제자리에 놓고 시스템 시계를 0 으로 되돌린다. */
+/* StartNewGame  (original offset 0x1ECB)
+   Role: full initialization when starting a new game - 3 lives / score 0 / time 100,
+         puts the player and the 4 enemies in place and resets the system clock to 0. */
 void StartNewGame(void)
 {
-    int i;                                  /* [bp-2]  적 번호 1..4 */
+    int i;                                  /* [bp-2]  enemy number 1..4 */
 
-    AcReset();                                     /* 화면에 남은 스프라이트 정리 */
+    AcReset();                                     /* clear sprites left on screen */
 
-    stage_cleared = 0;                             /* 스테이지 클리어 플래그 */
-    player_dead = 0;                             /* 죽음 플래그 */
+    stage_cleared = 0;                             /* stage clear flag */
+    player_dead = 0;                             /* death flag */
 
-    lives = 3;                             /* 남은 목숨 */
+    lives = 3;                             /* lives left */
 
-    score = 0L;                       /* 점수(longint) = 0 */
+    score = 0L;                       /* score (longint) = 0 */
 
-    time_left = 100;                           /* 남은 시간 */
+    time_left = 100;                           /* time left */
 
-    player_col = 0x14;                          /* 플레이어 : 오른쪽 아래 구석 */
+    player_col = 0x14;                          /* player: bottom-right corner */
     player_row = 0x0b;
-    player_sprite = 0x0a;                          /* 왼쪽 정지 자세 */
-    move_dir = 0;                             /* 관성(방향) 없음 */
+    player_sprite = 0x0a;                          /* left standing pose */
+    move_dir = 0;                             /* no momentum (direction) */
 
-    /* 적 4마리의 행(row)은 고정 배치 */
+    /* the rows of the 4 enemies are fixed */
     enemy_row[1] = 0x0b;
     enemy_row[2] = 8;
     enemy_row[3] = 5;
@@ -2848,16 +2848,16 @@ void StartNewGame(void)
 
     for (i = 1; i <= ENEMY_MAX; i++) {
 
-        /* 5..8 번은 1..4 번과 같은 줄에, 반대쪽에서 반대 방향으로 */
+        /* Nos. 5..8 go on the same rows as 1..4, from the opposite side in the opposite direction */
         int second = (i > 4);
 
         enemy_row[i]    = enemy_row[((i - 1) & 3) + 1];
-        enemy_sprite[i] = second ? 8 : 9;        /* 8 왼쪽 / 9 오른쪽을 본다 */
+        enemy_sprite[i] = second ? 8 : 9;        /* 8 faces left / 9 faces right */
         enemy_dir[i]    = second ? -1 : 1;
-        enemy_last_move[i] = 0.0;                /* 마지막 이동 시각(6바이트 real) */
+        enemy_last_move[i] = 0.0;                /* last move time (6-byte real) */
 
         if (i > ENEMY_N() || ENEMY_SPEED(i) == 0) {
-            enemy_col[i] = 0;                /* 이 판에 없는 적 */
+            enemy_col[i] = 0;                /* enemy absent from this stage */
             AcHide(i);
         } else {
             enemy_col[i] = second ? ENEMY_ROW2_COL : 1;
@@ -2866,26 +2866,26 @@ void StartNewGame(void)
     }
 
     AcHide(A_PLATFORM);
-    AcPut(A_PLAYER, player_col, player_row, player_sprite);   /* 플레이어 세우기 */
+    AcPut(A_PLAYER, player_col, player_row, player_sprite);   /* place the player */
 
-    /* [원본에 없던 것] 게임 곡을 튼다.  새 게임은 RestartStage 를 거치지
-       않고 여기로 들어오므로, 여기에도 걸어 두어야 첫 판부터 곡이 나온다. */
+    /* [Not in original] Start the game tune.  A new game comes here without
+       going through RestartStage, so it must be started here too for the tune to play from stage 1. */
     if (!VgmIsPlaying(STAGE_VGM)) VgmPlay(STAGE_VGM);
 
-    SetTime(0, 0, 0, 0);                    /* 시계 리셋 */
+    SetTime(0, 0, 0, 0);                    /* reset the clock */
 }
 
 
-/* DeathAnim  (원래 오프셋 0x1FDC)
-   역할: 죽는 연출 — 죽는 자세(0x11)로 바꾸고 하강 음계를 울린 뒤 목숨을 하나 줄인다. */
+/* DeathAnim  (original offset 0x1FDC)
+   Role: death animation - switches to the dying pose (0x11), plays a falling scale and takes one life. */
 void DeathAnim(void)
 {
-    SoundJingleStop();          /* 먹는 소리가 남아 있으면 끊는다 */
-    SoundSlideStop();           /* 떨어지며 울던 소리도 끊는다 */
-    AcSprite(A_PLAYER, 0x11);                      /* 죽는 자세 */
-    RenderFrame();                                 /* 그 모습을 화면에 내보낸다 */
+    SoundJingleStop();          /* stop any eating sound still playing */
+    SoundSlideStop();           /* stop the falling sound too */
+    AcSprite(A_PLAYER, 0x11);                      /* death pose */
+    RenderFrame();                                 /* put that pose on screen */
 
-    /* 도-시-라-솔-파-미-레-도 하강 음계 (DelayAnimated 가 아니라 순수 Delay) */
+    /* falling scale do-ti-la-sol-fa-mi-re-do (plain Delay, not DelayAnimated) */
     Sound(0x416); Delay(0x19);
     Sound(0x3dc); Delay(0x19);
     Sound(0x370); Delay(0x19);
@@ -2896,52 +2896,52 @@ void DeathAnim(void)
     Sound(0x20b); Delay(0x19);
     NoSound();
 
-    lives--;                               /* 목숨 하나 소진 */
+    lives--;                               /* one life used */
 }
 
 
-/* RestartStage  (원래 오프셋 0x20BC)
-   역할: 현재 스테이지를 처음 상태로 되돌려 다시 그린다 — 맵/먹이수 복원,
-         하단 상태표시줄 재출력, 플레이어와 적 재배치, 시계 리셋. */
+/* RestartStage  (original offset 0x20BC)
+   Role: returns the current stage to its initial state and redraws it - restores the map/food count,
+         redraws the bottom status bar, repositions player and enemies, resets the clock. */
 void RestartStage(void)
 {
     int  row;               /* [bp-0x16]  1..11 */
     int  col;               /* [bp-0x14]  1..20 */
-    int  i;                 /* [bp-0x12]  적 번호 1..4 */
+    int  i;                 /* [bp-0x12]  enemy number 1..4 */
 
-    /* 죽는 동안 눌린 키를 전부 비운다 */
+    /* flush all keys pressed while dying */
     while (KeyPressed())
         last_key = ReadKey();
 
-    platform_on = 0;                             /* 움직이는 발판 소멸 */
+    platform_on = 0;                             /* moving platform removed */
     eat_pose_end = 0;
     SoundJingleStop();
     AcReset();
 
     ClearDevice();
 
-    /* 1) 현재 스테이지의 타일맵을 원본에서 복원 */
+    /* 1) restore the current stage's tile map from the original */
     for (row = 1; row <= 11; row++)
         for (col = 1; col <= 20; col++)
             map_cur[stage * 240 + col * 12 + row] =
                 map_orig[stage * 240 + col * 12 + row];
 
-    /* 2) 남은 먹이 개수도 원래 개수로 복원 */
+    /* 2) restore the food left to the original count too */
     food_left[stage] = food_total[stage];
 
-    /* 3) 스테이지 화면 + 하단 상태표시줄 다시 그리기 */
+    /* 3) redraw the stage screen + bottom status bar */
     DrawStage(stage);
 
-    /* 4) 플레이어를 출발 위치로 */
-    time_left = 100;                           /* 시간 다시 100 */
+    /* 4) player to the start position */
+    time_left = 100;                           /* time back to 100 */
 
-    DrawStatusBar();                           /* 상태표시줄 (한글 라벨 + 숫자) */
+    DrawStatusBar();                           /* status bar (Korean labels + numbers) */
 
     player_col = 0x14;
     player_row = 0x0b;
     player_sprite = 0x0a;
 
-    /* 5) 적 4마리 재배치 (행 enemy_row[] 는 그대로 두고 열만 되돌린다) */
+    /* 5) reposition the 4 enemies (rows in enemy_row[] are kept, only columns are reset) */
     for (i = 1; i <= ENEMY_MAX; i++) {
 
         int second = (i > 4);
@@ -2962,29 +2962,29 @@ void RestartStage(void)
 
     AcPut(A_PLAYER, player_col, player_row, player_sprite);
 
-    RenderFrame();                          /* 새로 그린 화면을 내보낸다 */
+    RenderFrame();                          /* present the freshly drawn screen */
 
-    /* [원본에 없던 것] 게임 중에는 BB01.VGM 이 계속 흐른다.  이미 그 곡이
-       울리고 있으면 그냥 둔다 - 죽거나 다음 판으로 넘어가도 끊기지 않는다.
-       (첫 화면 곡 BB00 이 울리던 중이면 여기서 바뀐다) */
+    /* [Not in original] BB01.VGM keeps playing during the game.  If that tune is
+       already playing, leave it - it does not cut out on death or on moving to the next stage.
+       (if the title tune BB00 was playing, it switches here) */
     if (!VgmIsPlaying(STAGE_VGM)) VgmPlay(STAGE_VGM);
 
     SetTime(0, 0, 0, 0);
 }
 
 
-/* HandleDeath  (원래 오프셋 0x22CB)
-   역할: 죽었을 때의 처리 — 죽는 연출을 보이고 잠깐 쉰 뒤 스테이지를 다시 시작한다. */
+/* HandleDeath  (original offset 0x22CB)
+   Role: handling a death - shows the death animation, pauses briefly, then restarts the stage. */
 void HandleDeath(void)
 {
-    DeathAnim();            /* 죽는 연출 + 목숨 -1 */
+    DeathAnim();            /* death animation + lives -1 */
     Delay(0x1f4);           /* 500ms */
-    player_dead = 0;             /* 죽음 플래그 해제 */
-    RestartStage();            /* 스테이지 재시작 */
+    player_dead = 0;             /* clear death flag */
+    RestartStage();            /* restart the stage */
 }
 
 
-/* [원본에 없던 것] 마지막 판을 다 깼을 때의 축하 화면 */
+/* [Not in original] Congratulations screen after clearing the last stage */
 static void AllClearScreen(void)
 {
     char tmp[0x100];
@@ -3006,9 +3006,9 @@ static void AllClearScreen(void)
     SetTextJustify(0, 2);
     GfxFlip();
 
-    /* [원본과 다름] 축하 팡파르 - 애드립이 있으면 끝맺음 곡(BB04.VGM)을
-       끝까지 들려주고, 없으면 예전처럼 피시 스피커로 세 번 운다.
-       곡이 흐르는 동안에도 아무 키나 누르면 넘어간다. */
+    /* [Differs from original] Celebration fanfare - with an AdLib the ending tune (BB04.VGM)
+       plays to the end; without one the PC speaker sounds three times as before.
+       Any key skips ahead even while the tune is playing. */
     if (VgmPlay(END_VGM)) {
         long end = TicksMs() + 20000L;
         while (VgmBusy() && TicksMs() < end && !KeyPressed())
@@ -3027,17 +3027,17 @@ static void AllClearScreen(void)
 }
 
 
-/* StageClear  (원래 오프셋 0x2309)
-   역할: 스테이지 클리어 처리 — 다음 먹이/스테이지로 넘기고(11 이면 1 로 되돌리며
-         적 속도를 올린다) 남은 시간 x100 보너스와 다음 먹이 그림을 보여 준다. */
+/* StageClear  (original offset 0x2309)
+   Role: stage clear handling - advances to the next food/stage (at 11 it wraps back to 1
+         and the enemies speed up), shows the time-left x100 bonus and the next food image. */
 void StageClear(void)
 {
     char s[7];              /* [bp-8]    string[6] */
-    char tmp[0x100];        /* [bp-0x112] FormatNumber / @Concat 임시 버퍼 */
-    int  all_clear = 0;     /* [원본에 없던 것] 마지막 판을 깼는가 */
-    int  clear_vgm = 0;     /* [원본에 없던 것] 팡파르가 애드립으로 나가는가 */
+    char tmp[0x100];        /* [bp-0x112] temporary buffer for FormatNumber / @Concat */
+    int  all_clear = 0;     /* [Not in original] was the last stage cleared? */
+    int  clear_vgm = 0;     /* [Not in original] is the fanfare played on AdLib? */
 
-    SoundJingleStop();          /* 먹는 소리가 남아 있으면 끊는다 */
+    SoundJingleStop();          /* stop any eating sound still playing */
 
     player_dead = 0;
     stage_cleared = 0;
@@ -3045,24 +3045,24 @@ void StageClear(void)
     AcReset();
     ClearDevice();
 
-    stage++;               /* 다음 스테이지 */
+    stage++;               /* next stage */
 
-    /* 다음 판의 먹이 그림.  1~10판은 원본 10가지, 11~20판은 16X16B.DAT 의
-       새 10가지(파일이 없으면 예전처럼 원본을 다시 돌려 쓴다) */
+    /* Next stage's food picture.  Stages 1-10 use the original 10, stages 11-20 the
+       new 10 from 16X16B.DAT (if the file is missing, the originals are reused as before) */
     food_tile = FoodTile(stage);
-    round_no = stage;      /* 화면에 나오는 판 번호 (원본은 통산 라운드 수) */
+    round_no = stage;      /* stage number shown on screen (the original showed the total round count) */
 
-    /* [원본과 다름] 원본은 마지막 판을 넘기면 1판으로 되돌아가며 적을 +2
-       빠르게 해서 끝없이 돌았다.  여기서는 20판이 끝이므로 축하 화면을
-       보이고 게임을 마친다.  (원본 규칙은 bongbong.c 에 그대로 남아 있다) */
+    /* [Differs from original] After the last stage the original went back to stage 1 with enemies
+       +2 faster and looped forever.  Here stage 20 is the end, so the congratulations screen
+       is shown and the game ends.  (The original rule is kept as-is in bongbong.c) */
     if (stage == STAGE_MAX + 1)
         all_clear = 1;
 
-    /* 남은 시간 x 100 을 점수에 더한다 (longint) */
+    /* add time left x 100 to the score (longint) */
     score += (long)time_left * 100;
     UpdateHiScore();
 
-    /* "BONUS is +nnnn" — 6자리로 만든 뒤 앞 2자리를 잘라 4자리만 보여 준다 */
+    /* "BONUS is +nnnn" - build 6 digits, then cut the first 2 and show only 4 */
     FormatNumber((long)time_left * 100, '0', tmp);
     strcopy(s, tmp, 6);                     /* @StrCopy */
     Delete(s, 1, 2);                        /* @Delete  */
@@ -3070,12 +3070,12 @@ void StageClear(void)
     strcopy(tmp, "보너스 +", 0xff);         /* @Concat */
     strcat(tmp, s);
     SetTextJustify(1, 2);
-    OutTextXY(160, 0x51, tmp);              /* [원본과 다름] 한 칸(16픽셀) 위로 */
+    OutTextXY(160, 0x51, tmp);              /* [Differs from original] one cell (16 px) higher */
     SetTextJustify(0, 2);
     GfxFlip();
 
-    /* 클리어 팡파르.  [원본에 없던 것] 애드립이 있으면 BB02.VGM 을 울리고,
-       없으면 예전처럼 PC 스피커로 도-미-솔-도 를 낸다. */
+    /* Clear fanfare.  [Not in original] With an AdLib BB02.VGM plays;
+       without one the PC speaker plays do-mi-sol-do as before. */
     clear_vgm = VgmPlay(CLEAR_VGM);
     if (!clear_vgm) {
         Sound(0x20b); Delay(0x64);
@@ -3084,49 +3084,49 @@ void StageClear(void)
         Sound(0x417); Delay(0x64);
         NoSound();
     } else {
-        Delay(0x190);                       /* 팡파르 앞부분은 듣고 넘어간다 */
+        Delay(0x190);                       /* hear the start of the fanfare before moving on */
     }
 
-    /* [원본에 없던 것] 마지막 판을 깼으면 축하 화면을 보이고 게임을 끝낸다 */
+    /* [Not in original] If the last stage was cleared, show the congratulations screen and end the game */
     if (all_clear) {
         Delay(0x2bc);
         AllClearScreen();
-        stage    = STAGE_MAX;               /* 배열 범위를 넘지 않게 되돌린다 */
-        lives    = 0;                       /* GameLoop 을 빠져나간다 */
+        stage    = STAGE_MAX;               /* restore so the array bounds are not exceeded */
+        lives    = 0;                       /* leaves GameLoop */
         move_dir = 0;
         return;
     }
 
-    /* 다음 스테이지의 먹이가 무엇인지 그림으로 보여 준다 */
-    OutTextXY(0x90, 0x72, "다음 먹이는");   /* [원본과 다름] 한 칸 위로 */
+    /* show a picture of the next stage's food */
+    OutTextXY(0x90, 0x72, "다음 먹이는");   /* [Differs from original] one cell higher */
     PutImage(0xd8, 0x6e, sprite[food_tile], 0 /*CopyPut*/);
     GfxFlip();
 
-    /* [원본과 다름] 팡파르가 끝날 때까지 기다린다 (없으면 예전처럼 1.5초).
-       기다리는 동안에도 화면은 계속 돌아가므로 곡이 이어서 울린다. */
+    /* [Differs from original] Wait until the fanfare ends (without one, 1.5 s as before).
+       The screen keeps running while waiting, so the tune keeps playing. */
     if (clear_vgm) {
         long end = TicksMs() + 3500L;
         while (VgmBusy() && TicksMs() < end) FrameSync(60);
     } else {
-        Delay(0x5dc);                       /* 1.5초 */
+        Delay(0x5dc);                       /* 1.5 s */
     }
 
-    RestartStage();                            /* 새 스테이지 화면 세팅 */
+    RestartStage();                            /* set up the new stage screen */
 }
 
 
 /* ===========================================================================
-   [원본에 없던 것]  최고 점수표 / 멈춤 / 소리 끄기 / 이어하기 / 시범 플레이
+   [Not in original]  high score table / pause / sound off / continue / demo play
    =========================================================================== */
 
-/* ---- 최고 점수표 (BONG.HI) ---------------------------------------------- */
+/* ---- High score table (BONG.HI) ------------------------------------------- */
 
-#define HI_N     5               /* 다섯 자리까지 남긴다 */
-#define HI_CH    3               /* 이름 세 글자 */
+#define HI_N     5               /* keep up to five entries */
+#define HI_CH    3               /* three-letter names */
 
 static char hi_name[HI_N][HI_CH + 1];
 static long hi_val[HI_N];
-static byte hi_dirty;            /* 저장할 것이 있는가 */
+static byte hi_dirty;            /* is there something to save? */
 
 static void HiDefault(void)
 {
@@ -3170,14 +3170,14 @@ void SaveHiScores(void)
     int i;
     if (!hi_dirty) return;
     fp = fopen("BONG.HI", "w");
-    if (!fp) return;                        /* 쓸 수 없으면 조용히 넘어간다 */
+    if (!fp) return;                        /* if it can't be written, skip silently */
     for (i = 0; i < HI_N; i++)
         fprintf(fp, "%s %ld\n", hi_name[i], hi_val[i]);
     fclose(fp);
     hi_dirty = 0;
 }
 
-/* 화면 위쪽 "최고" 칸을 지금 점수로 갱신한다 (점수가 바뀔 때마다 부른다) */
+/* Update the "high" field at the top of the screen with the current score (call whenever the score changes) */
 static void UpdateHiScore(void)
 {
     char tmp[0x100];
@@ -3190,7 +3190,7 @@ static void UpdateHiScore(void)
     OutTextXY(HUD_HIN_X, HUD_Y, tmp);
 }
 
-/* 이 점수가 표에 드는가.  들면 자리(0..4), 아니면 -1 */
+/* Does this score make the table?  If so its place (0..4), else -1 */
 static int HiRank(long sc)
 {
     int i;
@@ -3199,7 +3199,7 @@ static int HiRank(long sc)
     return -1;
 }
 
-/* 표에 끼워 넣는다 (이름은 빈칸으로 두고 EnterName 이 채운다) */
+/* Insert into the table (name left blank; EnterName fills it in) */
 static void HiInsert(int rank, long sc)
 {
     int i, k;
@@ -3213,10 +3213,10 @@ static void HiInsert(int rank, long sc)
     hi_dirty = 1;
 }
 
-/* 이름 세 글자 넣기.  위/아래로 글자, 좌/우로 자리, 스페이스나 엔터로 끝. */
+/* Three-letter name entry.  Up/Down change the letter, Left/Right the position, Space or Enter finish. */
 static const char HI_SET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .-";
 
-/* 자판으로 친 글자를 이름에 쓸 수 있는가 (A~Z 0~9 빈칸 . -) */
+/* Can a typed character be used in a name? (A-Z 0-9 space . -) */
 static int NameChar(char c)
 {
     int i;
@@ -3226,29 +3226,29 @@ static int NameChar(char c)
     return 0;
 }
 
-/* 이름 세 글자 넣기.
-   [고침] 예전에는 화살표로 글자를 한 칸씩 돌려 골라야 해서 번거로웠다.
-          이제 자판으로 그냥 친다.  백스페이스로 지우고 엔터로 끝낸다.
-          (화살표 좌우로 고쳐 쓸 자리를 옮기는 것은 그대로 둔다)
-   [고침] 안내 글이 상자를 삐져나가서, 상자를 넓히고 두 줄로 나눴다. */
+/* Three-letter name entry.
+   [Fix] Previously letters had to be cycled one at a time with the arrows, which was tedious.
+          Now you just type them.  Backspace deletes, Enter finishes.
+          (Left/Right arrows still move the position to overwrite)
+   [Fix] The prompt text overflowed the box, so the box was widened and the text split into two lines. */
 #define NAME_BOX_X0  48
 #define NAME_BOX_X1 272
 #define NAME_BOX_Y0  70
 #define NAME_BOX_Y1 162
-#define NAME_CELL    24          /* 글자 한 자리의 폭 */
-#define NAME_Y      100          /* 이름이 찍히는 줄 */
-#define NAME_LINE   118          /* 그 밑줄 */
+#define NAME_CELL    24          /* width of one letter slot */
+#define NAME_Y      100          /* row where the name is drawn */
+#define NAME_LINE   118          /* its underline */
 
 static void EnterName(int rank)
 {
     int pos = 0, i, k;
     char buf[HI_CH + 1];
 
-    for (i = 0; i < HI_CH; i++) buf[i] = ' ';      /* 빈 칸에서 시작 */
+    for (i = 0; i < HI_CH; i++) buf[i] = ' ';      /* start blank */
     buf[HI_CH] = '\0';
 
-    /* [원본에 없던 것] 이름을 넣는 동안에도 최고 기록 화면 곡이 흐른다.
-       (이어지는 RankingScreen 에서 같은 곡이 그대로 이어진다) */
+    /* [Not in original] The high score screen tune plays while the name is entered too.
+       (the same tune continues straight into the following RankingScreen) */
     if (!VgmIsPlaying(HISCORE_VGM)) VgmPlay(HISCORE_VGM);
 
     for (;;) {
@@ -3263,7 +3263,7 @@ static void EnterName(int rank)
         SetTextJustify(1, 2);
         OutTextXY(160, 78, "새 기록입니다 !");
 
-        /* 글자 세 자리를 나란히.  지금 칠 자리의 밑줄만 밝다. */
+        /* Three letter slots side by side.  Only the current slot's underline is bright. */
         for (i = 0; i < HI_CH; i++) {
             char s[2];
             s[0] = buf[i]; s[1] = '\0';
@@ -3280,19 +3280,19 @@ static void EnterName(int rank)
         SetTextJustify(0, 2);
         GfxFlip();
 
-        /* [원본과 다름] 그냥 ReadKey 로 막으면 그동안 곡이 멎는다.
-           키가 올 때까지 프레임을 돌리며 기다린다. */
+        /* [Differs from original] Blocking in ReadKey would stop the tune meanwhile.
+           Run frames while waiting for a key. */
         while (!KeyPressed())
             FrameSync(60);
         c = ReadKey();
 
-        if (c == '\r' || c == 0x1b) break;         /* 엔터 / Esc = 끝 */
-        if (c == 8) {                              /* 백스페이스 = 지우기 */
+        if (c == '\r' || c == 0x1b) break;         /* Enter / Esc = done */
+        if (c == 8) {                              /* Backspace = delete */
             if (pos > 0) pos--;
             buf[pos] = ' ';
             continue;
         }
-        if (c == 0) {                              /* 확장키 - 좌우로 자리 옮기기 */
+        if (c == 0) {                              /* extended key - Left/Right moves the position */
             c = ReadKey();
             if (c == 0x4b) { if (pos > 0) pos--; }
             else if (c == 0x4d) { if (pos < HI_CH) pos++; }
@@ -3300,9 +3300,9 @@ static void EnterName(int rank)
             continue;
         }
         c = (char)NameChar(c);
-        if (c && pos < HI_CH) {                    /* 칠 수 있는 글자 */
+        if (c && pos < HI_CH) {                    /* a typeable character */
             buf[pos] = c;
-            pos++;                                 /* 세 글자를 다 치면 끝으로 */
+            pos++;                                 /* typing all three letters moves to the end */
         }
     }
 
@@ -3311,11 +3311,11 @@ static void EnterName(int rank)
     hi_dirty = 1;
 }
 
-/* 검증용 훅 (테스트 하네스에서 이름 넣기 화면을 그려 보려고) */
+/* Verification hook (so the test harness can draw the name-entry screen) */
 void SmoothNameHook(int rank) { EnterName(rank); }
 const char *SmoothNameGet(int rank) { return hi_name[rank]; }
 
-/* 최고 점수표 보여 주기 */
+/* Show the high score table */
 void RankingScreen(int mark)
 {
     char s[40], num[0x100];
@@ -3355,9 +3355,9 @@ void RankingScreen(int mark)
 
     while (KeyPressed()) { if (ReadKey() == 0) ReadKey(); }
 
-    /* [원본에 없던 것] 최고 기록 화면 곡 (BB06.VGM, 끝없이 되풀이).
-       이름을 넣고 들어왔으면 이미 흐르고 있으므로 그대로 이어 간다.
-       키를 기다리는 동안에도 프레임을 돌려야 곡이 흐른다. */
+    /* [Not in original] High score screen tune (BB06.VGM, loops endlessly).
+       If we came here after name entry it is already playing, so it just continues.
+       Frames must keep running while waiting for a key for the tune to play. */
     if (!VgmIsPlaying(HISCORE_VGM)) VgmPlay(HISCORE_VGM);
     while (!KeyPressed())
         FrameSync(60);
@@ -3366,9 +3366,9 @@ void RankingScreen(int mark)
 }
 
 
-/* ---- 멈춤 / 소리 끄기 ---------------------------------------------------- */
+/* ---- Pause / sound off --------------------------------------------------- */
 
-/* 멈춘 동안 게임 시계가 흐르지 않게 되돌린다 */
+/* Roll the game clock back so it does not advance while paused */
 static void ClockResync(void)
 {
     int i;
@@ -3383,7 +3383,7 @@ static void PauseScreen(void)
 
     NoSound();
 
-    /* [고침] 멈춤 상자도 배경 페이지에는 남기지 않는다 */
+    /* [Fix] The pause box is not left on the background page either */
     GfxStatic(0);
     SetFillStyle(1, 0);
     Bar(0x78, 0x62, 0xc8, 0x76);
@@ -3394,25 +3394,25 @@ static void PauseScreen(void)
     SetTextJustify(0, 2);
     GfxFlip();
 
-    /* [고침] ReadKey 로 막아 두면 그동안 곡이 멎고 애드립은 마지막 음을
-       계속 물고 있다.  키가 올 때까지 프레임을 돌린다. */
+    /* [Fix] Blocking in ReadKey stops the tune meanwhile and the AdLib keeps
+       holding the last note.  Run frames until a key arrives. */
     while (!KeyPressed())
         FrameSync(60);
 
-    for (;;) {                              /* 아무 키나 누르면 다시 */
+    for (;;) {                              /* any key resumes */
         c = ReadKey();
         if (c == 0) { ReadKey(); break; }
         if (c == 0x1b) { quit_flag = 1; last_key = 0x1b; break; }
         break;
     }
 
-    GfxRestoreRect(0x78, 0x62, 0xc8 - 0x78 + 1, 0x76 - 0x62 + 1);  /* 상자 지우기 */
+    GfxRestoreRect(0x78, 0x62, 0xc8 - 0x78 + 1, 0x76 - 0x62 + 1);  /* erase the box */
     GfxStatic(1);
     GfxFlip();
     ClockResync();
 }
 
-/* 소리 끄기/켜기를 화면 아래에 잠깐 알린다 */
+/* Briefly announce sound off/on at the bottom of the screen */
 static void SoundToggle(void)
 {
     long end;
@@ -3420,14 +3420,14 @@ static void SoundToggle(void)
     SetSoundOn(!GetSoundOn());
     NoSound();
 
-    /* [고침] 소리를 다시 켜면 게임 곡도 바로 이어서 튼다.
-       (SetSoundOn(0) 이 VgmStop 으로 곡을 내려놓기 때문에, 켜 주기만 해서는
-        다음 판으로 넘어갈 때까지 아무 소리도 안 났다) */
+    /* [Fix] Turning the sound back on restarts the game tune right away.
+       (SetSoundOn(0) unloads the tune via VgmStop, so just turning it on
+        left everything silent until the next stage) */
     if (GetSoundOn() && !VgmIsPlaying(STAGE_VGM))
         VgmPlay(STAGE_VGM);
 
-    /* [고침] 안내 글은 배경 페이지에 남기지 않는다.  예전에는 배경에까지
-       찍혀서 상자가 화면에 그대로 붙어 있었다. */
+    /* [Fix] The notice is not left on the background page.  Previously it was
+       drawn onto the background too, so the box stayed stuck on screen. */
     GfxStatic(0);
     SetFillStyle(1, 0);
     Bar(0x78, 0x62, 0xc8, 0x76);
@@ -3438,23 +3438,23 @@ static void SoundToggle(void)
     SetTextJustify(0, 2);
     GfxFlip();
 
-    /* 기다리는 동안에도 프레임을 돌린다 - 그래야 곡이 흐른다 */
+    /* Keep running frames while waiting - that is what keeps the tune playing */
     end = TicksMs() + 700;
     while (TicksMs() < end)
         FrameSync(60);
 
-    GfxRestoreRect(0x78, 0x62, 0xc8 - 0x78 + 1, 0x76 - 0x62 + 1);  /* 상자 지우기 */
+    GfxRestoreRect(0x78, 0x62, 0xc8 - 0x78 + 1, 0x76 - 0x62 + 1);  /* erase the box */
     GfxStatic(1);
     GfxFlip();
     ClockResync();
 }
 
 
-/* ---- 이어하기 ------------------------------------------------------------ */
+/* ---- Continue ------------------------------------------------------------ */
 
-byte continue_flag;              /* 1 이면 GameLoop 이 그 판부터 이어서 한다 */
+byte continue_flag;              /* if 1, GameLoop continues from that stage */
 
-/* 10초 세면서 기다린다.  키를 누르면 1(이어하기), 시간이 다 가면 0 */
+/* Wait while counting down 10 seconds.  A key press gives 1 (continue), timing out gives 0 */
 static int ContinueScreen(void)
 {
     int n;
@@ -3462,8 +3462,8 @@ static int ContinueScreen(void)
 
     while (KeyPressed()) { if (ReadKey() == 0) ReadKey(); }
 
-    /* [원본에 없던 것] 열을 세는 동안 조바심 나는 곡이 흐른다 (되풀이).
-       여기서 나가면 다음 화면(판 다시 시작 / 게임 끝)이 제 곡으로 바꾼다. */
+    /* [Not in original] A tense tune plays while counting down (looping).
+       On leaving, the next screen (stage restart / game over) switches to its own tune. */
     VgmPlay(CONT_VGM);
 
     for (n = 9; n >= 0; n--) {
@@ -3484,31 +3484,31 @@ static int ContinueScreen(void)
         while (TicksMs() < end) {
             if (KeyPressed()) {
                 char c = ReadKey();
-                /* [고침] 예전에는 아무 키나 누르면 이어서 했다.  "N" 을 눌러도
-                   이어지니 물어보는 뜻이 없었다.  이제 Y/N 만 받는다. */
-                if (c == 0) { ReadKey(); continue; }        /* 확장키는 무시 */
+                /* [Fix] Previously any key continued.  Even "N"
+                   continued, so asking was pointless.  Now only Y/N are accepted. */
+                if (c == 0) { ReadKey(); continue; }        /* ignore extended keys */
                 if (c == 'n' || c == 'N' || c == 0x1b) { VgmStop(); return 0; }
                 if (c == 'y' || c == 'Y' || c == ' ' || c == '\r') { VgmStop(); return 1; }
-                /* 그 밖의 키는 못 들은 척한다 */
+                /* any other key is ignored */
             }
             FrameSync(60);
         }
     }
-    VgmStop();                          /* 시간이 다 갔다 */
+    VgmStop();                          /* time ran out */
     return 0;
 }
 
 
-/* 검증용 훅 */
+/* Verification hook */
 void SmoothContHook(void) { (void)ContinueScreen(); }
 
-/* ---- 시범 플레이 (어트랙트 모드) -----------------------------------------
-   타이틀에서 잠시 아무 키도 안 누르면 컴퓨터가 대신 플레이해 보여 준다.
-   판을 만들 때 쓴 자동 조종을 그대로 게임 안에 옮겨 넣은 것이다.
-   사람이 하는 생각과 같은 순서로 움직인다.
-     1. 지금 자리에서 남은 먹이까지 가장 짧은 길을 찾는다
-     2. 그 첫 수를 두어도 안전한지 - 오리가 닿기 전에 사다리로 뺄 수 있는지 - 본다
-     3. 안 되면 사다리 쪽으로 물러나 층을 벗어나고, 오리가 지나가길 기다린다
+/* ---- Demo play (attract mode) --------------------------------------------
+   If no key is pressed on the title for a while, the computer plays to show the game.
+   This is the autopilot used to build the stages, moved into the game as-is.
+   It moves in the same order a person would think:
+     1. find the shortest path from here to the remaining food
+     2. check whether that first move is safe - whether it can escape to a ladder before a duck arrives
+     3. if not, back off toward a ladder, leave the floor, and wait for the duck to pass
    -------------------------------------------------------------------------- */
 
 enum { D_L, D_R, D_JL, D_JR, D_U, D_D, D_NONE };
@@ -3527,15 +3527,15 @@ static int d_stand(int c, int r)
     if (c < 1 || c > 20) return 0;
     if (c == 20 && r != 11) return 0;
     if (!d_walkrow(r)) return 0;
-    if (DM(c, r) == 7) return 0;                /* 압정 */
-    if (DM(c, r + 1) == 1) return 0;            /* 발밑이 비었다 */
+    if (DM(c, r) == 7) return 0;                /* tack */
+    if (DM(c, r + 1) == 1) return 0;            /* nothing underfoot */
     return 1;
 }
 
 static int d_ladder(int c, int r) { return r >= 1 && r <= 11 && DM(c, r) == 6; }
 
-/* 적(또는 발판)이 그 칸에 닿기까지 걸리는 시간(ms).  1초마다 시계를 되돌리는
-   원작 버릇 때문에 적이 가끔 한 칸을 공짜로 더 가므로 한 칸 빨리 온다고 본다. */
+/* Time (ms) for an enemy (or the platform) to reach that cell.  Due to the original's habit of
+   rolling the clock back every second, an enemy sometimes gets a free extra cell, so assume it arrives one cell early. */
 static int d_etime(int c, int r)
 {
     int best = 1 << 24, i;
@@ -3565,16 +3565,16 @@ static int d_etime(int c, int r)
     return best;
 }
 
-/* 오리를 피해 빠져나갈 수 있는 칸인가 */
+/* Is this a cell from which you can escape the duck? */
 static int d_refuge(int c, int r)
 {
-    if (DM(c, r) == 6) return 1;                     /* 올라갈 사다리 */
-    if (r + 1 <= 11 && DM(c, r + 1) == 6) return 1;  /* 내려갈 사다리 */
-    if (r == 11 && c == 20) return 1;                /* 오리가 못 오는 구석 */
+    if (DM(c, r) == 6) return 1;                     /* ladder going up */
+    if (r + 1 <= 11 && DM(c, r + 1) == 6) return 1;  /* ladder going down */
+    if (r == 11 && c == 20) return 1;                /* corner the ducks can't reach */
     return 0;
 }
 
-/* 그 칸에서 피난처까지 걸리는 시간(ms).  적이 막고 있는 길은 빼고 잰다. */
+/* Time (ms) from that cell to a refuge.  Paths blocked by enemies are excluded. */
 static int d_rtime(int c, int r)
 {
     int d[21], i, n, rmax = (r == 11) ? 20 : 19;
@@ -3606,9 +3606,9 @@ static int d_rtime(int c, int r)
     }
 }
 
-/* 그 층에 적이 딱 한 마리이고 그 반대쪽으로 달아날 칸이 넉넉하면, 사다리가
-   멀어도 버틸 수 있다.  원본 1~10판은 한 층에 한 마리씩이라 이렇게 논다.
-   11판부터는 한 층에 두 마리라 이 조건이 서지 않는다(그대로 사다리로 숨는다). */
+/* If the floor has exactly one enemy and plenty of room to run away from it, a distant
+   ladder is survivable.  Original stages 1-10 have one per floor, so they play like this.
+   From stage 11 there are two per floor, so this does not hold (it hides on a ladder instead). */
 static int d_runaway(int c, int r)
 {
     int n = 0, side = 0, i, k, room = 0, dir;
@@ -3617,11 +3617,11 @@ static int d_runaway(int c, int r)
         if (!enemy_col[i] || enemy_row[i] != r || !ENEMY_SPEED(i)) continue;
         if (enemy_col[i] == c) return 0;
         n++;
-        side = (enemy_col[i] < c) ? 1 : -1;      /* 적이 왼쪽이면 오른쪽으로 */
+        side = (enemy_col[i] < c) ? 1 : -1;      /* enemy on the left -> go right */
     }
-    if (platform_on && platform_row == r) return 0;   /* 발판까지 있으면 그만둔다 */
-    if (n == 0) return 1;                        /* 이 층에는 적이 없다 */
-    if (n != 1) return 0;                        /* 두 마리면 끼일 수 있다 */
+    if (platform_on && platform_row == r) return 0;   /* give up if the platform is there too */
+    if (n == 0) return 1;                        /* no enemies on this floor */
+    if (n != 1) return 0;                        /* with two it could get caught between */
 
     dir = side;
     for (k = 1; k <= 5; k++) {
@@ -3631,14 +3631,14 @@ static int d_runaway(int c, int r)
     return room >= 3;
 }
 
-/* [원본에 없던 것] 한 번 못 깬 판은 두 번째에 조금 대담하게 해 본다.
-   여유를 반으로 줄이면 더 아슬아슬하지만 그만큼 멈춰 서는 시간이 준다. */
+/* [Not in original] A stage that failed once is tried a little bolder the second time.
+   Halving the margin is riskier, but cuts the time spent standing still. */
 int d_bold;
 
-/* extra 는 "여유를 이만큼 더 본다".  사다리에서 내려설 때 쓴다 -
-   내려서는 데 시간이 걸리는 동안 오리가 다가와 곧바로 다시 피해야 하면
-   위아래로 까부는 것처럼 보이기 때문이다. */
-/* 그 칸에서 가장 가까운 적까지 몇 칸 떨어져 있나 (적이 없으면 큰 수) */
+/* extra means "allow this much more margin".  Used when stepping off a ladder -
+   if a duck approaches while stepping off and it has to dodge again immediately,
+   it looks like it is bobbing up and down. */
+/* How many cells from that cell to the nearest enemy (a large number if none) */
 static int d_edist(int c, int r)
 {
     int best = 99, i, d;
@@ -3655,10 +3655,10 @@ static int d_edist(int c, int r)
     return best;
 }
 
-/* 오리 반대쪽으로 한 발이라도 물러날 자리가 있는 칸인가.
-   양옆이 모두 구멍이라 두 칸 뛰어야만 빠져나올 수 있는 "막다른 칸"
-   (원본 10판 윗줄 14칸 같은 곳)을 가려내려고 쓴다.  그런 칸은 오리가
-   몇 칸 떨어져 있어도 들어가면 그대로 잡힌다. */
+/* Does this cell have room to back off at least one step away from the duck?
+   Used to pick out "dead-end cells" with holes on both sides that can only be left
+   by a two-cell jump (like cell 14 on the top row of original stage 10).  In such a cell
+   you get caught even if the duck is several cells away. */
 static int d_backout(int c, int r)
 {
     int i, away = 0, nd = 99, n = 0, d;
@@ -3674,53 +3674,53 @@ static int d_backout(int c, int r)
         if (!n || d < nd) { nd = d; away = (platform_col > c) ? -1 : 1; }
         n++;
     }
-    if (!n) return 1;                            /* 이 줄에는 오리가 없다 */
-    if (d_refuge(c, r)) return 1;                /* 사다리·구석은 언제나 괜찮다 */
-    {   /* 오리 반대쪽으로 몇 발이나 물러날 수 있나 (구멍 하나는 뛰어 넘는다).
-           한 발짝밖에 못 물러나면 그 다음이 없으니 들어가면 안 되는 칸이다. */
+    if (!n) return 1;                            /* no duck on this row */
+    if (d_refuge(c, r)) return 1;                /* ladders and the corner are always fine */
+    {   /* How many steps can it back away from the duck (jumping over one hole)?
+           If it can only back off a single step there is no next move, so do not enter. */
         int k, p = c, steps = 0;
         for (k = 0; k < 4; k++) {
             if      (d_stand(p + away, r))     p += away;
             else if (d_stand(p + away * 2, r)) p += away * 2;
             else break;
             steps++;
-            if (d_refuge(p, r)) return 1;        /* 그쪽에 사다리가 있다 */
+            if (d_refuge(p, r)) return 1;        /* there is a ladder that way */
         }
         return steps >= 2;
     }
 }
 
-/* 이만큼(칸) 넘게 떨어져 있으면 사다리가 멀어도 그냥 움직인다.
-   사람도 그렇게 논다 - 오리가 저만치 있으면 일단 가고, 가까워지면 그때 뺀다.
-   이것이 없으면 "사다리가 900ms 안에 없는 줄" 은 오리가 반대쪽 끝에 있어도
-   통째로 위험하다고 보고 한 발짝도 안 뗀다. */
-#define D_FAR_CELLS 3            /* 세 칸 넘게 떨어져 있으면 움직인다.
-                                    크게 잡을수록 조심스럽게 논다
-                                    (2 망설임 적음 / 3 보통 / 4 조심) */
+/* Beyond this many cells away, move on even if the ladder is far.
+   People play like that too - if the duck is far off, just go, and get out when it comes close.
+   Without this, "a row with no ladder within 900ms" is judged dangerous as a whole even
+   with the duck at the far end, and it never takes a step. */
+#define D_FAR_CELLS 3            /* move if more than three cells away.
+                                    larger values play more cautiously
+                                    (2 less hesitant / 3 normal / 4 cautious) */
 
 static int d_safe_ex(int c, int r, int extra)
 {
     static const int marg[3] = { 800, 450, 250 };
     static const int runm[3] = { 600, 400, 250 };
-    /* 발이 이미 사다리(또는 구석)에 닿아 있는 칸.  오리가 와도 그 자리에서
-       바로 오르내려 피하면 되므로 다른 칸만큼 넉넉히 볼 까닭이 없다.
-       이것이 없으면 "사다리 칸으로 내려서기" 에 1.2초나 요구하게 되어,
-       오리가 저쪽 끝에서 돌아서는 그 잠깐의 틈(원본 5판 맨 아랫줄)을
-       번번이 놓치고 사다리 위에서만 오르락내리락하게 된다. */
+    /* A cell whose feet already touch a ladder (or the corner).  If a duck comes, it can
+       just climb from there to dodge, so there is no reason to demand as much margin as elsewhere.
+       Without this, "stepping down onto a ladder cell" would demand 1.2 s, so it would
+       keep missing the brief gap while the duck turns at the far end (bottom row of original
+       stage 5) and only bob up and down on the ladder. */
     static const int refm[3] = { 400, 300, 200 };
-    /* 물러날 데가 없는 "막다른 칸" 은 들어갔다 나오는 데만도 시간이 걸린다.
-       들어갈 때 재는 잣대가 나올 때 재는 잣대보다 느슨하면, 들어가서는
-       못 나오고 그 자리에 서서 잡힌다 (원본 9판 윗줄 19칸).  그런 칸은
-       이만큼 더 넉넉할 때만 들어간다. */
+    /* A "dead-end cell" with nowhere to back off takes time just to enter and leave.
+       If the test for entering is looser than the test for leaving, it goes in and
+       cannot get out, standing there to be caught (cell 19 on the top row of original stage 9).
+       Such cells are entered only with this much more margin. */
     static const int pockm[3] = { 700, 500, 300 };
     int rt, et, pk;
-    if (!d_walkrow(r)) return 1;                /* 사다리 중간칸은 안전하다 */
+    if (!d_walkrow(r)) return 1;                /* middle ladder cells are safe */
     et = d_etime(c, r);
     pk = d_backout(c, r) ? 0 : pockm[d_bold];
     if (!pk && d_edist(c, r) > D_FAR_CELLS && et > 400 + extra)
-        return 1;                               /* 충분히 멀고, 물러날 곳도 있다 */
+        return 1;                               /* far enough, with room to back off */
     rt = d_rtime(c, r);
-    if (rt == 0 && et > refm[d_bold] + extra) return 1;   /* 바로 피할 수 있는 칸 */
+    if (rt == 0 && et > refm[d_bold] + extra) return 1;   /* a cell it can dodge from right away */
     if (rt <= 900 && et > rt + marg[d_bold] + extra + pk) return 1;
     if (!pk && et > runm[d_bold] + extra && d_runaway(c, r)) return 1;
     return 0;
@@ -3728,7 +3728,7 @@ static int d_safe_ex(int c, int r, int extra)
 
 static int d_safe(int c, int r) { return d_safe_ex(c, r, 0); }
 
-/* 남은 먹이까지 가는 길 (걸음 하나를 밀리초로 친다) */
+/* Path to the remaining food (each step counted in milliseconds) */
 static void d_plan(int sc, int sr)
 {
     int i, n;
@@ -3757,7 +3757,7 @@ static void d_plan(int sc, int sr)
             }
             for (k = 0; k < nm; k++) {
                 int tc = to[k] / 12, tr = to[k] % 12;
-                if (DM(tc, tr) == 0x1e) cost[k] += 4000;   /* 발판 발생 타일은 피한다 */
+                if (DM(tc, tr) == 0x1e) cost[k] += 4000;   /* avoid platform spawn tiles */
                 if (d + cost[k] < d_dst[to[k]]) {
                     d_dst[to[k]] = d + cost[k];
                     d_prv[to[k]] = u; d_mv[to[k]] = mv[k];
@@ -3769,10 +3769,10 @@ static void d_plan(int sc, int sr)
     }
 }
 
-/* [원본에 없던 것] 길 찾기는 오리를 보지 않는다.  그래서 "가장 가까운 먹이"
-   가 하필 오리 때문에 못 가는 곳이면, 그쪽만 쳐다보며 같은 자리에서 왔다갔다
-   하게 된다 (원본 9판 맨 아랫줄).  한동안 하나도 못 먹으면 그 먹이를 잠시
-   미뤄 두고 다른 먹이부터 간다 - 사람도 그렇게 논다. */
+/* [Not in original] Path finding ignores the ducks.  So if the "nearest food"
+   happens to be unreachable because of a duck, it stares that way and paces back and forth
+   in place (bottom row of original stage 9).  If it eats nothing for a while, that food is
+   set aside for a bit and other food is taken first - people play like that too. */
 #define D_BAN_N 6
 static int  d_ban_cell[D_BAN_N];
 static long d_ban_till[D_BAN_N];
@@ -3796,13 +3796,13 @@ static void d_ban_add(int u, long ms)
     int i, slot = 0;
     for (i = 0; i < D_BAN_N; i++) if (d_ban_cell[i] == u) { slot = i; break; }
     if (i == D_BAN_N)
-        for (i = 1; i < D_BAN_N; i++)            /* 가장 먼저 풀릴 자리를 쓴다 */
+        for (i = 1; i < D_BAN_N; i++)            /* use the slot that expires first */
             if (d_ban_till[i] < d_ban_till[slot]) slot = i;
     d_ban_cell[slot] = u;
     d_ban_till[slot] = TicksMs() + ms;
 }
 
-/* 목표(한 번 고르면 먹을 때까지 안 바꾼다) 로 가는 첫 수 */
+/* First move toward the target (once chosen, it doesn't change until eaten) */
 static int d_first(int sc, int sr)
 {
     int c, r, best = -1, bd = 1 << 28, u;
@@ -3816,7 +3816,7 @@ static int d_first(int sc, int sr)
     }
     if (best < 0) {
         int pass;
-        /* 먼저 미뤄 둔 먹이를 빼고 찾고, 그것마저 없으면 다시 다 놓고 찾는다 */
+        /* Search first without the set-aside food; if none remains, search with everything again */
         for (pass = 0; pass < 2 && best < 0; pass++)
             for (c = 1; c <= 20; c++) for (r = 1; r <= 11; r++) {
                 if (DM(c, r) != food_tile) continue;
@@ -3833,32 +3833,32 @@ static int d_first(int sc, int sr)
     return d_mv[u];
 }
 
-/* 사다리에 숨어 있다가 다시 층으로 내려/올라설 때는 훨씬 넉넉히 본다.
-   같은 잣대(0.4초)로 보면 오리가 한 칸 다가올 때마다 판단이 뒤집혀서
-   사다리에서 오르락내리락 까부는 것처럼 보인다.  "오리가 지나갈 때까지
-   기다렸다가 내려선다" 가 사람이 하는 행동이기도 하다. */
+/* When stepping back from a ladder onto a floor after hiding, demand a much larger margin.
+   With the same threshold (0.4 s) the decision flips each time a duck moves one cell closer,
+   and it looks like it is bobbing up and down on the ladder.  "Wait until the duck has
+   passed, then step off" is also what a person does. */
 #define D_LAND_MS   700
-extern int d_bold;               /* 0 보통 / 1 대담 / 2 더 대담 */
+extern int d_bold;               /* 0 normal / 1 bold / 2 bolder */
 #define D_LANDV()  (d_bold == 0 ? D_LAND_MS : (d_bold == 1 ? 700 : 400))
 
-/* 사다리로 피한 뒤 곧바로 그 층에 다시 내려서지 않게 막는다.
-   내려서자마자 옆으로 못 가서 또 피하면, 보기에 사다리에서 위아래로
-   왔다갔다 까부는 것처럼 된다.  오리가 지나갈 만큼은 붙어 있는다. */
+/* After dodging onto a ladder, prevent stepping straight back onto that floor.
+   If it steps off, cannot move sideways and dodges again, it looks like it is
+   bobbing up and down on the ladder.  It stays on long enough for the duck to pass. */
 #define D_HIDE_MS   300
-static int  d_hide_row;          /* 도망쳐 나온 층 (0 이면 없음) */
-static long d_hide_until;        /* 그 층으로 다시 내려서지 않을 시각 */
+static int  d_hide_row;          /* floor it fled from (0 if none) */
+static long d_hide_until;        /* time until which it won't step back onto that floor */
 
-/* 바로 앞에 한 세로 이동을 곧장 되돌리지 않는다 (사다리에서 까부는 것 방지) */
+/* Do not immediately reverse the previous vertical move (prevents bobbing on a ladder) */
 #define D_TURN_MS  250
-static int  d_last_v;            /* 마지막 세로 이동 (D_U / D_D / D_NONE) */
+static int  d_last_v;            /* last vertical move (D_U / D_D / D_NONE) */
 static long d_last_v_at;
 
 static int d_v_ok(int mv)
 {
     if (mv != D_U && mv != D_D) return 1;
     if (d_last_v == D_NONE) return 1;
-    if (d_last_v == mv) return 1;                    /* 같은 방향은 언제나 좋다 */
-    return TicksMs() - d_last_v_at >= D_TURN_MS;     /* 되돌리기는 잠시 뒤에 */
+    if (d_last_v == mv) return 1;                    /* the same direction is always fine */
+    return TicksMs() - d_last_v_at >= D_TURN_MS;     /* reversing only after a moment */
 }
 
 static int d_land_ok(int rr)
@@ -3869,12 +3869,12 @@ static int d_land_ok(int rr)
 
 static int d_movesafe(int mv, int c, int r);
 
-/* 그 칸에 내려서서 바로 무엇이든 할 수 있는가.
-   내려서자마자 옆으로 못 가면 또 사다리로 피하게 되고, 그것이 되풀이되면
-   위아래로 까부는 것처럼 보인다.  "내려서 봐야 소용없으면 안 내려선다". */
+/* Can it do anything right after stepping onto that cell?
+   If it can't move sideways right after stepping off it dodges onto the ladder again, and when
+   that repeats it looks like bobbing up and down.  "If stepping off is pointless, don't". */
 static int d_progress_ok(int c, int r)
 {
-    if (DM(c, r) == food_tile) return 1;             /* 거기 먹이가 있다 */
+    if (DM(c, r) == food_tile) return 1;             /* there is food there */
     if (d_movesafe(D_L,  c, r)) return 1;
     if (d_movesafe(D_R,  c, r)) return 1;
     if (d_movesafe(D_JL, c, r)) return 1;
@@ -3882,18 +3882,18 @@ static int d_progress_ok(int c, int r)
     return 0;
 }
 
-/* 그 수를 지금 두어도 되는가.  움직이는 동안은 아직 원래 칸에 있다. */
-/* [원본에 없던 것] 사다리에서 층으로 내려(올라)설 때, 가야 할 쪽에 오리가
-   끼어 있으면 아직 내려서지 않는다.  같은 줄에서 오리를 앞질러 지나갈 수는
-   없으므로, 오리를 쫓아가 봐야 반대쪽 끝까지 밀려났다 돌아오기를 되풀이할
-   뿐이다.  오리가 지나가기를 사다리에 붙어 기다렸다가, 길이 트이면 그때
-   한 번에 건넌다 - 사람이 하는 것과 같다.
-   (원본 5·9판 맨 아랫줄처럼 사다리가 양끝에 하나씩뿐인 줄에서 특히 그렇다) */
+/* May this move be made now?  While moving it is still in its original cell. */
+/* [Not in original] When stepping from a ladder onto a floor, if a duck is in the way
+   on the side it needs to go, it does not step off yet.  It cannot overtake a duck on
+   the same row, so chasing the duck only repeats being pushed to the far end and
+   coming back.  It waits on the ladder for the duck to pass, then crosses in one go
+   once the way is clear - the same as a person would.
+   (especially on rows with only one ladder at each end, like the bottom rows of original stages 5 and 9) */
 static int d_clearside(int c, int r)
 {
     int tc, dir, i, n = 0, ec = 0;
-    /* 첫 시도에서만 이렇게 기다린다.  한 번 못 깨고 다시 할 때는 기다림을
-       버리고 비집고 들어간다 (그렇게 해야 깨지는 판이 있다 - 원본 9판). */
+    /* Wait like this only on the first attempt.  When retrying after a failure, drop the
+       waiting and squeeze in (some stages only clear that way - original stage 9). */
     if (d_bold) return 1;
     if (d_target < 0) return 1;
     tc = d_target / 12;
@@ -3903,8 +3903,8 @@ static int d_clearside(int c, int r)
         n++; ec = enemy_col[i];
     }
     if (platform_on && platform_row == r) { n++; ec = platform_col; }
-    /* 한 마리일 때만 본다.  11판부터는 한 층에 두 마리라 길이 트일 때가
-       드물어서, 이 잣대까지 들이대면 사다리에서 내려서지를 못한다. */
+    /* Checked only when there is one duck.  From stage 11 there are two per floor, so the way
+       is rarely clear, and applying this test too would keep it from ever stepping off the ladder. */
     if (n != 1) return 1;
     dir = (tc > c) ? 1 : -1;
     if ((ec - c) * dir > 0 && (tc - ec) * dir > 0) return 0;
@@ -3919,10 +3919,10 @@ static int d_movesafe(int mv, int c, int r)
     case D_R:  return d_etime(c+1, r) > 320 && d_safe(c+1, r);
     case D_JL: return d_etime(c-1, r) > 400 && d_etime(c-2, r) > 500 && d_safe(c-2, r);
     case D_JR: return d_etime(c+1, r) > 400 && d_etime(c+2, r) > 500 && d_safe(c+2, r);
-    /* 사다리칸(줄 4,7,10)으로 옮기는 것은 언제나 안전하다.
-       층(줄 2,5,8,11)으로 내려/올라설 때만 넉넉히 본다. */
-    /* 내려/올라설 때는 여유를 600ms 더 보고, 내려서서 바로 무엇이든
-       할 수 있을 때만 내려선다 */
+    /* Moving to a ladder cell (rows 4, 7, 10) is always safe.
+       Only stepping onto a floor (rows 2, 5, 8, 11) gets the larger margin. */
+    /* When stepping off, allow 600ms more margin, and only step off when it can
+       do something right after landing */
     case D_U:  return !d_walkrow(r-1) || (d_land_ok(r-1) &&
                       d_etime(c, r-1) > D_LANDV() && d_safe_ex(c, r-1, 400) &&
                       d_clearside(c, r-1) && d_progress_ok(c, r-1));
@@ -3933,7 +3933,7 @@ static int d_movesafe(int mv, int c, int r)
     return 0;
 }
 
-/* 도망 : 사다리 쪽으로 물러나고, 사다리에 닿으면 층을 벗어난다 */
+/* Flee: back off toward a ladder, and once on it leave the floor */
 static int d_flee(int c, int r)
 {
     static const int dc[4]   = { -1, 1, -2, 2 };
@@ -3941,19 +3941,19 @@ static int d_flee(int c, int r)
     static const int mvv[4]  = { D_L, D_R, D_JL, D_JR };
     int rmax = (r == 11) ? 20 : 19, k, away;
     int bestmv = D_NONE, bestrt = 1 << 24, bestet = 0;
-    int deadmv = D_NONE, deadet = 0;             /* 막다른 칸밖에 없을 때 */
+    int deadmv = D_NONE, deadet = 0;             /* when only dead-end cells remain */
 
     if (!d_walkrow(r)) return D_NONE;
 
     if (d_refuge(c, r)) {
         if (DM(c, r) == 6 && r > 1) return D_U;
         if (r < 11 && DM(c, r + 1) == 6) return D_D;
-        if (r == 11 && c == 20) return D_NONE;      /* 구석은 그대로 있으면 된다 */
+        if (r == 11 && c == 20) return D_NONE;      /* in the corner, just stay put */
     }
-    /* 그 층에 오리가 한 마리뿐이면, 그 반대쪽으로 한 칸 물러나는 것은
-       "내가 먼저 닿기만 하면" 된다.  사람은 한 칸에 0.09초, 오리는 0.2초라
-       같은 쪽으로 달아나도 계속 앞선다.  이것을 빼면 오리가 옆에 왔을 때
-       도망갈 곳이 없다고 보고 사다리에 붙어 오르락내리락만 하게 된다. */
+    /* If the floor has only one duck, backing off one cell away from it only needs
+       "me to get there first".  A person takes 0.09 s per cell and a duck 0.2 s, so
+       even running the same way it stays ahead.  Without this, when a duck comes alongside
+       it thinks there is nowhere to flee and just bobs up and down on the ladder. */
     away = 0;
     {
         int i, n = 0, nd = 99;
@@ -3977,10 +3977,10 @@ static int d_flee(int c, int r)
         if (dc[k] ==  2 && d_etime(c + 1, r) < 400) continue;
         et = d_etime(nc, r);
         req = need[k] + (d_refuge(nc, r) ? 0 : 200);
-        if (away && dc[k] == away) req = 150;    /* 오리 반대쪽 한 칸 */
-        else if (away && dc[k] == away * 2 && req > 350) req = 350;  /* 반대쪽 두 칸 */
+        if (away && dc[k] == away) req = 150;    /* one cell away from the duck */
+        else if (away && dc[k] == away * 2 && req > 350) req = 350;  /* two cells away */
         if (et < req) continue;
-        if (!d_backout(nc, r)) {                 /* 들어가면 더 못 물러나는 칸 */
+        if (!d_backout(nc, r)) {                 /* a cell it can't back out of once entered */
             if (et > deadet) { deadet = et; deadmv = mvv[k]; }
             continue;
         }
@@ -3989,11 +3989,11 @@ static int d_flee(int c, int r)
             bestrt = rt; bestet = et; bestmv = mvv[k];
         }
     }
-    if (bestmv == D_NONE) return deadmv;         /* 그것밖에 없으면 어쩔 수 없다 */
+    if (bestmv == D_NONE) return deadmv;         /* if that is all there is, so be it */
     return bestmv;
 }
 
-/* 사다리로 피해 층을 벗어나는 수였으면, 그 층을 잠시 피해 둔다 */
+/* If the move was dodging onto a ladder to leave the floor, avoid that floor for a while */
 static void d_mark_hide(int mv, int r)
 {
     if (!d_walkrow(r)) return;
@@ -4002,7 +4002,7 @@ static void d_mark_hide(int mv, int r)
     d_hide_until = TicksMs() + D_HIDE_MS;
 }
 
-/* 이번 차례에 둘 수 */
+/* The move to make this turn */
 static int DemoThink(void)
 {
     int c = player_col, r = player_row, mv, k;
@@ -4012,21 +4012,21 @@ static int DemoThink(void)
     d_plan(c, r);
     mv = d_first(c, r);
 
-    if (d_walkrow(r) && r != d_hide_row) d_hide_row = 0;   /* 다른 층으로 옮겼다 */
+    if (d_walkrow(r) && r != d_hide_row) d_hide_row = 0;   /* moved to another floor */
 
-    if (!d_safe(c, r)) {                        /* 지금 자리가 위험하면 먼저 도망 */
+    if (!d_safe(c, r)) {                        /* if the current spot is dangerous, flee first */
         k = d_flee(c, r);
         if (k != D_NONE) { d_mark_hide(k, r); return k; }
     }
     if (mv != D_NONE && d_v_ok(mv) && d_movesafe(mv, c, r))
         return mv;
 
-    k = d_flee(c, r);                           /* 못 가면 물러나 기다린다 */
+    k = d_flee(c, r);                           /* if it can't go, back off and wait */
     d_mark_hide(k, r);
     return k;
 }
 
-/* 고른 수를 실제로 둔다 (키보드를 거치지 않고 곧바로 부른다) */
+/* Actually make the chosen move (called directly, bypassing the keyboard) */
 static void DemoDo(int mv)
 {
     switch (mv) {
@@ -4040,7 +4040,7 @@ static void DemoDo(int mv)
     }
 }
 
-/* 화면 위쪽에 "시범 플레이" 라고 적어 둔다 */
+/* Write "demo play" at the top of the screen */
 static void DemoBanner(void)
 {
     SetTextJustify(1, 2);
@@ -4049,24 +4049,24 @@ static void DemoBanner(void)
     SetTextJustify(0, 2);
 }
 
-/* 시범 플레이 한 판.  키를 누르거나 죽거나 시간이 다 되면 끝난다.
-   돌려주는 값 : 1 = 사람이 키를 눌렀다 (게임을 시작해야 한다) */
+/* One demo play stage.  Ends on a key press, death, or when time runs out.
+   Return value: 1 = a person pressed a key (the game should start) */
 int demo_end;
 
-/* 시범 플레이 한 판.
-   돌려주는 값 : 1 깼다 / 0 죽었거나 시간이 다 됐다 / -1 사람이 키를 눌렀다 */
-/* 자동 조종이 이만큼 동안 하나도 못 먹으면 그 판은 포기한다.
-   원본 5·6·9판처럼 이 조종 방식과 안 맞는 판에서 100초를 가만히 서 있으면
-   보는 사람은 "판 6 에서 멈췄다" 고 느낀다. */
+/* One demo play stage.
+   Return value: 1 cleared / 0 died or time ran out / -1 a person pressed a key */
+/* If the autopilot eats nothing for this long, it gives up on that stage.
+   On stages that don't suit this autopilot, like original stages 5, 6 and 9, standing still for 100 s
+   makes viewers feel "it froze on stage 6". */
 #ifndef DEMO_STUCK_MS
 #define DEMO_STUCK_MS  30000L
 #endif
 
 int DemoStageTest(int st, long ms);
-static char demo_hit;            /* 시범 중에 눌린 키 ('D' 면 전체 시범) */
+static char demo_hit;            /* key pressed during the demo ('D' means full demo) */
 
 
-/* 이만큼 동안 목표를 하나도 못 먹으면 그 먹이는 잠시 미뤄 둔다 */
+/* If no target is eaten for this long, that food is set aside for a while */
 #define D_SWITCH_MS   6000L
 #define D_BAN_MS     12000L
 
@@ -4087,8 +4087,8 @@ static int DemoStage(int st, long limit_ms)
     platform_on = 0;
     eat_pose_end = 0;
 
-    /* 적이 서는 줄.  StartNewGame 이 정해 주는 값인데, 시범 플레이는 게임을
-       시작하기 전에 도는 것이라 여기서 직접 넣어 준다. */
+    /* Rows the enemies stand on.  StartNewGame normally sets these, but demo play
+       runs before a game starts, so they are filled in directly here. */
     enemy_row[1] = 0x0b;
     enemy_row[2] = 8;
     enemy_row[3] = 5;
@@ -4105,15 +4105,15 @@ static int DemoStage(int st, long limit_ms)
 
     while (TicksMs() < end) {
 
-        if (food_left[stage] != food_was) {      /* 하나 먹었다 */
+        if (food_left[stage] != food_was) {      /* ate one */
             food_was  = food_left[stage];
             last_eat  = TicksMs();
             switch_at = TicksMs();
         }
         if (TicksMs() - last_eat > DEMO_STUCK_MS)
-            return 0;                            /* 통 못 먹는다 - 다음 판으로 */
+            return 0;                            /* can't eat anything - next stage */
 
-        /* 한참 째려보기만 했으면 그 먹이는 미루고 다른 데부터 간다 */
+        /* If it has just been staring for a long time, set that food aside and go elsewhere first */
         if (TicksMs() - switch_at > D_SWITCH_MS) {
             if (d_target >= 0) d_ban_add(d_target, D_BAN_MS);
             d_target  = -1;
@@ -4122,12 +4122,12 @@ static int DemoStage(int st, long limit_ms)
 
         FrameSync(120);
 
-        if (KeyPressed()) {                     /* 사람이 왔다 */
+        if (KeyPressed()) {                     /* a person is here */
             char c = ReadKey();
             demo_hit = 0;
             if (c == 0) c = ReadKey();
             else if (c == 0x1b) { quit_flag = 1; last_key = 0x1b; }
-            else if (c == 'd' || c == 'D') demo_hit = 'D';   /* 전체 시범 */
+            else if (c == 'd' || c == 'D') demo_hit = 'D';   /* full demo */
             SoundJingleStop();
             return -1;
         }
@@ -4177,7 +4177,7 @@ static int DemoStage(int st, long limit_ms)
         RenderFrame();
     }
     demo_end = 4;
-    return 0;                                   /* 시간이 다 됐다 */
+    return 0;                                   /* time ran out */
 }
 
 static void DemoCleanup(void)
@@ -4189,15 +4189,15 @@ static void DemoCleanup(void)
     AcReset();
 }
 
-/* 타이틀에서 가만 두면 도는 시범 플레이 - 한 판만 보여 준다.
-   돌려주는 값 : 1 = 사람이 키를 눌렀다 (게임을 시작해야 한다) */
+/* Demo play that runs when the title is left alone - shows just one stage.
+   Return value: 1 = a person pressed a key (the game should start) */
 int DemoStageTest(int st, long ms) { return DemoStage(st, ms); }
 
 int DemoRun(void)
 {
-    /* 보여 줄 판을 돌아가며 고른다.  자동 조종이 확실히 깨는 판만 쓴다
-       (원본 1~10판은 "한 마리를 앞질러 달아나는" 판이라 사다리로 숨는
-        이 조종 방식과 잘 맞지 않는다) */
+    /* Pick the stage to show in rotation.  Only stages the autopilot reliably clears are used
+       (original stages 1-10 are about "outrunning a single duck", which does not suit
+        this autopilot's hide-on-a-ladder approach) */
     static const int demo_list[4] = { 11, 14, 17, 20 };
     static int demo_i = 0;
     int r;
@@ -4208,19 +4208,19 @@ int DemoRun(void)
 
     DemoCleanup();
     while (KeyPressed()) { if (ReadKey() == 0) ReadKey(); }
-    if (r < 0 && demo_hit == 'D') return 2;     /* D -> 전체 시범 */
+    if (r < 0 && demo_hit == 'D') return 2;     /* D -> full demo */
     return (r < 0) ? 1 : 0;
 }
 
-/* [원본에 없던 것] 타이틀에서 D 를 누르면 도는 "전체 시범".
-   1판부터 마지막 판까지 컴퓨터가 차례로 "진짜로 깨서" 넘어간다.
-   못 깬 판을 그냥 건너뛰지 않는다 - 깰 때까지 다시 한다.  다시 할 때마다
-   여유를 달리 잡아(대담 0 -> 1 -> 2 -> 1 -> 2 ...) 오리와 만나는 때가
-   달라지므로, 한 번 안 되던 판도 다음 번에는 깨진다.
-   돌려주는 값 : 1 = 사람이 키를 눌러 그만두었다 */
-#define DEMO_TRY_MAX 8           /* 이만큼 해도 못 깨면 어쩔 수 없이 넘어간다 */
+/* [Not in original] The "full demo" run by pressing D on the title.
+   The computer "really clears" each stage in turn, from stage 1 to the last.
+   A failed stage is not simply skipped - it retries until cleared.  Each retry
+   uses a different margin (bold 0 -> 1 -> 2 -> 1 -> 2 ...), so the timing of meeting
+   the ducks changes and a stage that failed once clears on a later try.
+   Return value: 1 = a person pressed a key to stop */
+#define DEMO_TRY_MAX 8           /* if still not cleared after this many tries, move on anyway */
 
-static int DemoBold(int k)       /* k 번째 시도에서 쓸 대담도 */
+static int DemoBold(int k)       /* boldness to use on the k-th try */
 {
     if (k == 0) return 0;
     return (k & 1) ? 1 : 2;
@@ -4239,10 +4239,10 @@ int DemoAll(void)
 #ifdef DEMO_TRACE
             long t0 = TicksMs();
 #endif
-            d_bold = DemoBold(k);              /* 안 되면 여유를 달리 잡아 본다 */
-            /* [중요] 같은 여유로 다시 하면 오리와 만나는 때가 똑같아서 결과도
-               똑같다 (실제로 원본 9판이 여덟 번 내리 같은 자리에서 실패했다).
-               다시 할 때마다 조금씩 늦게 시작해 오리의 위상을 어긋나게 한다. */
+            d_bold = DemoBold(k);              /* on failure, try a different margin */
+            /* [Important] Retrying with the same margin meets the ducks at exactly the same
+               time, so the result is the same too (original stage 9 actually failed eight times in a row at the same spot).
+               Each retry starts a little later to shift the ducks' phase. */
             if (k > 0) DelayFrames(k * 83);
             r = DemoStage(st, 115000L);
 #ifdef DEMO_TRACE
@@ -4256,11 +4256,11 @@ int DemoAll(void)
         d_bold = 0;
         if (r) {
             cleared++;
-            /* 사람이 깼을 때와 똑같이 보너스 점수 화면과 다음 먹이를 보여 준다.
-               (StageClear 가 남은 시간 x 100 을 점수에 더하고, 마지막 판이면
-                축하 화면까지 띄운다) */
+            /* Show the bonus score screen and the next food exactly as when a person clears it.
+               (StageClear adds time left x 100 to the score, and on the last stage
+                also shows the congratulations screen) */
             StageClear();
-            if (KeyPressed()) {                  /* 그 사이에 사람이 왔다 */
+            if (KeyPressed()) {                  /* a person showed up meanwhile */
                 char c = ReadKey();
                 if (c == 0) ReadKey();
                 else if (c == 0x1b) { quit_flag = 1; last_key = 0x1b; }
@@ -4270,11 +4270,11 @@ int DemoAll(void)
         }
     }
 
-    lives = 3;                                   /* 축하 화면이 0 으로 만든다 */
+    lives = 3;                                   /* the congratulations screen sets it to 0 */
 
     DemoCleanup();
 
-    /* 끝났다는 것을 알린다 */
+    /* Announce that it is over */
     ClearDevice();
     SetColor(3);
     Rectangle(0, 0, 0x13f, 0xc7);
@@ -4299,12 +4299,12 @@ int DemoAll(void)
 }
 
 
-/* GameLoop  (원래 오프셋 0x24D8)
-   역할: 한 게임의 메인 루프 — 죽음/클리어를 처리하고, 남은 대각선 관성을 소비하거나
-         키 입력을 받고, 적을 한 프레임 굴린다. ESC 나 목숨 0 이면 빠져나온다. */
+/* GameLoop  (original offset 0x24D8)
+   Role: main loop of one game - handles death/clear, consumes leftover diagonal momentum or
+         reads a key, and runs the enemies for one frame. Exits on ESC or 0 lives. */
 void GameLoop(void)
 {
-    /* [원본에 없던 것] 이어하기면 점수와 판을 그대로 두고 목숨만 채운다 */
+    /* [Not in original] On continue, keep score and stage and only refill lives */
     if (continue_flag) {
         continue_flag = 0;
         lives = 3;
@@ -4313,110 +4313,110 @@ void GameLoop(void)
         move_dir = 0;
         RestartStage();
     } else {
-        StartNewGame();                        /* 새 게임 초기화 */
+        StartNewGame();                        /* new game initialization */
     }
 
     do {
-        /* [원본에 없던 줄] 루프 속도를 묶는다.  화면 갱신은 GfxFlip 이
-           수직귀선(70Hz)에 맞추므로 여기서는 상한만 둔다. */
+        /* [Not in original] Cap the loop speed.  Screen updates are synced to
+           vertical retrace (70Hz) by GfxFlip, so only an upper limit is set here. */
         FrameSync(120);
 
-        /* 죽었고, 목숨이 남아 있고, 클리어가 아니면 -> 죽음 처리 */
+        /* dead, lives left and not cleared -> handle death */
         if (player_dead != 0 && lives != 0 && stage_cleared == 0)
             HandleDeath();
 
-        /* 스테이지 클리어 */
+        /* stage clear */
         if (stage_cleared != 0)
             StageClear();
 
-        /* 점프 뒤에 남은 관성이 있으면 그것부터 소비한다 */
+        /* if momentum is left after a jump, consume it first */
         if (move_dir == -1) {
-            LandLeft();                    /* 왼쪽 아래로 착지 */
+            LandLeft();                    /* land down-left */
         } else if (move_dir == 1) {
-            LandRight();                    /* 오른쪽 아래로 착지 */
+            LandRight();                    /* land down-right */
         } else if (KeyPressed()) {
-            HandleKey();                    /* 키 입력 처리 */
+            HandleKey();                    /* key input handling */
         }
 
-        EatPosePoll();                         /* 먹는 자세 되돌리기 */
-        UpdateActors();                        /* 적/발판/시간 한 프레임 */
-        RenderFrame();                         /* 화면 한 프레임 */
+        EatPosePoll();                         /* restore from the eating pose */
+        UpdateActors();                        /* one frame of enemies/platform/time */
+        RenderFrame();                         /* one screen frame */
 
-    } while (last_key != 0x1b && lives != 0);  /* ESC 또는 목숨 0 이면 종료 */
+    } while (last_key != 0x1b && lives != 0);  /* exit on ESC or 0 lives */
 }
 
 
-/* ResetGame  (원래 오프셋 0x2540)
-   역할: 게임을 처음부터 다시 하기 위한 상태 리셋 — 종료플래그/방향/먹이·스테이지 번호. */
+/* ResetGame  (original offset 0x2540)
+   Role: state reset to play the game from the start - quit flag/direction/food and stage numbers. */
 void ResetGame(void)
 {
-    quit_flag = 0;             /* 프로그램 종료 플래그 해제 */
-    move_dir = 0;             /* 관성(방향) 없음 */
-    food_tile = FoodTile(1);   /* 첫 먹이 타일 번호 */
-    stage = 1;             /* 스테이지 1 */
-    round_no = 1;             /* 통산 라운드 1 */
-    platform_on = 0;             /* 움직이는 발판 없음 */
+    quit_flag = 0;             /* clear program exit flag */
+    move_dir = 0;             /* no momentum (direction) */
+    food_tile = FoodTile(1);   /* first food tile number */
+    stage = 1;             /* stage 1 */
+    round_no = 1;             /* total round 1 */
+    platform_on = 0;             /* no moving platform */
     AcHide(A_PLATFORM);
-    /* [원본에 없던 것] 원본은 상태표시줄을 글자 그대로("...030000...") 찍어서
-       시작값이 맞았다.  여기서는 진짜 값을 찍으므로 미리 맞춰 둔다. */
+    /* [Not in original] The original printed the status bar as literal text ("...030000..."),
+       so the starting values were right.  Here the real values are printed, so set them up first. */
     lives = 3; score = 0L; time_left = 100;
 }
 
 
-/* GameOverScreen  (원래 오프셋 0x2579)
-   역할: GAME OVER 화면 — 화면 가운데에 검은 상자와 테두리를 그리고 문구를 띄운 뒤
-         아무 키나 기다린다. ESC 를 누르면 프로그램을 끝낸다. */
+/* GameOverScreen  (original offset 0x2579)
+   Role: GAME OVER screen - draws a black box with a border in the middle of the screen, shows the text,
+         then waits for any key. Pressing ESC ends the program. */
 void GameOverScreen(void)
 {
-    /* [원본에 없던 것] 게임 곡을 끊고 "게임 끝" 곡으로 바꾼다 */
+    /* [Not in original] Stop the game tune and switch to the "game over" tune */
     VgmPlay(OVER_VGM);
 
-    /* 남아 있던 키 입력을 전부 비운다 */
+    /* flush any pending key input */
     while (KeyPressed())
         last_key = ReadKey();
 
-    SetFillStyle(1 /*SolidFill*/, 0 /*검정*/);
-    Bar(0x78, 0x62, 0xc8, 0x76);            /* 문구가 들어갈 자리를 지운다 */
+    SetFillStyle(1 /*SolidFill*/, 0 /*black*/);
+    Bar(0x78, 0x62, 0xc8, 0x76);            /* clear the area for the message */
 
     SetColor(3);
-    Rectangle(0x78, 0x62, 0xc8, 0x76);      /* 테두리 */
+    Rectangle(0x78, 0x62, 0xc8, 0x76);      /* border */
 
     SetTextJustify(1, 2);
     OutTextXY(160, 0x67, "게 임 끝");
     SetTextJustify(0, 2);
     GfxFlip();
 
-    /* [원본과 다름] 그냥 ReadKey 로 막아 두면 그동안 곡이 흐르지 않는다.
-       키가 올 때까지 프레임을 돌리며 기다린다 (그 사이 곡이 이어진다). */
+    /* [Differs from original] Blocking in ReadKey would keep the tune from playing meanwhile.
+       Run frames while waiting for a key (the tune continues in the meantime). */
     while (!KeyPressed())
         FrameSync(60);
-    last_key = ReadKey();                      /* 아무 키나 기다림 */
+    last_key = ReadKey();                      /* wait for any key */
     VgmStop();
 
-    if (last_key == 0x1b)                      /* ESC = 프로그램 종료 */
+    if (last_key == 0x1b)                      /* ESC = exit program */
         quit_flag = 1;
 }
 
 
-/* main  (원래 오프셋 0x2602 — 프로그램 본체)
-   역할: 그래픽 초기화와 데이터 파일 적재 후, 타이틀->게임->게임오버를 ESC 가
-         눌릴 때까지 반복한다. */
+/* main  (original offset 0x2602 - program body)
+   Role: after graphics init and loading the data files, repeats title->game->game over
+         until ESC is pressed. */
 int main(void)
 {
-    /* Turbo Pascal 유닛 초기화 (System / Graph / Crt) */
+    /* Turbo Pascal unit initialization (System / Graph / Crt) */
 
     graph_driver = 1;                              /* GraphDriver = CGA */
     graph_mode = 1;                              /* GraphMode          */
-    InitGraph(&graph_driver, &graph_mode, "C:");        /* BGI 경로 0x25ff */
+    InitGraph(&graph_driver, &graph_mode, "C:");        /* BGI path 0x25ff */
 
-    /* [원본에 없던 것] 한글 글꼴 */
+    /* [Not in original] Korean font */
     if (!LoadTextFonts("HSMALL.FNT", "ESMALL.FNT")) {
         CloseGraph();
         fprintf(stderr, "HSMALL.FNT / ESMALL.FNT 가 같은 폴더에 있어야 합니다.\n");
         return 1;
     }
 
-    /* [원본에 없던 것] 뒤 버퍼 + 배경 페이지 (128KB) */
+    /* [Not in original] back buffer + background page (128KB) */
     if (!GfxOpenPages()) {
         CloseGraph();
         fprintf(stderr, "메모리가 모자라 화면 버퍼를 잡을 수 없습니다.\n");
@@ -4425,65 +4425,65 @@ int main(void)
 
     ClearDevice();
 
-    hi_score = 30000L;                   /* 하이스코어 초기값 30000 */
+    hi_score = 30000L;                   /* initial high score 30000 */
 
-    LoadSprites();                            /* 16X16.DAT 스프라이트 적재 */
-    LoadExtraSprites();                       /* [원본에 없던 것] 16X16B.DAT */
-    FindEyes();                               /* [원본에 없던 것] 눈 자리 찾기 */
-    ShadeSprites();                           /* [원본에 없던 것] 입체감 주기 */
-    MakeTailFrames();                         /* [원본에 없던 것] 꼬리 흔들 그림 */
-    MakeWaveFrames();                         /* [원본에 없던 것] 적 꿈틀 그림 */
-    MakeClimbFrames();                        /* [원본에 없던 것] 사다리 손발 */
-    MakeSmallIcons();                         /* [원본에 없던 것] 8x8 판 아이콘 */
-    MakePlatFrames();                         /* [원본에 없던 것] 층마다 다른 발판 색 */
+    LoadSprites();                            /* load sprites from 16X16.DAT */
+    LoadExtraSprites();                       /* [Not in original] 16X16B.DAT */
+    FindEyes();                               /* [Not in original] locate the eyes */
+    ShadeSprites();                           /* [Not in original] add shading for depth */
+    MakeTailFrames();                         /* [Not in original] tail-wag frames */
+    MakeWaveFrames();                         /* [Not in original] enemy wiggle frames */
+    MakeClimbFrames();                        /* [Not in original] ladder hand/foot frames */
+    MakeSmallIcons();                         /* [Not in original] 8x8 stage icons */
+    MakePlatFrames();                         /* [Not in original] different platform color per floor */
 
-    food_tile = 0x12;                          /* 첫 먹이 타일 번호 */
+    food_tile = 0x12;                          /* first food tile number */
 
-    LoadStageData();                            /* B_ST.DAT 스테이지 데이터 적재 */
+    LoadStageData();                            /* load stage data from B_ST.DAT */
 
-    LoadHiScores();                           /* [원본에 없던 것] BONG.HI */
+    LoadHiScores();                           /* [Not in original] BONG.HI */
 
     do {
-        ResetGame();                        /* 게임 상태 리셋 */
+        ResetGame();                        /* reset game state */
 
-        /* [원본에 없던 것] 타이틀에서
-             - 5초 동안 아무 키도 안 누르면 : 컴퓨터가 한 판 보여 준다(어트랙트)
-             - D 를 누르면               : 1판부터 끝까지 보여 주는 전체 시범
-             - 그 밖의 키                : 게임 시작 */
+        /* [Not in original] On the title
+             - no key for 5 seconds : the computer shows one stage (attract)
+             - pressing D            : full demo from stage 1 to the end
+             - any other key         : start the game */
         {
             int pick = TitleScreen();
             if (quit_flag) break;
             if (pick == 0) {
                 int r = DemoRun();
-                if (r == 0) continue;       /* 시범만 보이고 다시 타이틀로 */
+                if (r == 0) continue;       /* show the demo only, then back to the title */
                 if (r == 2) { DemoAll(); if (quit_flag) break; continue; }
                 if (quit_flag) break;
             } else if (pick == 2) {
-                DemoAll();                  /* 전체 시범 - 끝나면 타이틀로 */
+                DemoAll();                  /* full demo - back to the title when done */
                 if (quit_flag) break;
                 continue;
             }
         }
 
         for (;;) {
-            DrawStage(stage);              /* 스테이지 그리기 */
-            DrawStatusBar();                    /* 하단 상태표시줄 */
+            DrawStage(stage);              /* draw the stage */
+            DrawStatusBar();                    /* bottom status bar */
             GfxFlip();
 
-            GameLoop();                    /* 게임 메인 루프 */
+            GameLoop();                    /* game main loop */
 
             if (quit_flag) break;
-            if (lives != 0) break;         /* 클리어/중단 */
+            if (lives != 0) break;         /* cleared / aborted */
 
-            /* [원본에 없던 것] 이어하기 */
+            /* [Not in original] continue */
             if (!ContinueScreen()) break;
             continue_flag = 1;
         }
 
-        if (lives == 0 && !quit_flag) {    /* 목숨이 다 떨어졌으면 */
+        if (lives == 0 && !quit_flag) {    /* if all lives are gone */
             int rank;
-            GameOverScreen();                    /* GAME OVER 화면 */
-            rank = HiRank(score);          /* [원본에 없던 것] 최고 기록 */
+            GameOverScreen();                    /* GAME OVER screen */
+            rank = HiRank(score);          /* [Not in original] high score */
             if (rank >= 0) {
                 HiInsert(rank, score);
                 EnterName(rank);
@@ -4493,7 +4493,7 @@ int main(void)
             hi_score = hi_val[0];
         }
 
-    } while (quit_flag == 0);                  /* ESC 로 종료할 때까지 반복 */
+    } while (quit_flag == 0);                  /* repeat until quitting with ESC */
 
     SaveHiScores();
 

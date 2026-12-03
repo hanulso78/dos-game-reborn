@@ -1,13 +1,13 @@
 /* ============================================================================
- *  screen.c  -  화면 바꾸기 (고양이 자리에서 퍼지는 사각형), 방 팔레트,
- *               방에서 실패했을 때의 그림
+ *  screen.c  -  Screen changes (a rectangle spreading from the cat's position), room palettes,
+ *               the picture shown on failing a room
  * ----------------------------------------------------------------------------
- *  원본 코드 1BF0..1E3D.
+ *  Original code 1BF0..1E3D.
  * ========================================================================== */
 #include "allycat.h"
 
 /* ---------------------------------------------------------------------------
- *  원래: 1C67  고양이 자리에서 사각형을 키워 가며 wipe_fill 로 칠하기
+ *  Original: 1C67  paint with wipe_fill while growing a rectangle from the cat's position
  * ------------------------------------------------------------------------- */
 static void wipe_from_cat(void)
 {
@@ -65,9 +65,9 @@ static void wipe_from_cat(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1BF0  방에 들어가고 나올 때
- *  검게 지우고, 팔레트를 바꾸고, 골목으로 돌아온 것이면 결과를 보여 준 뒤
- *  새 방의 바탕색(골목 2, 어항과 사랑의 방 1)으로 다시 칠한다.
+ *  Original: 1BF0  when entering and leaving rooms
+ *  Clears to black, changes the palette, shows the result if returning to the alley, and then
+ *  repaints with the new room's background color (alley 2, fishbowl and love room 1).
  * ------------------------------------------------------------------------- */
 void room_transition(void)
 {
@@ -82,7 +82,7 @@ void room_transition(void)
     wipe_from_cat();
     speaker_off();
     set_room_palette();
-    SET_THEME(ROOM_ALLEY);                      /* 결과 화면(보너스, 실패)은 골목 색으로 */
+    SET_THEME(ROOM_ALLEY);                      /* result screens (bonus, failure) use the alley colors */
     if (room == ROOM_ALLEY) {
         if (room_cleared) {
             if (prev_room == ROOM_LOVE)
@@ -100,7 +100,7 @@ void room_transition(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1D31  방마다의 팔레트 (PCjr 가 아니면 팔레트 번호만 고르고 바탕은 검정)
+ *  Original: 1D31  per-room palette (unless PCjr, only picks the palette number and the background is black)
  * ------------------------------------------------------------------------- */
 void set_room_palette(void)
 {
@@ -108,7 +108,7 @@ void set_room_palette(void)
     bios_set_color(0, 0);
 }
 
-/* 원래: 1E17  실패 그림을 mask 로 걸러 화면 가운데에 */
+/* Original: 1E17  filter the failure picture with mask into the screen center */
 static void draw_failed_frame(void)
 {
     ds_and_words(SCRATCH, failed_sprite, failed_mask, 0x60);
@@ -116,10 +116,10 @@ static void draw_failed_frame(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: 1D76  방에서 그냥 나왔거나 실패했을 때
- *  그냥 나왔으면 기본 그림, 잡혔으면(cat_caught) 차례로 네 그림 중 하나를
- *  왼쪽부터 드러내듯 보여 주고 목숨 하나를 잃는다.
- *  개에게 쫓겨났으면 판이 0 이 아닐 때 쫓겨나는 장면을 따로 보여 준다.
+ *  Original: 1D76  when simply leaving a room or failing
+ *  If simply left, the default picture; if caught (cat_caught), one of four pictures in turn is
+ *  revealed from the left and a life is lost.
+ *  If chased out by the dog, a separate chased-out scene is shown when the level is not 0.
  * ------------------------------------------------------------------------- */
 void room_failed(void)
 {

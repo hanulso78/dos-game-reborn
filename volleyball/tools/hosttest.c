@@ -1,6 +1,6 @@
-/* hosttest.c - C 판을 PC 에서 돌려 tools/arun.py (에뮬레이터로 돌린 원본) 과 같은 모양으로
- *              틀마다 상태를 적는다.   hosttest 키파일 결과.bin [틀수]
- * 키파일 줄은 arun.py 와 같다.  틀 = vsync() 를 부른 횟수. */
+/* hosttest.c - runs the C version on the PC and writes per-frame state in the same format as
+ *              tools/arun.py (the original run in the emulator).   hosttest keyfile result.bin [frames]
+ * Key file lines are the same as arun.py.  frame = number of vsync() calls. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,7 +9,7 @@
 #include "../vga.h"
 extern int kbd_hooked_for_vga;
 
-/* VGA 판 미리 보기: SHOTS=틀,틀,... 이면 그 틀의 합성 화면을 shot_NNNNN.bmp 로 */
+/* VGA version preview: with SHOTS=frame,frame,... the composed screen of those frames goes to shot_NNNNN.bmp */
 static void vga_shot(int n)
 {
     static u8 fb[64000];
@@ -21,7 +21,7 @@ static void vga_shot(int n)
     static char buf[65536];
     if (!e)
         return;
-    vga_compose(fb, kbd_hooked_for_vga);     /* 틀마다 합성 (구름·파도 시계가 틀마다 가게) */
+    vga_compose(fb, kbd_hooked_for_vga);     /* compose every frame (so the cloud/wave clocks advance per frame) */
     sprintf(key, ",%d,", n);
     snprintf(buf, sizeof buf, ",%s,", e);
     if (!strstr(buf, key))
@@ -236,7 +236,7 @@ int main(int argc, char **argv)
         return 1;
     }
     load_keys(argv[1]);
-    for (i = 0; i < nj; i++)            /* 틀 0 = 처음부터 */
+    for (i = 0; i < nj; i++)            /* frame 0 = from the start */
         if (jq[i].f == 0) {
             joyv = jq[i].v;
             joylen = jq[i].n;

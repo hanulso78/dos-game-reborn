@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
-"""HHMACK.COM 코드를 C 로 옮긴다 (기계적 변환: 원본과 명령 하나씩 똑같이 동작)
+"""Translates HHMACK.COM code to C (mechanical: behaves identically to the original, instruction by instruction)
 
    python tools/asm2c.py         -> hhcode.c
 
-   - 원본은 애플 II(6502)판을 8086 으로 옮긴 손 어셈블리다.  함수 경계가 흐리고
-     mov sp,0918 로 스택을 되돌리며 돌아오지 않는 호출도 있다.
-     그래서 프로그램 전체를 함수 하나(hh_run)로 옮긴다:
-       call  -> 복귀 주소를 원본처럼 스택(M[])에 넣고 goto
-       ret   -> 스택에서 주소를 꺼내 switch 로 복귀 지점에 goto
-     => 스택 메모리까지 원본과 똑같다.
-   - 레지스터는 전역 변수(hh.h), 메모리는 1MB 평면 배열 M[] (실모드 선형 주소).
-     CS=DS=SS=1000 (고정), ES 만 바뀐다 (0 / B800).
-   - 플래그는 쓰이는 것만 계산한다 (프로그램 전체 흐름에서 생존 분석).
-   - 8088 사이클을 어림해 cyc 에 더한다 (플랫폼이 4.77MHz 속도로 맞추는 데 쓴다).
-   - 자판: 게임이 [0781] 을 읽기 직전에 kbd_poll() 을 부른다 (자판 인터럽트를 여기서 넣는다).
-   - in/out/int 는 플랫폼 함수 (io_in, io_out, int10).
+   - The original is hand assembly ported from the Apple II (6502) version to the 8086.  Function boundaries are
+     blurry, and some calls never return, unwinding the stack with mov sp,0918.
+     So the whole program is translated into one function (hh_run):
+       call  -> push the return address onto the stack (M[]) like the original, then goto
+       ret   -> pop the address from the stack and goto the return point via a switch
+     => even stack memory is identical to the original.
+   - Registers are global variables (hh.h), memory is a 1MB flat array M[] (real-mode linear addresses).
+     CS=DS=SS=1000 (fixed), only ES changes (0 / B800).
+   - Flags are computed only where used (liveness analysis over the whole program flow).
+   - Estimated 8088 cycles are added to cyc (the platform uses this to match 4.77MHz speed).
+   - Keyboard: kbd_poll() is called just before the game reads [0781] (keyboard interrupts are injected here).
+   - in/out/int are platform functions (io_in, io_out, int10).
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,14 +26,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..'))
 
 POLLS = sorted(a for a, i in code.items() if i.mnemonic == 'mov' and i.op_str == 'al, byte ptr [0x781]')
-CONFIG = 0x09DE                 # F10 -> 설정 화면
-# 폴 지점에서 플랫폼이 보낼 수 있는 곳 (스택을 0918 로 되돌리고): 새 게임 시작, 단계 1/2/3 진입
+CONFIG = 0x09DE                 # F10 -> setup screen
+# places the platform may send execution at a poll point (after resetting the stack to 0918): new game start, level 1/2/3 entry
 JUMPS = [0x0BBC, 0x0CB6, 0x0D72, 0x0BDB]
-LEVELS = {0x0CB6: 1, 0x0D72: 2, 0x0BDB: 3}   # 단계 진입점 -> hh_level
-# VGA 판 갈고리 (함수 들어갈 때): 화면 지우기, XOR 스프라이트 (SI=모양, CX=x, DX=맨 아래 줄)
+LEVELS = {0x0CB6: 1, 0x0D72: 2, 0x0BDB: 3}   # level entry point -> hh_level
+# VGA build hooks (on function entry): screen clear, XOR sprite (SI=shape, CX=x, DX=bottom row)
 VHOOK = {0x0223: 'vga_cls()', 0x0419: 'vga_xspr(SI, CX, DX)', 0x046D: 'vga_draw(0, SI, CX, DX)', 0x04DD: 'vga_draw(1, SI, CX, DX)', 0x0443: 'vga_draw(2, SI, CX, DX)'}
 
-# ---- 이름 ---------------------------------------------------------------------------
+# ---- names ---------------------------------------------------------------------------
 names = {}; notes = {}
 fn = os.path.join(HERE, 'names.txt')
 if os.path.exists(fn):
@@ -58,7 +58,7 @@ def is_jump(i):
     return scan.is_jump(i)
 
 
-# ---- 흐름 ----------------------------------------------------------------------------
+# ---- control flow ----------------------------------------------------------------------------
 def succs(a):
     i = code[a]; m = i.mnemonic; op = i.operands
     nxt = a + i.size
@@ -91,7 +91,7 @@ def cl_count(i):
 
 
 def flag_du(i):
-    """(정의하는 플래그, 쓰는 플래그)"""
+    """(flags defined, flags used)"""
     m = i.mnemonic
     if m in ('add', 'sub', 'cmp', 'neg'):
         return set(ALL), set()
@@ -149,7 +149,7 @@ def liveness():
     return lin, lout
 
 
-# ---- 8088 사이클 어림 ------------------------------------------------------------------
+# ---- 8088 cycle estimate ------------------------------------------------------------------
 def ea_cost(op):
     m = op.mem
     c = 0
@@ -171,7 +171,7 @@ def cost(i):
     mem = [o for o in ops if o.type == X86_OP_MEM]
     ea = ea_cost(mem[0]) if mem else 0
     w16 = any(o.size == 2 for o in ops)
-    pen = 4 if (mem and w16) else 0           # 8088: 낱말 메모리 접근은 한 번 더
+    pen = 4 if (mem and w16) else 0           # 8088: word memory access costs one more
     if m == 'mov':
         if not mem:
             c = 4 if ops[1].type == X86_OP_IMM else 2
@@ -210,13 +210,13 @@ def cost(i):
     elif m == 'jmp':
         c = 15 if ops[0].type == X86_OP_IMM else 18 + ea + 4
     elif m in JCC:
-        c = 4                                  # 뛸 때 +12
+        c = 4                                  # +12 when taken
     elif m == 'call':
         c = 23 if ops[0].type == X86_OP_IMM else 20
     elif m == 'ret':
         c = 20
     elif m in ('loop', 'loopne', 'jcxz'):
-        c = 5                                  # 뛸 때 +12..14
+        c = 5                                  # +12..14 when taken
     elif m == 'mul':
         c = (74 if not w16 else 124) + ea
     elif m == 'div':
@@ -228,7 +228,7 @@ def cost(i):
     elif m == 'stosw':
         c = 15
     elif m == 'rep stosb':
-        c = 9                                  # 한 번에 +10
+        c = 9                                  # +10 per iteration
     elif m in ('in', 'out'):
         c = 10 if ops[0].type == X86_OP_IMM or (len(ops) > 1 and ops[1].type == X86_OP_IMM) else 8
     elif m == 'xchg':
@@ -246,7 +246,7 @@ def cost(i):
     return max(c + pen, 4 * i.size)
 
 
-# ---- 피연산자 ------------------------------------------------------------------------
+# ---- operands ------------------------------------------------------------------------
 def reg(r, i):
     n = i.reg_name(r)
     if n in R16:
@@ -277,7 +277,7 @@ def ea(op, i):
 
 
 class Op:
-    """피연산자 읽기/쓰기 C 식"""
+    """C expression for reading/writing an operand"""
 
     def __init__(self, op, i):
         self.op = op; self.i = i
@@ -300,7 +300,7 @@ class Op:
             if r == 'ES_':
                 return 'ES_ = %s;' % v
             if r == '0x1000':
-                return '/* %s: 1000 고정 */' % i_name(o.reg, self.i)
+                return '/* %s: fixed at 1000 */' % i_name(o.reg, self.i)
             return '%s = %s;' % (r, v)
         a = ea(o, self.i)
         return 'M[%s] = %s;' % (a, v) if self.w == 8 else 'WW(%s, %s);' % (a, v)
@@ -315,7 +315,7 @@ def T(w):
 
 
 def fl(names_live, w, res, d=None, s=None, kind='add'):
-    """res = 결과 (마스크 된 값의 변수), 살아있는 플래그만"""
+    """res = result (variable holding the masked value), live flags only"""
     out = []
     top = w - 1
     for f in 'CZSOAP':
@@ -331,7 +331,7 @@ def fl(names_live, w, res, d=None, s=None, kind='add'):
 
 
 def translate(a, live):
-    """명령 하나 -> C 문장 목록 (제어 이동 제외는 여기서, 제어 이동도 여기서)"""
+    """one instruction -> list of C statements (control transfers are handled here too)"""
     i = code[a]; m = i.mnemonic; ops = [Op(o, i) for o in i.operands]
     nxt = a + i.size
     L = []
@@ -390,7 +390,7 @@ def translate(a, live):
             if need(f):
                 L.append('%sF = 0;' % f)
         L += zsp(d.w, 't')
-        # VGA 판: 화면(ES) 쓰기를 꼬리표 층에 따라 적는다 (XOR 스프라이트 0419 는 목록으로 따로)
+        # VGA build: screen (ES) writes are tracked in the tag layer (XOR sprite 0419 is tracked separately as a list)
         if d.t == X86_OP_MEM and d.op.mem.segment == X86_REG_ES and m != 'test' and not 0x419 <= a < 0x443:
             A = ea(d.op, i)
             if m == 'and':
@@ -437,7 +437,7 @@ def translate(a, live):
             L += zsp(w, 't')
             L.append(d.set('t'))
         else:
-            # 개수가 cl: 플래그는 쓰이지 않는다고 본다 (생존 분석이 정의하지 않음으로 둔다)
+            # count in cl: flags are assumed unused (liveness analysis leaves them undefined)
             cnt = s.get()
             if m == 'shl':
                 L.append(d.set('(%s)(%s << (%s & 31))' % (T(w), d.get(), cnt)))
@@ -566,8 +566,8 @@ def main():
 
     out = []
     w = out.append
-    w('/* hhcode.c - HHMACK.COM (Hard Hat Mack, 1984) 을 기계적으로 옮긴 C.  고치지 말 것:')
-    w('   tools/asm2c.py 가 만든다.  이름은 tools/names.txt. */')
+    w('/* hhcode.c - HHMACK.COM (Hard Hat Mack, 1984) mechanically translated to C.  Do not edit:')
+    w('   generated by tools/asm2c.py.  Names come from tools/names.txt. */')
     w('#include "hh.h"')
     w('')
     w('void hh_run(void)')
@@ -650,7 +650,7 @@ def main():
             L = translate(a, lo)
             s = ' '.join(L)
             w('    %s %s' % (s, asm) if s else '    %s' % asm)
-            # 뒤에 코드가 없으면(자료) 넘어갈 수 없다
+            # no code after it (data): cannot fall through
             if nxt not in code:
                 flush()
                 w('    hh_fault(0x%04x);' % nxt)

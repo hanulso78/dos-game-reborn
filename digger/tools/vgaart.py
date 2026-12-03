@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 import warnings
 warnings.filterwarnings("ignore", category=DeprecationWarning)
-"""개선판(DIGVGA.EXE)의 256색 그림 만들기 -> vgadata.c
+"""Build the 256-color art for the remaster (DIGVGA.EXE) -> vgadata.c
 
-   python tools/vgaart.py [--sheet]       (--sheet: tools/vga_sheet.png 로 모아 보기)
+   python tools/vgaart.py [--sheet]       (--sheet: overview in tools/vga_sheet.png)
 
-   원본 그림은 점마다 2비트(CGA 색 0..3)와 가림 비트다.  원본의 모양(어느 점이 어느
-   재질인지)을 그대로 두고, 재질마다 5 단계 색(가장 어두움..가장 밝음)을 정해
-   빛이 왼쪽 위에서 오는 것처럼 가장자리를 밝게/어둡게 칠한다.  주요 그림은 손으로 다듬는다.
+   Original images are 2 bits per dot (CGA colors 0..3) plus a mask bit.  The original shape (which dot is which
+   material) is kept, each material gets a 5-step color ramp (darkest..brightest), and
+   edges are lit/shaded as if light came from the upper left.  Key images are touched up by hand.
 
-   팔레트:  0 검정,  1..15 CGA 16 색 (로더 화면),
-            16..175 그림 (모든 그림의 RGB 를 모아 160 색으로 줄임),
-            176..190 글자 3 색 x 5 단계,
-            192..255 흙 (판 종류마다 64 색을 따로 만들어 판이 바뀔 때 갈아 넣는다)
+   Palette:  0 black,  1..15 CGA 16 colors (loader screens),
+            16..175 images (RGB of all images collected and reduced to 160 colors),
+            176..190 text 3 colors x 5 steps,
+            192..255 dirt (64 colors built separately per level type, swapped in when the level changes)
 """
 import os, sys, math, random, struct
 from PIL import Image
@@ -40,7 +40,7 @@ def ramp(*cols):
     return [hexc(c) for c in cols]
 
 
-# 재질: 0 가장 어두움 .. 4 가장 밝음
+# materials: 0 darkest .. 4 brightest
 MAT = {
     'red':    ramp('#3c0606', '#86150f', '#c42c1a', '#ec5634', '#ffa27a'),
     'green':  ramp('#08300c', '#1a7220', '#30aa36', '#62d456', '#b4f68c'),
@@ -65,7 +65,7 @@ def decode(a, w, h):
 
 
 def shade_sprite(img, mask, w, h, mats, outline=OUTLINE, black_transparent=False, flat=()):
-    """원본 그림 -> RGBA.  mats[v] = 재질 이름 (v 1..3), None 이면 그 값은 검정 테두리"""
+    """Original image -> RGBA.  mats[v] = material name (v 1..3); None means that value is a black outline"""
     p = decode(img, w, h)
     m = decode(mask, w, h)
     W4 = w * 4
@@ -76,7 +76,7 @@ def shade_sprite(img, mask, w, h, mats, outline=OUTLINE, black_transparent=False
         if x < 0 or y < 0 or x >= W4 or y >= h:
             return -1
         if m[y][x] == 3 and p[y][x] == 0:
-            return -1                   # 투명
+            return -1                   # transparent
         return p[y][x]
 
     for y in range(h):
@@ -93,7 +93,7 @@ def shade_sprite(img, mask, w, h, mats, outline=OUTLINE, black_transparent=False
             if mats[v] in flat:
                 px[x, y] = mat[2] + (255,)
                 continue
-            # 빛: 왼쪽 위에서.  같은 재질 영역의 가장자리를 본다
+            # light: from the upper left.  Look at the edges of same-material regions
             up, lf, dn, rt = val(x, y - 1), val(x - 1, y), val(x, y + 1), val(x + 1, y)
             s = 2
             if up != v:
@@ -104,7 +104,7 @@ def shade_sprite(img, mask, w, h, mats, outline=OUTLINE, black_transparent=False
                 s -= 1
             if rt != v:
                 s -= 1
-            # 영역 안쪽은 위에서 아래로 조금 어두워진다
+            # region interiors darken slightly from top to bottom
             if s == 2 and y > h * 0.6:
                 s = 2 if (x + y) % 3 else 1
             s = max(0, min(4, s))
@@ -113,7 +113,7 @@ def shade_sprite(img, mask, w, h, mats, outline=OUTLINE, black_transparent=False
 
 
 # ---------------------------------------------------------------------------
-#  스프라이트 목록: (이름, 그림, 가림, 폭 바이트, 높이, {값: 재질}, 옵션)
+#  sprite list: (name, image, mask, width bytes, height, {value: material}, options)
 # ---------------------------------------------------------------------------
 DIG = {1: 'lime', 2: 'red', 3: 'hub'}
 SPRITES = []
@@ -151,7 +151,7 @@ for k, a in enumerate([0x17b0, 0x1812]):
 
 
 def emerald_art():
-    """에메랄드는 손으로: 16x10, 깎은 면"""
+    """Emerald by hand: 16x10, cut facets"""
     rows = [
         "................",
         "....ddddddddd...",
@@ -220,38 +220,38 @@ def build_sprites():
 
 
 # ---------------------------------------------------------------------------
-#  흙: 원본 20x4 무늬를 바탕으로 색 변화, 깊이, 작은 돌
+#  dirt: color variation, depth and small stones based on the original 20x4 pattern
 # ---------------------------------------------------------------------------
 BACK = [0x28da, 0x2904, 0x292e, 0x2958, 0x2982, 0x29ac, 0x29d6, 0x2a00]
-# 판 종류마다 (값 0, 1, 2, 3) 의 흙 색 (원본: 0 검정, 1 초록, 2 빨강, 3 갈색)
+# dirt colors for (values 0, 1, 2, 3) per level type (original: 0 black, 1 green, 2 red, 3 brown)
 DIRT = [
-    ('#3a2210', '#6a8a2a', '#a8402a', '#9a6428'),   # 1 붉은 물결
-    ('#2c1e10', '#4c9a38', '#b44a30', '#8c5a26'),   # 2 초록/빨강
-    ('#34200e', '#7a8830', '#b85a2c', '#a86c30'),   # 3 비스듬한 층
-    ('#2a1c0c', '#5aa044', '#9c4c30', '#b07a3c'),   # 4 초록 톱니
-    ('#302214', '#6c9040', '#b04438', '#98683a'),   # 5 점선
-    ('#28200e', '#58963a', '#aa3c2c', '#8a6030'),   # 6 바둑무늬
+    ('#3a2210', '#6a8a2a', '#a8402a', '#9a6428'),   # 1 red waves
+    ('#2c1e10', '#4c9a38', '#b44a30', '#8c5a26'),   # 2 green/red
+    ('#34200e', '#7a8830', '#b85a2c', '#a86c30'),   # 3 slanted layers
+    ('#2a1c0c', '#5aa044', '#9c4c30', '#b07a3c'),   # 4 green sawtooth
+    ('#302214', '#6c9040', '#b04438', '#98683a'),   # 5 dotted
+    ('#28200e', '#58963a', '#aa3c2c', '#8a6030'),   # 6 checkerboard
     ('#321e12', '#64943a', '#c0503a', '#a0703a'),   # 7
-    ('#361c0c', '#708c34', '#b8482e', '#b0783a'),   # 8 붉은 비스듬
+    ('#361c0c', '#708c34', '#b8482e', '#b0783a'),   # 8 red slant
 ]
 TUNNEL = hexc('#0a0706')
 
 
-# 판마다 자연스러운 흙: (어두움, 중간, 밝음, 섞이는 흙, 돌), 지층 기울기(도), 지층 간격
+# natural dirt per level: (dark, mid, bright, mixed-in soil, stone), strata tilt (degrees), strata spacing
 SOIL = [
-    (('#2e1a0e', '#6b3f22', '#a0643a', '#8a3a22', '#8c8478'), 0, 34),    # 1 붉은 진흙
-    (('#2a1c10', '#5e4424', '#8e6c3c', '#5e6a2c', '#7e7a70'), 0, 40),    # 2 이끼 낀 흙
-    (('#30200f', '#74502a', '#b0844a', '#c09a58', '#9a9080'), -14, 30),  # 3 모래 섞인 비스듬한 층
-    (('#261a0c', '#56402a', '#86684a', '#4c5a30', '#6e6e70'), 0, 26),    # 4 짙은 흙, 올리브
-    (('#2c1c12', '#6a3a2a', '#9c5a3e', '#b86a3a', '#8a7e72'), 6, 44),    # 5 테라코타
-    (('#241c10', '#4e4228', '#7c6a44', '#6a7a3c', '#76746a'), 0, 36),    # 6 풀뿌리 흙
-    (('#2e1a12', '#704030', '#a86446', '#c07048', '#908478'), -6, 32),   # 7 붉은 사암
-    (('#34200e', '#7a4a24', '#b27a40', '#8e3e1e', '#8e8478'), 16, 28),   # 8 붉은 비스듬
+    (('#2e1a0e', '#6b3f22', '#a0643a', '#8a3a22', '#8c8478'), 0, 34),    # 1 red clay
+    (('#2a1c10', '#5e4424', '#8e6c3c', '#5e6a2c', '#7e7a70'), 0, 40),    # 2 mossy soil
+    (('#30200f', '#74502a', '#b0844a', '#c09a58', '#9a9080'), -14, 30),  # 3 sandy slanted layers
+    (('#261a0c', '#56402a', '#86684a', '#4c5a30', '#6e6e70'), 0, 26),    # 4 dark soil, olive
+    (('#2c1c12', '#6a3a2a', '#9c5a3e', '#b86a3a', '#8a7e72'), 6, 44),    # 5 terracotta
+    (('#241c10', '#4e4228', '#7c6a44', '#6a7a3c', '#76746a'), 0, 36),    # 6 grass-root soil
+    (('#2e1a12', '#704030', '#a86446', '#c07048', '#908478'), -6, 32),   # 7 red sandstone
+    (('#34200e', '#7a4a24', '#b27a40', '#8e3e1e', '#8e8478'), 16, 28),   # 8 red slant
 ]
 
 
 def _noise(W, H, cell, rng):
-    """이어지는 값 잡음 (격자 cell, 부드러운 보간), 0..1"""
+    """Continuous value noise (grid cell, smooth interpolation), 0..1"""
     import numpy as np
     gw, gh = max(1, W // cell), max(1, H // cell)
     g = rng.random((gh, gw))
@@ -278,42 +278,42 @@ def _fbm(W, H, cell, octaves, rng, gain=0.5):
 
 
 def dirt_tile(k, W=320, H=200):
-    """판 종류 k (0..7) 의 흙: 화면 전체 한 장 (되풀이 없음).
-       큰 얼룩 + 물결치는 지층 + 섞인 흙 + 잔 알갱이 + 돌멩이, 빛은 왼쪽 위에서"""
+    """Dirt for level type k (0..7): one full-screen image (no tiling).
+       large blotches + wavy strata + mixed-in soil + fine grains + pebbles, light from the upper left"""
     import numpy as np
     rng = np.random.default_rng(2000 + k)
     (dark, mid, light, accent, stone), angle, period = SOIL[k]
     dark, mid, light, accent, stone = [np.array(hexc(c), float) for c in (dark, mid, light, accent, stone)]
     ys, xs = np.mgrid[0:H, 0:W].astype(float)
-    # 지층: 기울기, 낮은 잡음으로 휘게
+    # strata: tilt, bent by low-frequency noise
     warp = (_fbm(W, H, 64, 3, rng) - 0.5) * period * 1.6
     a = math.radians(angle)
     u = ys * math.cos(a) + xs * math.sin(a) + warp
     strata = 0.5 + 0.5 * np.sin(2 * math.pi * u / period)
     strata = strata ** 1.5
-    # 큰 얼룩과 중간 얼룩
+    # large and medium blotches
     big = _fbm(W, H, 80, 4, rng)
     medn = _fbm(W, H, 16, 3, rng)
     v = 0.30 + 0.55 * big + 0.22 * (medn - 0.5) + 0.16 * (strata - 0.5)
     v = np.clip(v, 0, 1)
-    # 어두움 -> 중간 -> 밝음
+    # dark -> mid -> bright
     lo = v[..., None] < 0.5
     t1 = (v / 0.5)[..., None]
     t2 = ((v - 0.5) / 0.5)[..., None]
     col = np.where(lo, dark + (mid - dark) * t1, mid + (light - mid) * t2)
-    # 섞인 흙 (진흙/이끼/모래 덩어리)
+    # mixed-in soil (clay/moss/sand clumps)
     acc = _fbm(W, H, 24, 3, rng)
     am = np.clip((acc - 0.58) * 4.0, 0, 1)[..., None] * 0.65
     col = col * (1 - am) + accent * am * (0.75 + 0.5 * v[..., None])
-    # 잔 알갱이 (두 점 크기)
+    # fine grains (two dots in size)
     grain = _noise(W, H, 2, rng) - 0.5
     fine = rng.random((H, W)) - 0.5
     col *= (1 + 0.16 * grain + 0.08 * fine)[..., None]
-    # 어두운 알갱이, 밝은 모래 알
+    # dark grains, bright sand grains
     spk = rng.random((H, W))
     col[spk < 0.012] *= 0.55
     col[spk > 0.992] = col[spk > 0.992] * 0.5 + light * 0.75
-    # 돌멩이
+    # pebbles
     img = np.clip(col, 0, 255)
     n_st = 70 + 10 * (k % 3)
     for _ in range(n_st):
@@ -328,15 +328,15 @@ def dirt_tile(k, W=320, H=200):
                 d = dx * dx + dy * dy
                 X, Y = xx % W, yy % H
                 if d <= 1.0:
-                    lit = 1.0 - 0.45 * (dx + dy) / 1.4        # 왼쪽 위 밝게
+                    lit = 1.0 - 0.45 * (dx + dy) / 1.4        # brighter at upper left
                     img[Y, X] = np.clip(shade * lit, 0, 255)
-                elif d <= 1.9 and dx + dy > 0:                # 오른쪽 아래 그림자
+                elif d <= 1.9 and dx + dy > 0:                # shadow at lower right
                     img[Y, X] *= 0.62
     return Image.fromarray(img.astype('uint8'), 'RGB')
 
 
 def dirt_palette(im, extra):
-    """흙 그림 + 굴/가장자리 색 -> 64 색 팔레트, 번호 그림"""
+    """Dirt image + tunnel/edge colors -> 64-color palette, indexed image"""
     big = Image.new('RGB', (im.width, im.height + 2))
     big.paste(im, (0, 0))
     for i, c in enumerate(extra):
@@ -349,18 +349,18 @@ def dirt_palette(im, extra):
 
 
 # ---------------------------------------------------------------------------
-#  글자 12x13 (원본 모양, 위에서 아래로 밝기 5 단계)
+#  text 12x13 (original shapes, 5 brightness steps from top to bottom)
 # ---------------------------------------------------------------------------
 FONT_CHARS = [chr(c) for c in range(ord('A'), ord('Z') + 1)] + [chr(c) for c in range(ord('0'), ord('9') + 1)] + ['.', '_', ' ']
 FONT_RAMPS = [
-    ramp('#0a4a14', '#1c8a28', '#3cc040', '#86e870', '#d8ffc0'),   # 색 1 초록
-    ramp('#5a0a0a', '#a81c16', '#e8402c', '#ff8a64', '#ffd8c8'),   # 색 2 빨강
-    ramp('#6a3a00', '#b87400', '#f0b420', '#ffe060', '#fffcd0'),   # 색 3 금빛
+    ramp('#0a4a14', '#1c8a28', '#3cc040', '#86e870', '#d8ffc0'),   # color 1 green
+    ramp('#5a0a0a', '#a81c16', '#e8402c', '#ff8a64', '#ffd8c8'),   # color 2 red
+    ramp('#6a3a00', '#b87400', '#f0b420', '#ffe060', '#fffcd0'),   # color 3 gold
 ]
 
 
 def font_levels():
-    """글자마다 13 줄 x 12 점, 값 0 = 없음, 1..5 = 밝기 단계+1"""
+    """Per character 13 rows x 12 dots, value 0 = none, 1..5 = brightness step+1"""
     out = []
     for i, c in enumerate(FONT_CHARS):
         g = 0x6b6 + i * 0x27
@@ -373,7 +373,7 @@ def font_levels():
                 if not on:
                     lv.append(0)
                     continue
-                # 위쪽 밝게, 가장자리 강조
+                # brighter on top, edges emphasized
                 up = y > 0 and p[y - 1][x] != 0
                 s = 4 - (y * 4) // 13
                 if not up:
@@ -384,12 +384,12 @@ def font_levels():
 
 
 # ---------------------------------------------------------------------------
-#  타이틀 배경 320x200
+#  title background 320x200
 # ---------------------------------------------------------------------------
 def title_bg():
     im = Image.new('RGB', (320, 200), (0, 0, 0))
     px = im.load()
-    # 원본 RLE 을 풀어 틀과 글자 위치를 얻는다
+    # unpack the original RLE to get the frame and text positions
     si, out = 0xdac, bytearray()
     while len(out) < 0x4000:
         a = D[si]
@@ -408,20 +408,20 @@ def title_bg():
         b = out[(y & 1) * 0x2000 + (y >> 1) * 80 + (x >> 2)]
         return (b >> (6 - 2 * (x & 3))) & 3
 
-    # 판 안쪽: 짙은 남색에서 아래로 짙은 보라
+    # panel interior: deep navy down to deep purple
     for y in range(200):
         for x in range(320):
             t = y / 200
             px[x, y] = mix(hexc('#06081a'), hexc('#140820'), t)
-    # 두 판 (원본 틀 자리: y 18..180, x 0..160, 160..319)
+    # two panels (original frame positions: y 18..180, x 0..160, 160..319)
     red = MAT['red']
     for y in range(200):
         for x in range(320):
             v = cp(x, y)
             if y < 185 and v == 2:
-                # 틀: 가운데 밝게 입체
+                # frame: raised, brighter in the middle
                 px[x, y] = red[3]
-    # 틀에 테두리 음영 한 번 더
+    # one more pass of edge shading on the frame
     for y in range(1, 199):
         for x in range(1, 319):
             if y < 185 and cp(x, y) == 2:
@@ -429,7 +429,7 @@ def title_bg():
                     px[x, y] = red[4]
                 elif cp(x + 1, y) != 2 or cp(x, y + 1) != 2:
                     px[x, y] = red[1]
-    # 판 안쪽 은은한 빛
+    # soft glow inside the panels
     for y in range(20, 180):
         for x in range(4, 316):
             if cp(x, y) == 0:
@@ -437,7 +437,7 @@ def title_bg():
                 d = math.hypot((x - cx) / 90, (y - 95) / 110)
                 g = max(0.0, 1 - d)
                 px[x, y] = mix(px[x, y], hexc('#1c2a48'), g * 0.55)
-    # 아래 줄 왼쪽: 원본 저작권 글자를 70% 로 부드럽게 줄여 금빛으로
+    # bottom row left: the original copyright text, smoothly scaled to 70%, in gold
     gold = FONT_RAMPS[2]
     cov = Image.new('L', (320, 15), 0)
     cpx = cov.load()
@@ -457,7 +457,7 @@ def title_bg():
             a = cpx[x, y] / 255
             if a > 0.08:
                 px[ox + x, oy + y] = mix(px[ox + x, oy + y], col, min(1.0, a * 1.25))
-    # 아래 줄 오른쪽: 개선판 표시 (5x7 글자 두 줄)
+    # bottom row right: remaster label (two lines of 5x7 text)
     credit(px, ['VGA REMASTER', 'IN-HAK MIN'], 316, 183)
     return im
 
@@ -481,7 +481,7 @@ CREDIT_FONT = {
 
 
 def credit(px, lines, right, top):
-    """오른쪽 맞춤 5x7 글자, 은빛 세로 그러데이션에 한 점 그림자"""
+    """Right-aligned 5x7 text, silver vertical gradient with a one-dot shadow"""
     silver = ramp('#3a4a66', '#6f86a8', '#a8bcd8', '#d8e4f4', '#ffffff')
     for n, s in enumerate(lines):
         w = len(s) * 6 - 1
@@ -500,7 +500,7 @@ def credit(px, lines, right, top):
 
 
 # ---------------------------------------------------------------------------
-#  모으기
+#  assembly
 # ---------------------------------------------------------------------------
 def quantize_art(images):
     total = sum(im.width * im.height for im in images)
@@ -551,17 +551,17 @@ def main():
             pal[(176 + r * 5 + s) * 3:(176 + r * 5 + s) * 3 + 3] = [v >> 2 for v in FONT_RAMPS[r][s]]
 
     L = []
-    L.append('/* vgadata.c - 개선판 256색 그림 (tools/vgaart.py 가 만든다, 고치지 말 것) */')
+    L.append('/* vgadata.c - remaster 256-color art (generated by tools/vgaart.py, do not edit) */')
     L.append('#include "vga.h"')
     L.append('')
     L.append('const u8 vga_basepal[768] = {')
     for i in range(0, 768, 24):
         L.append('    ' + ','.join(str(v) for v in pal[i:i + 24]) + ',')
     L.append('};')
-    # 스프라이트
+    # sprites
     names = list(sprites.keys())
     L.append('')
-    L.append('/* 스프라이트: 0 = 투명 */')
+    L.append('/* sprites: 0 = transparent */')
     for n in names:
         im = sprites[n]
         data = [idx(p[:3]) if p[3] else 0 for p in im.getdata()]
@@ -573,23 +573,23 @@ def main():
         L.append('    { "%s", %d, %d, spr_%s },' % (n, im.width, im.height, n))
     L.append('};')
     L.append('const int vga_nsprites = %d;' % len(names))
-    # 원본 그림 주소 -> 스프라이트 번호
+    # original image address -> sprite index
     L.append('')
-    L.append('/* 원본 그림 DS 오프셋 -> vga_sprites 번호 */')
+    L.append('/* original image DS offset -> vga_sprites index */')
     L.append('const struct vgamap vga_imgmap[] = {')
     for name, a, m, w, h, mats, kw in SPRITES:
         L.append('    { 0x%04x, %d },' % (a, names.index(name)))
     L.append('    { 0x1874, %d },' % names.index('life2'))
     L.append('    { 0, -1 }')
     L.append('};')
-    # 흙
+    # dirt
     L.append('')
-    L.append('/* 흙: 판 종류 8 개, 화면 한 장 320x200 (되풀이 없음, 192 + 번호), 팔레트 64 색 */')
+    L.append('/* dirt: 8 level types, one 320x200 screen each (no tiling, 192 + index), 64-color palette */')
     TW, TH = 320, 200
     for k in range(8):
         tile = dirt_tile(k, TW, TH)
         cols = [hexc(c) for c in DIRT[k]]
-        # 굴 색과 가장자리 그림자 색도 이 판 팔레트에
+        # tunnel color and edge shadow color also go into this level's palette
         extra = [TUNNEL, mix(TUNNEL, cols[3], 0.18), mix(TUNNEL, cols[0], 0.5)]
         dpal, didx = dirt_palette(tile, extra)
         L.append('static const u8 dirt%d[%d] = {%s};' % (k, TW * TH, ','.join(str(v) for v in didx)))
@@ -600,16 +600,16 @@ def main():
     for k in range(8):
         L.append('    { dirt%d, dirtpal%d, DIRT_TUNNEL%d },' % (k, k, k))
     L.append('};')
-    # 글자
+    # text
     fl = font_levels()
     L.append('')
-    L.append('/* 글자 39 개 x 13 줄 x 12 점: 0 없음, 1..5 밝기 (색 c 는 176 + (c-1)*5 + 밝기-1) */')
+    L.append('/* text 39 characters x 13 rows x 12 dots: 0 none, 1..5 brightness (color c is 176 + (c-1)*5 + brightness-1) */')
     L.append('const u8 vga_font[%d][156] = {' % len(fl))
     for lv in fl:
         L.append('    {%s},' % ','.join(str(v) for v in lv))
     L.append('};')
     L.append('const char vga_fontchars[] = "%s";' % ''.join(FONT_CHARS))
-    # 타이틀
+    # title
     tdata = [idx(p) for p in title.getdata()]
     L.append('')
     L.append('const u8 vga_title[64000] = {')

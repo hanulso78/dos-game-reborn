@@ -1,5 +1,5 @@
-# 모든 그림 점검표: 원본 CGA 모양과 VGA 그림(스프라이트용)을 나란히
-#   python tools/artsheet.py [결과.png] [s 번호만]
+# Check sheet of all pictures: original CGA shapes and VGA pictures (for sprites) side by side
+#   python tools/artsheet.py [result.png] [s number only]
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shapes, vgaart, vgastyle

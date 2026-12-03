@@ -1,4 +1,4 @@
-/* sc_code.c - Space Commanders (SPACECOM.EXE) 를 tools/asm2c.py 로 옮긴 것.  손대지 말 것. */
+/* sc_code.c - Space Commanders (SPACECOM.EXE) translated by tools/asm2c.py.  Do not edit. */
 #include "cpu.h"
 
 void sc_run_code(void)
@@ -3578,7 +3578,7 @@ dispatch:
     case 0x013ba: goto L013ba;
     case 0x013c2: goto L013c2;
     }
-    if (jkey == KEY(PSPSEG, 0)) return;          /* retf 로 PSP:0000 (int 20h) */
+    if (jkey == KEY(PSPSEG, 0)) return;          /* retf to PSP:0000 (int 20h) */
     jkey = sc_unknown(jkey);
     goto dispatch;
 }

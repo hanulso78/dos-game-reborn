@@ -1,5 +1,5 @@
-# 무작위 키 대본: python tools/monkey.py 씨앗 틱수 > 대본.txt
-#   두 사람 조종 (W A D X + 왼 Shift / 화살표 + 오른 Shift) 를 무작위로 누르고 뗀다
+# Random key script: python tools/monkey.py seed ticks > script.txt
+#   randomly presses and releases both players' controls (W A D X + left Shift / arrows + right Shift)
 import random, sys
 seed, n = int(sys.argv[1]), int(sys.argv[2])
 R = random.Random(seed)

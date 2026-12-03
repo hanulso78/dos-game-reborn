@@ -2342,7 +2342,7 @@ L_150B:
     151B  mov sp, bp                                  
     151D  jmp L_15B8                                  
     1520  db E9, 95, 00
-          ; 점프 표 (switch at 15B1, 값 32..95, 기본 L_15B6)
+          ; jump table (switch at 15B1, values 32..95, default L_15B6)
           ;   case 32 -> L_150B
           ;   case 33 -> L_15B6
           ;   case 34 -> L_15B6
@@ -2611,7 +2611,7 @@ L_1743:
     1753  mov sp, bp                                  
     1755  jmp L_177D                                  
     1757  db EB, 24
-          ; 점프 표 (switch at 1776, 값 0..9, 기본 L_177B)
+          ; jump table (switch at 1776, values 0..9, default L_177B)
           ;   case 0 -> L_168A
           ;   case 1 -> L_169F
           ;   case 2 -> L_16B4
@@ -3717,7 +3717,7 @@ L_1FC7:
     1FEF  mov sp, bp                                  
     1FF1  mov word ptr [bp + 2], ax                   
     1FF4  jmp L_2012                                  
-          ; 점프 표 (switch at 200D, 값 0..6, 기본 L_2012)
+          ; jump table (switch at 200D, values 0..6, default L_2012)
           ;   case 0 -> L_1EA9
           ;   case 1 -> L_1ED9
           ;   case 2 -> L_1F09
@@ -4319,7 +4319,7 @@ L_2473:
     2489  call sub_08AD                               
     248C  mov sp, bp                                  
     248E  jmp L_24B3                                  
-          ; 점프 표 (switch at 24AE, 값 1..8, 기본 L_24B3)
+          ; jump table (switch at 24AE, values 1..8, default L_24B3)
           ;   case 1 -> L_23A4
           ;   case 2 -> L_23C2
           ;   case 3 -> L_23E0
@@ -4501,7 +4501,7 @@ L_25C5:
     25EC  call sub_07E4                               
     25EF  mov sp, bp                                  
     25F1  jmp L_2609                                  
-          ; 점프 표 (switch at 2604, 값 0..3, 기본 L_2609)
+          ; jump table (switch at 2604, values 0..3, default L_2609)
           ;   case 0 -> L_24D2
           ;   case 1 -> L_2569
           ;   case 2 -> L_2597
@@ -5237,7 +5237,7 @@ L_2B4A:
     2B72  mov sp, bp                                  
     2B74  mov word ptr [bp + 2], ax                   
     2B77  jmp L_2BB9                                  
-          ; 값 표 (switch at 2BAF)
+          ; value table (switch at 2BAF)
           ;   case 15 -> L_2B4A
           ;   case 14 -> L_2B1B
           ;   case 13 -> L_2AEB
@@ -5301,7 +5301,7 @@ L_2C10:
 L_2C18:
     2C18  mov word ptr [0x3c12], 5                    
     2C1E  jmp L_2C47                                  
-          ; 점프 표 (switch at 2C42, 값 1..10, 기본 L_2C47)
+          ; jump table (switch at 2C42, values 1..10, default L_2C47)
           ;   case 1 -> L_2C08
           ;   case 2 -> L_2C10
           ;   case 3 -> L_2C10
@@ -5987,7 +5987,7 @@ L_3304:
     330C  mov bx, ax                                  
     330E  add word ptr [bx + 0x3b20], 3               
     3313  jmp L_3331                                  
-          ; 점프 표 (switch at 332C, 값 0..6, 기본 L_3331)
+          ; jump table (switch at 332C, values 0..6, default L_3331)
           ;   case 0 -> L_324B
           ;   case 1 -> L_3331
           ;   case 2 -> L_32B1
@@ -6621,7 +6621,7 @@ L_38FE:
 L_3937:
     3937  mov word ptr [bp + 4], 1                    
     393C  jmp L_395A                                  
-          ; 점프 표 (switch at 3955, 값 0..6, 기본 L_395A)
+          ; jump table (switch at 3955, values 0..6, default L_395A)
           ;   case 0 -> L_3826
           ;   case 1 -> L_395A
           ;   case 2 -> L_38B9
@@ -7449,7 +7449,7 @@ L_40D8:
     40E9  call sub_8A32                               
     40EC  call sub_7559                               
     40EF  jmp L_4253                                  
-          ; 점프 표 (switch at 4109, 값 0..6, 기본 L_410E)
+          ; jump table (switch at 4109, values 0..6, default L_410E)
           ;   case 0 -> L_4088
           ;   case 1 -> L_410E
           ;   case 2 -> L_40A3
@@ -7582,7 +7582,7 @@ L_421A:
     4228  call sub_3962                               
     422B  mov sp, bp                                  
     422D  jmp L_4253                                  
-          ; 값 표 (switch at 4249)
+          ; value table (switch at 4249)
           ;   case 6 -> L_41D2
           ;   case 0 -> L_4169
           ;   case 4 -> L_4169
@@ -8515,7 +8515,7 @@ L_4AC5:
     4AD2  mov word ptr [0x3ffa], ax                   
     4AD5  mov word ptr [0x3ffc], bx                   
     4AD9  jmp L_4AF7                                  
-          ; 점프 표 (switch at 4AF2, 값 0..6, 기본 L_4AF7)
+          ; jump table (switch at 4AF2, values 0..6, default L_4AF7)
           ;   case 0 -> L_4A89
           ;   case 1 -> L_4AF7
           ;   case 2 -> L_4AB2
@@ -8711,7 +8711,7 @@ L_4C38:
     4CCC  and ax, 3                                   
     4CCF  or word ptr [bp + 0xc], ax                  
     4CD2  jmp L_4CF0                                  
-          ; 점프 표 (switch at 4CEB, 값 0..6, 기본 L_4CF0)
+          ; jump table (switch at 4CEB, values 0..6, default L_4CF0)
           ;   case 0 -> L_4B1A
           ;   case 1 -> L_4CF0
           ;   case 2 -> L_4B80
@@ -8846,7 +8846,7 @@ L_4E1C:
     4E3E  call sub_24C6                               
     4E41  mov sp, bp                                  
     4E43  jmp L_4E61                                  
-          ; 점프 표 (switch at 4E5C, 값 0..6, 기본 L_4E61)
+          ; jump table (switch at 4E5C, values 0..6, default L_4E61)
           ;   case 0 -> L_4D53
           ;   case 1 -> L_4E61
           ;   case 2 -> L_4DD4
@@ -8960,7 +8960,7 @@ L_4F30:
 L_4F38:
     4F38  mov word ptr [0x3fec], 0xffff               
     4F3E  jmp L_4F5E                                  
-          ; 점프 표 (switch at 4F57, 값 0..6, 기본 L_4F5C)
+          ; jump table (switch at 4F57, values 0..6, default L_4F5C)
           ;   case 0 -> L_4F28
           ;   case 1 -> L_4F5C
           ;   case 2 -> L_4F18
@@ -9073,7 +9073,7 @@ L_504B:
     5056  mov sp, bp                                  
     5058  add word ptr [0x3fe0], 3                    
     505D  jmp L_507B                                  
-          ; 점프 표 (switch at 5076, 값 0..6, 기본 L_507B)
+          ; jump table (switch at 5076, values 0..6, default L_507B)
           ;   case 0 -> L_500F
           ;   case 1 -> L_507B
           ;   case 2 -> L_5037
@@ -9388,7 +9388,7 @@ L_534D:
 L_537A:
     537A  mov word ptr [0x4008], 0xa                  
     5380  jmp L_550B                                  
-          ; 점프 표 (switch at 5396, 값 0..4, 기본 L_539B)
+          ; jump table (switch at 5396, values 0..4, default L_539B)
           ;   case 0 -> L_529C
           ;   case 1 -> L_52DE
           ;   case 2 -> L_5301
@@ -9511,7 +9511,7 @@ L_548A:
     54AA  mov word ptr [0x4006], 0                    
     54B0  mov word ptr [0x4002], 2                    
     54B6  jmp L_550B                                  
-          ; 점프 표 (switch at 54CF, 값 0..6, 기본 L_54D4)
+          ; jump table (switch at 54CF, values 0..6, default L_54D4)
           ;   case 0 -> L_53B5
           ;   case 1 -> L_53DB
           ;   case 2 -> L_53FE
@@ -9539,7 +9539,7 @@ L_54E3:
     54E7  call sub_8B2A                               
     54EA  mov sp, bp                                  
     54EC  jmp L_550B                                  
-          ; 점프 표 (switch at 5506, 값 1..5, 기본 L_550B)
+          ; jump table (switch at 5506, values 1..5, default L_550B)
           ;   case 1 -> L_5224
           ;   case 2 -> L_5288
           ;   case 3 -> L_539E
@@ -9668,7 +9668,7 @@ L_55D3:
 L_55DA:
     55DA  mov word ptr [bp + 4], 2                    
     55DF  jmp L_55FD                                  
-          ; 점프 표 (switch at 55F8, 값 0..6, 기본 L_55FD)
+          ; jump table (switch at 55F8, values 0..6, default L_55FD)
           ;   case 0 -> L_55C5
           ;   case 1 -> L_55FD
           ;   case 2 -> L_55D3
@@ -10177,7 +10177,7 @@ L_5A20:
     5A68  and cx, ax                                  
     5A6A  mov byte ptr [bx + 0x4018], cl              
     5A6E  jmp L_5A8C                                  
-          ; 점프 표 (switch at 5A87, 값 0..6, 기본 L_5A8C)
+          ; jump table (switch at 5A87, values 0..6, default L_5A8C)
           ;   case 0 -> L_5802
           ;   case 1 -> L_5A8C
           ;   case 2 -> L_593B
@@ -12433,7 +12433,7 @@ L_6EC9:
     6ED8  add bx, ax                                  
     6EDA  and word ptr [bx + 0x4438], 0xffef          
     6EE0  jmp L_6EFA                                  
-          ; 점프 표 (switch at 6EF5, 값 0..4, 기본 L_6EFA)
+          ; jump table (switch at 6EF5, values 0..4, default L_6EFA)
           ;   case 0 -> L_6E65
           ;   case 1 -> L_6E7E
           ;   case 2 -> L_6E97
@@ -12524,7 +12524,7 @@ L_6FA5:
     6FB4  add bx, ax                                  
     6FB6  and word ptr [bx + 0x4438], 0xffef          
     6FBC  jmp L_6FD6                                  
-          ; 점프 표 (switch at 6FD1, 값 0..4, 기본 L_6FD6)
+          ; jump table (switch at 6FD1, values 0..4, default L_6FD6)
           ;   case 0 -> L_6F41
           ;   case 1 -> L_6F5A
           ;   case 2 -> L_6F73
@@ -12625,7 +12625,7 @@ L_709B:
     70AA  add bx, ax                                  
     70AC  and word ptr [bx + 0x4438], 0xf7ff          
     70B2  jmp L_70CE                                  
-          ; 점프 표 (switch at 70C9, 값 0..5, 기본 L_70CE)
+          ; jump table (switch at 70C9, values 0..5, default L_70CE)
           ;   case 0 -> L_701D
           ;   case 1 -> L_7037
           ;   case 2 -> L_7050
@@ -12721,7 +12721,7 @@ L_7186:
     7195  add bx, ax                                  
     7197  and word ptr [bx + 0x4438], 0xf7ff          
     719D  jmp L_71B9                                  
-          ; 점프 표 (switch at 71B4, 값 0..5, 기본 L_71B9)
+          ; jump table (switch at 71B4, values 0..5, default L_71B9)
           ;   case 0 -> L_7108
           ;   case 1 -> L_7122
           ;   case 2 -> L_713B
@@ -12751,7 +12751,7 @@ L_71B9:
     71DC  add bx, cx                                  
     71DE  and word ptr [bx + 0x4438], 0xdfff          
     71E4  jmp L_7202                                  
-          ; 점프 표 (switch at 71FD, 값 0..6, 기본 L_7202)
+          ; jump table (switch at 71FD, values 0..6, default L_7202)
           ;   case 0 -> L_6E5C
           ;   case 1 -> L_7202
           ;   case 2 -> L_7007
@@ -12950,7 +12950,7 @@ L_73A6:
 L_73AE:
     73AE  mov word ptr [0x456e], 0x474                
     73B4  jmp L_73DA                                  
-          ; 점프 표 (switch at 73D5, 값 0..10, 기본 L_73DA)
+          ; jump table (switch at 73D5, values 0..10, default L_73DA)
           ;   case 0 -> L_7366
           ;   case 1 -> L_736E
           ;   case 2 -> L_7376
@@ -13123,7 +13123,7 @@ L_7520:
 L_7528:
     7528  mov word ptr [0x456e], 0x9c4                
     752E  jmp L_7554                                  
-          ; 값 표 (switch at 754A)
+          ; value table (switch at 754A)
           ;   case 48 -> L_7528
           ;   case 32 -> L_7520
           ;   case 16 -> L_7518
@@ -13300,7 +13300,7 @@ L_7682:
 L_768A:
     768A  mov word ptr [0x456e], 0x5e9                
     7690  jmp L_76BC                                  
-          ; 점프 표 (switch at 76B7, 값 0..13, 기본 L_76BC)
+          ; jump table (switch at 76B7, values 0..13, default L_76BC)
           ;   case 0 -> L_7682
           ;   case 1 -> L_7682
           ;   case 2 -> L_7682
@@ -13397,7 +13397,7 @@ L_7738:
 L_7743:
     7743  mov word ptr [0x45a2], 0x8e8                
     7749  jmp L_7787                                  
-          ; 값 표 (switch at 7775)
+          ; value table (switch at 7775)
           ;   case 1140 -> L_7743
           ;   case 1208 -> L_7738
           ;   case 1356 -> L_7730
@@ -13443,7 +13443,7 @@ L_77B4:
     77BA  jmp L_77DC                                  
 L_77BC:
     77BC  jmp L_77DC                                  
-          ; 점프 표 (switch at 77D7, 값 0..7, 기본 L_77DC)
+          ; jump table (switch at 77D7, values 0..7, default L_77DC)
           ;   case 0 -> L_77B4
           ;   case 1 -> L_77B4
           ;   case 2 -> L_77BC
@@ -13665,7 +13665,7 @@ L_79A6:
 L_79AE:
     79AE  mov word ptr [0x45b2], 0x2710               
     79B4  jmp L_79DD                                  
-          ; 점프 표 (switch at 79D8, 값 1..10, 기본 L_79DD)
+          ; jump table (switch at 79D8, values 1..10, default L_79DD)
           ;   case 1 -> L_7963
           ;   case 2 -> L_796E
           ;   case 3 -> L_7976
@@ -14459,7 +14459,7 @@ L_80B5:
     80C8  add sp, 2                                   
     80CB  pop bp                                      
     80CC  ret                                         
-          ; 점프 표 (switch at 80EB, 값 1..8, 기본 L_80F0)
+          ; jump table (switch at 80EB, values 1..8, default L_80F0)
           ;   case 1 -> L_800D
           ;   case 2 -> L_8025
           ;   case 3 -> L_803D
@@ -14527,7 +14527,7 @@ L_812A:
     812A  xor ax, ax                                  
     812C  pop bp                                      
     812D  ret                                         
-          ; 점프 표 (switch at 814E, 값 49..57, 기본 L_8153)
+          ; jump table (switch at 814E, values 49..57, default L_8153)
           ;   case 49 -> L_80FD
           ;   case 50 -> L_8102
           ;   case 51 -> L_8107
@@ -14710,7 +14710,7 @@ L_821C:
     821C  xor ax, ax                                  
     821E  pop bp                                      
     821F  ret                                         
-          ; 점프 표 (switch at 829E, 값 2..57, 기본 L_82A3)
+          ; jump table (switch at 829E, values 2..57, default L_82A3)
           ;   case 2 -> L_81EF
           ;   case 3 -> L_81F4
           ;   case 4 -> L_81F9

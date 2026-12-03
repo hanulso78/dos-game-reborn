@@ -1,6 +1,6 @@
-# 무작위 시험 키파일:  python tools/mkkeys.py 씨앗 종류 > test/xx.txt
-#   종류: kk (키보드 둘), kc (키보드 대 컴퓨터), jc (조이스틱 대 컴퓨터), mc (쥐 대 컴퓨터),
-#         def (키 바꾸기 + 소리 끄기 + 조이스틱 맞추기 뒤 키보드 둘)
+# Random test key files:  python tools/mkkeys.py seed kind > test/xx.txt
+#   kinds: kk (two keyboards), kc (keyboard vs computer), jc (joystick vs computer), mc (mouse vs computer),
+#         def (redefine keys + sound off + joystick calibration, then two keyboards)
 import sys, random
 
 seed, kind = int(sys.argv[1]), sys.argv[2]
@@ -16,25 +16,25 @@ def ch(v, gap=4):
 
 
 DOWN, UP, ENTER = 0x0332, 0x0338, 0x1c0d
-keys = [0x2c, 0x2e, 0x2d, 0x4f, 0x51, 0x50]     # PL1 왼/오/뛰, PL2 왼/오/뛰
+keys = [0x2c, 0x2e, 0x2d, 0x4f, 0x51, 0x50]     # PL1 left/right/jump, PL2 left/right/jump
 if kind == 'mc':
     out.append('mouse on')
 if kind == 'jc':
-    out.append('0 joy ff 400')          # 시작할 때 가운데 = 400
+    out.append('0 joy ff 400')          # center at startup = 400
 if kind == 'def':
-    # 소리 끄기 (줄 3)
+    # sound off (line 3)
     ch(DOWN); ch(DOWN); ch(DOWN); ch(ENTER)
-    # Define Keys (줄 4): 새 키 여섯
+    # Define Keys (line 4): six new keys
     ch(DOWN); ch(ENTER)
     keys = [0x1e, 0x20, 0x11, 0x24, 0x26, 0x17]  # A D W J L I
     for k, a in zip(keys, b'adwjli'):
         ch(k << 8 | a, 2)
-    # Set Joystick (줄 5)
+    # Set Joystick (line 5)
     ch(DOWN); ch(ENTER); ch(0x3920, 3)
     out.append('%d joy f0 300' % (f - 3))
     ch(UP); ch(UP); ch(UP); ch(UP); ch(UP); ch(ENTER)
 elif kind in ('kc', 'jc', 'mc'):
-    # PL2 = 컴퓨터 (마지막), PL1 = 조이스틱/쥐
+    # PL2 = computer (last), PL1 = joystick/mouse
     ch(DOWN); ch(DOWN)
     n = {'kc': 0, 'jc': 0, 'mc': 0}[kind]
     ch(ENTER); ch(ENTER)

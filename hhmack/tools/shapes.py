@@ -1,6 +1,6 @@
-# 원본 모양 표(6e10)와 글자 표(726f)를 읽는다 + 한 장으로 보기
-#   python tools/shapes.py  -> tools/shapes.png (번호 붙은 모양 모음)
-#   모양: [너비(바이트), 높이] + 높이 x 너비 바이트 (CGA 2bpp, 첫 줄이 맨 아래)
+# Reads the original shape table (6e10) and font table (726f) + shows them on one sheet
+#   python tools/shapes.py  -> tools/shapes.png (numbered shape collection)
+#   shape: [width (bytes), height] + height x width bytes (CGA 2bpp, first row is the bottom)
 import os, struct
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMG = bytes(0x100) + open(os.path.join(HERE, '..', 'HHMACK.COM'), 'rb').read()
@@ -12,7 +12,7 @@ def w(a):
 
 
 def shape_at(p):
-    """-> (너비 픽셀, 높이, 픽셀[y][x] (위가 0))"""
+    """-> (width in pixels, height, pixels[y][x] (top is 0))"""
     bw, h = IMG[p], IMG[p + 1]
     rows = []
     for r in range(h):

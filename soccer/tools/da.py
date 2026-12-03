@@ -1,4 +1,4 @@
-# 풀린 MZ 역어셈블: python da.py 파일 seg:off 끝off
+# Disassemble an unpacked MZ: python da.py file seg:off endoff
 import sys, struct
 from capstone import *
 d = open(sys.argv[1], 'rb').read()

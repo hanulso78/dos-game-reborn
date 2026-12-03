@@ -1,5 +1,5 @@
-# 공 구조(03ab:BASE, 0x20 바이트)에 쓰는 코드 자리를 틱과 함께 모은다 (차기 루틴 찾기)
-#   SOCGAME=in|out python tools/ballwrite.py 대본.txt 끝틱 BASE16진 [결과.txt]
+# Collects code locations writing to the ball structure (03ab:BASE, 0x20 bytes) along with ticks (to find the kick routine)
+#   SOCGAME=in|out python tools/ballwrite.py script.txt endtick BASEhex [result.txt]
 import sys, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, image, cover

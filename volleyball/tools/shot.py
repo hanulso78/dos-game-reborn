@@ -1,5 +1,5 @@
-# .bin (arun/hosttest) 의 틀을 그림으로:  python tools/shot.py 결과.png a.bin:틀 [b.bin:틀 ...]
-# 여러 개면 옆으로 붙이고, 둘이면 셋째 칸에 다른 점을 빨갛게 보인다.
+# Render frames of a .bin (arun/hosttest) as images:  python tools/shot.py result.png a.bin:frame [b.bin:frame ...]
+# Several are placed side by side; with two, a third panel shows the differing pixels in red.
 import sys
 from PIL import Image
 

@@ -1,19 +1,19 @@
 /* ============================================================================
- *  sys_dos.c  -  도스(djgpp) 플랫폼: 옮긴 MicroProse Soccer 를 진짜 PC 에서 돌린다
+ *  sys_dos.c  -  DOS (djgpp) platform: runs the translated MicroProse Soccer on a real PC
  * ----------------------------------------------------------------------------
- *  처음    SOCCER.COM 처럼 실내/실외 고르기 (글자 화면).  고른 게임을 돌리고, 게임이 끝나면
- *          다시 고르기로.  SOCCER.COM 이 넘기던 18 바이트(첫 실행 표시, 조이스틱 설정)는 이어 준다.
- *  화면    원판 드라이버는 EGA 모드 0Dh 평면에 그린다 (vga.c 가 흉내).  여기서 보이는 쪽
- *          (CRTC 시작 주소)을 VGA 모드 13h 로 풀어 보인다.  256색 개선판(SOCVGA)은 socvga.c.
- *  시계    원판은 PIT 120Hz 로 게임을 돌린다.  옮긴 코드는 폴 지점(대기 루프)에서 틱을
- *          하나씩 흘리는데, 여기서 그 틱이 실제 1/120 초에 맞도록 기다린다 (uclock).
- *  자판    IRQ1 을 직접 받아 스캔 코드(누름/뗌)를 모아 두었다가 폴 지점에서 게임의 int 9 로.
- *          Ctrl+Q : 게임을 끝내고 고르기 화면으로.
- *  소리    스피커 포트 42h/61h, 43h 의 채널 2 쪽만 그대로.  시험 모드이거나 SOCNOSND=1 이면 끈다.
- *          개선판은 애드립이 있고 SOUND.DAT 이 있으면 애드립 VGM 으로 (socsnd.c, SOCSPK=1 이면 스피커).
- *  시험    SOCTEST=대본 : "틱 +키 [누름틱]" / "틱 스캔16진" / "틱 shot 이름" / "틱 quit"
- *          (시간을 맞추지 않고 빨리 돈다 -> 호스트 시험판과 같은 결과).  SOCREAL=1 이면 실제 시간에 맞춰
- *          돌고 화면도 실제처럼 보인다 (느린 기계에서 제 속도가 나는지: 틱/초가 120 이고 behind 가 0 이면 됨)
+ *  Start   Indoor/outdoor selection like SOCCER.COM (text screen).  Runs the chosen game, and when it ends
+ *          goes back to selection.  The 18 bytes SOCCER.COM passed on (first-run flag, joystick settings) are carried over.
+ *  Video   The original driver draws to EGA mode 0Dh planes (emulated by vga.c).  Here the visible page
+ *          (CRTC start address) is unpacked into VGA mode 13h for display.  The 256-color remaster (SOCVGA) is socvga.c.
+ *  Clock   The original runs the game on a 120Hz PIT.  The translated code lets ticks elapse one at a time at poll points
+ *          (wait loops), and here we wait so each tick matches a real 1/120 s (uclock).
+ *  Keys    IRQ1 is taken directly and scan codes (press/release) are queued, then fed to the game's int 9 at poll points.
+ *          Ctrl+Q : end the game and return to the selection screen.
+ *  Sound   Only speaker ports 42h/61h and channel 2 of 43h pass through.  Off in test mode or with SOCNOSND=1.
+ *          The remaster uses AdLib VGM when an AdLib and SOUND.DAT are present (socsnd.c; SOCSPK=1 for the speaker).
+ *  Test    SOCTEST=script : "tick +key [presstick]" / "tick hexscan" / "tick shot name" / "tick quit"
+ *          (runs fast without real-time sync -> same results as the host test build).  With SOCREAL=1 it runs in real
+ *          time and the screen looks real too (to check full speed on slow machines: ticks/s is 120 and behind is 0)
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,13 +45,13 @@ static uint32_t shown_gen = 0xFFFFFFFF, shown_pal = 0xFFFFFFFF, shown_start = 0x
 static int shown_pan = -1;
 static uclock_t last_present;
 static long st_pres, st_behind;
-static uint32_t st_btick[32];       /* 뒤처진 틱 (시험 기록용) */
+static uint32_t st_btick[32];       /* ticks that fell behind (for test logs) */
 static uclock_t st_prest;
 static int quit_req;
 static uclock_t t_run0;
 static int no_sound;
 
-/* ---- 자판 IRQ1 ---------------------------------------------------------------- */
+/* ---- keyboard IRQ1 ---------------------------------------------------------------- */
 #define KQ 256
 static volatile uint8_t kq[KQ];
 static volatile unsigned kq_head, kq_tail;
@@ -103,16 +103,16 @@ static void kb_remove(void)
     _go32_dpmi_set_protected_mode_interrupt_vector(9, &old_kb);
     _go32_dpmi_free_iret_wrapper(&new_kb);
     kb_on = 0;
-    /* BIOS 자판 버퍼 비우기 */
+    /* flush the BIOS keyboard buffer */
     _farpokew(_dos_ds, 0x41A, _farpeekw(_dos_ds, 0x41C));
 }
 
-/* ---- 시험 대본 ------------------------------------------------------------------ */
+/* ---- test script ------------------------------------------------------------------ */
 static int test_on;
-static int test_real;         /* SOCREAL=1: 대본을 쓰되 실제 시간에 맞춰 (486 속도 시험) */
+static int test_real;         /* SOCREAL=1: use the script but sync to real time (486 speed test) */
 static struct {
     uint32_t t;
-    int what;           /* 'k' 키, 's' 찍기, 'q' 끝 */
+    int what;           /* 'k' key, 's' shot, 'q' quit */
     int sc;
     char name[16];
 } tev[4096];
@@ -163,7 +163,7 @@ static void test_init(const char *fn)
         }
     }
     fclose(f);
-    /* 틱 차례로 (같은 틱은 적은 차례대로) */
+    /* in tick order (same tick: in the order written) */
     for (i = 1; i < ntev; i++)
         for (j = i; j > 0 && tev[j - 1].t > tev[j].t; j--) {
             tev[4095] = tev[j];
@@ -174,7 +174,7 @@ static void test_init(const char *fn)
     test_real = getenv("SOCREAL") != 0;
 }
 
-/* ---- 화면 ----------------------------------------------------------------------- */
+/* ---- screen ----------------------------------------------------------------------- */
 static void set_vga(void)
 {
     __dpmi_regs r;
@@ -222,7 +222,7 @@ static void set_palette(void)
     shown_pal = V.palgen;
 }
 
-/* VGA 메모리에 바로 쓴다 (nearptr 가 되면) */
+/* write straight to VGA memory (when nearptr is available) */
 static uint8_t *vram;
 static uint8_t *frame_dst(void)
 {
@@ -314,7 +314,7 @@ static void save_bmp(const char *name)
     fclose(f);
 }
 
-/* ---- 플랫폼 ---------------------------------------------------------------------- */
+/* ---- platform ---------------------------------------------------------------------- */
 static jmp_buf game_out;
 
 void plat_mode(int mode)
@@ -370,7 +370,7 @@ void plat_tick(uint32_t tick)
         longjmp(game_out, 1);
     }
 #ifdef SOCVGA
-    if (socsnd_hold) {          /* 킥오프 휘슬: 화면을 세운 채 휘슬이 먼저 들리게 */
+    if (socsnd_hold) {          /* kickoff whistle: keep the screen frozen so the whistle is heard first */
         uclock_t d = (uclock_t)socsnd_hold * UCLOCKS_PER_SEC / 120, e = uclock() + d;
         socsnd_hold = 0;
         while (uclock() < e)
@@ -381,16 +381,16 @@ void plat_tick(uint32_t tick)
     {
         uclock_t want = t0 + (uclock_t)((double)tick * UCLOCKS_PER_SEC / 120.0);
         uclock_t now = uclock();
-        if (now > want + UCLOCKS_PER_SEC / 4) {        /* 너무 뒤처짐: 기준을 다시 잡는다 */
+        if (now > want + UCLOCKS_PER_SEC / 4) {        /* too far behind: reset the reference */
             if (st_behind < 32)
                 st_btick[st_behind] = tick;
             st_behind++;
             t0 = now - (uclock_t)((double)tick * UCLOCKS_PER_SEC / 120.0);
             want = now;
         }
-        /* 화면: 게임이 쪽을 넘기면 (CRTC 시작 주소가 바뀜 = 다 그린 쪽) 그때 보인다 -> 반쯤 그린 화면을
-         * 합성하지 않아 빠르고 찢김도 없다.  뒤처졌으면 넘김을 건너뛰되 1/12 초에 한 장은.
-         * 쪽을 넘기지 않는 화면 (메뉴 등, 0.3 초 넘게 넘김 없음) 은 1/30 초마다 */
+        /* screen: shown when the game flips pages (CRTC start address changes = a finished page) -> half-drawn screens
+         * are never composited, so it is fast and tear-free.  When behind, flips are skipped but at least one frame per 1/12 s.
+         * screens that do not flip pages (menus etc., no flip for over 0.3 s) every 1/30 s */
         {
             static uint32_t seen_start = 0xFFFFFFFF;
             static uclock_t last_flip;
@@ -435,10 +435,10 @@ void plat_sound(uint16_t port, uint8_t v)
         return;
 #ifdef SOCVGA
     if (socsnd_on)
-        return;                 /* 소리는 애드립 쪽에서 (socsnd.c) */
+        return;                 /* sound comes from the AdLib side (socsnd.c) */
 #endif
     if (port == 0x43 && (v & 0xC0) != 0x80)
-        return;                 /* 채널 0 은 우리가 쓰지 않는다 (시간은 uclock) */
+        return;                 /* we do not use channel 0 (time comes from uclock) */
     outportb(port, v);
 }
 
@@ -469,8 +469,8 @@ static void on_break(int sig)
     exit(1);
 }
 
-/* ---- SOCCER.COM 처럼 고르기 ------------------------------------------------------ */
-/* 80 칸 화면 가운데에 */
+/* ---- selection like SOCCER.COM ------------------------------------------------------ */
+/* centered on an 80-column screen */
 #define BOXW 60
 static void box_line(int l, int m, int r, const char *text)
 {
@@ -490,7 +490,7 @@ static void center(const char *text)
     cprintf("%s\r\n", text);
 }
 
-/* 여러 줄을 한 덩어리로 가운데 (왼쪽 끝을 맞춘다) */
+/* center several lines as one block (left edges aligned) */
 static void block(const char *const *lines, int n, int gap)
 {
     int i, w = 0, x;
@@ -543,7 +543,7 @@ static int menu(void)
     cprintf("\r\n");
     center("Ctrl+Q returns to this menu");
     _setcursortype(_NOCURSOR);
-    if (getenv("SOCMENUSHOT")) {        /* 시험: 글자 화면을 파일로 떠 두고 끝 */
+    if (getenv("SOCMENUSHOT")) {        /* test: dump the text screen to a file and quit */
         FILE *f = fopen("MENU.TXT", "w");
         int y, x;
         for (y = 0; y < 25 && f; y++) {
@@ -575,8 +575,8 @@ int main(int argc, char **argv)
     uclock();
     if (ts)
         test_init(ts);
-    /* 시험 모드이거나 SOCNOSND=1 이면 소리 없음 */
-    no_sound = (ts != 0 && !getenv("SOCSNDTEST")) || getenv("SOCNOSND") != 0;   /* SOCSNDTEST: 시험 중에도 애드립 경로를 (믹서 무음으로) */
+    /* no sound in test mode or with SOCNOSND=1 */
+    no_sound = (ts != 0 && !getenv("SOCSNDTEST")) || getenv("SOCNOSND") != 0;   /* SOCSNDTEST: use the AdLib path even in tests (with the mixer muted) */
     if (argc > 1 && (argv[1][0] == '1' || argv[1][0] == 'i' || argv[1][0] == 'I'))
         game = 0;
     if (argc > 1 && (argv[1][0] == '2' || argv[1][0] == 'o' || argv[1][0] == 'O'))
@@ -584,7 +584,7 @@ int main(int argc, char **argv)
 #ifdef SOCVGA
     if (!getenv("SOCEGA") && !socvga_load("SOCVGA.DAT"))
         printf("SOCVGA.DAT not found - running with EGA colours\n");
-    /* 애드립이 있고 SOUND.DAT 이 있으면 원판 PC 스피커 소리를 애드립 VGM 으로 */
+    /* with an AdLib and SOUND.DAT present, the original PC speaker sound becomes AdLib VGM */
     if (!no_sound && !getenv("SOCSPK") && socsnd_init("SOUND.DAT"))
     {
         socvga_sound = socsnd_trigger;

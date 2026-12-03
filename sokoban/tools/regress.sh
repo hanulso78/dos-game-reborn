@@ -1,6 +1,6 @@
 #!/bin/sh
-# 회귀 시험: test/k_*.txt 시나리오를 원본(에뮬레이터)과 옮긴 C 로 돌려 대조한다.
-#   원판 빌드(hosttest.exe) 는 CGA 와 Tandy, 개선판 빌드(hostvga.exe) 는 CGA 로.
+# Regression test: runs the test/k_*.txt scenarios on the original (emulator) and the translated C and compares them.
+#   Original build (hosttest.exe) with CGA and Tandy, remaster build (hostvga.exe) with CGA.
 cd "$(dirname "$0")/.."
 export PYTHONIOENCODING=utf-8
 P=/c/python-3.12.10-embed-amd64/python.exe

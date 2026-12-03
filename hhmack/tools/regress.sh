@@ -1,6 +1,6 @@
 #!/bin/sh
-# 무작위 키 대조: sh tools/regress.sh 씨앗... (기본 7 8 9)
-#   emu.py (원본) 와 hosttest.exe (C 판) 를 같은 키로 돌려 폴마다 대조한다.
+# Random key comparison: sh tools/regress.sh seeds... (default 7 8 9)
+#   runs emu.py (original) and hosttest.exe (C version) with the same keys and compares at every poll.
 cd "$(dirname "$0")/.."
 P=/c/python-3.12.10-embed-amd64/python.exe
 export PYTHONIOENCODING=utf-8

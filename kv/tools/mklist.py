@@ -1,7 +1,7 @@
-# B_UNP.EXE (B.EXE 를 unpklite.py 로 푼 것) 역어셈블 목록 만들기
+# Builds the disassembly listing of B_UNP.EXE (B.EXE decompressed with unpklite.py)
 #   python tools/mklist.py > listing.asm
-# 터보 파스칼 프로그램: 세그먼트 = 유닛 하나.  call 대상에서 시작해 흐름을 따라가며
-# 코드를 찾고, 나머지는 데이터(문자열 상수 등)로 찍는다.
+# Turbo Pascal program: segment = one unit.  Starting from call targets and following the flow,
+# finds code, and dumps the rest as data (string constants etc.).
 import struct, sys, re, collections
 from capstone import *
 from capstone.x86 import *
@@ -46,8 +46,8 @@ def lab(seg, off):
     n = NAMES.get((seg, off))
     return n if n else 'sub_%04x_%04x' % (seg, off)
 
-# ---- 코드 찾기 ---------------------------------------------------------------
-entries = collections.defaultdict(set)    # seg -> 함수 시작
+# ---- Finding code ---------------------------------------------------------------
+entries = collections.defaultdict(set)    # seg -> function starts
 entries[0].add(H[10])
 for p in RELOC:
     if p >= 3 and IMG[p - 3] == 0x9A:
@@ -56,9 +56,9 @@ for p in RELOC:
 for (s, o) in list(NAMES):
     if s != 'ds' and s != 0x1161: entries[s].add(o)
 
-code = {}          # 선형주소 -> insn
-labels = set()     # 선형주소 (분기 대상)
-funcs = {}         # 선형주소 -> (seg, off)
+code = {}          # linear address -> insn
+labels = set()     # linear addresses (branch targets)
+funcs = {}         # linear address -> (seg, off)
 todo = []
 for s in entries:
     for o in entries[s]:
@@ -97,7 +97,7 @@ while todo:
                 break
             off = nxt
 
-# ---- 이름/주석 -----------------------------------------------------------------
+# ---- Names/comments -----------------------------------------------------------------
 def ds_name(v):
     n = NAMES.get(('ds', v))
     return n
@@ -120,7 +120,7 @@ def comment(seg, ins):
         t = ins.operands[0].imm & 0xFFFF
         return 'call   %s' % lab(seg, t), None
     txt = '%-6s %s' % (ins.mnemonic, ins.op_str)
-    # DS 메모리 참조
+    # DS memory references
     for op in ins.operands:
         if op.type == X86_OP_MEM and op.mem.base == 0 and op.mem.index == 0 and op.mem.segment in (0, X86_REG_DS):
             n = ds_name(op.mem.disp & 0xFFFF)
@@ -133,7 +133,7 @@ def comment(seg, ins):
                 if n: out.append('+' + n)
         elif op.type == X86_OP_IMM:
             v = op.imm & 0xFFFF
-            # mov di, imm ; push ds / push cs 형태 -> 주소
+            # mov di, imm ; push ds / push cs pattern -> address
             nb = seg * 16 + ins.address + ins.size
             nxt = IMG[nb:nb + 2]
             if ins.mnemonic == 'mov' and len(nxt) and nxt[0] == 0x0E:
@@ -151,7 +151,7 @@ def comment(seg, ins):
                     st = pstring_at(DS * 16 + v)
             elif ins.mnemonic == 'mov' and nb in RELOC and False:
                 pass
-    # 재배치된 세그먼트 값 (mov dx, seg)
+    # relocated segment value (mov dx, seg)
     for k in range(ins.size - 1):
         if a + k in RELOC:
             sv = struct.unpack_from('<H', IMG, a + k)[0]
@@ -179,7 +179,7 @@ def emit():
                 w(line.rstrip() + '\n')
                 a += ins.size
             else:
-                # 데이터: 다음 코드까지
+                # data: up to the next code
                 b = a
                 while b < end and b not in code: b += 1
                 chunk = IMG[a:b]
@@ -194,7 +194,7 @@ def emit():
                             i += 1 + len(st)
                         else:
                             j = min(len(chunk), i + 16)
-                            # 다음 문자열 시작 전까지 끊기
+                            # cut before the next string starts
                             w('%04x  db %s\n' % (a + i - start, ','.join('%02x' % x for x in chunk[i:j])))
                             i = j
                 a = b

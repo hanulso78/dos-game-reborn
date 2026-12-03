@@ -1,13 +1,13 @@
 /* ============================================================================
- *  cpu.h  -  옮긴 코드(ttcode.c)가 쓰는 8086 상태와 메모리
+ *  cpu.h  -  8086 state and memory used by the translated code (ttcode.c)
  * ----------------------------------------------------------------------------
- *  원본은 손으로 짠 어셈블리라 레지스터로 값을 주고받고 세그먼트를 수시로 바꾼다.
- *  그래서 옮긴 C 도 레지스터를 전역 변수로 두고, 메모리는 실모드 주소 그대로인
- *  평면 배열 M[] (1MB + 64KB) 로 둔다.  세그먼트:오프셋 계산, 16비트 넘침, 스택
- *  내용까지 원본과 같아서 에뮬레이터(tools/emu.py)와 메모리를 통째로 대조할 수 있다.
+ *  The original is hand-written assembly that passes values in registers and switches segments constantly.
+ *  So the translated C also keeps registers as global variables, and memory is a flat array M[] (1MB + 64KB)
+ *  indexed by real-mode address.  Segment:offset arithmetic, 16-bit overflow, even stack
+ *  contents match the original, so memory can be compared wholesale against the emulator (tools/emu.py).
  *
- *  원본의 적재 세그먼트는 LOADSEG (PSP 는 그 앞 10h).  SEG(x) 는 원본 EXE 안의
- *  세그먼트 값 x 를 실제 세그먼트로 바꾼다 (재배치).
+ *  The original's load segment is LOADSEG (the PSP is 10h before it).  SEG(x) converts segment value x
+ *  in the original EXE to the real segment (relocation).
  * ========================================================================== */
 #ifndef CPU_H
 #define CPU_H
@@ -18,11 +18,11 @@
 #define SEG(x) ((uint16_t)(LOADSEG + (x)))
 #define MEMSIZE 0x110000
 
-/* 원본의 세그먼트들 (CTETRIS.EXE, EXEPACK 을 푼 것) */
-#define CSEG SEG(0x0815)        /* 코드 (9 KB) */
-#define SSEG SEG(0x0000)        /* 스택 (이미지 맨 앞 80 바이트) */
-#define DSEG SEG(0x000D)        /* 자료: 변수, 문자열, 그림, 화면 버퍼 */
-#define CMDSEG SEG(0x0005)      /* PSP 의 명령줄을 옮겨 놓는 곳 */
+/* the original's segments (CTETRIS.EXE, EXEPACK unpacked) */
+#define CSEG SEG(0x0815)        /* code (9 KB) */
+#define SSEG SEG(0x0000)        /* stack (first 80 bytes of the image) */
+#define DSEG SEG(0x000D)        /* data: variables, strings, graphics, screen buffer */
+#define CMDSEG SEG(0x0005)      /* where the PSP command line is copied */
 #define PSPSEG ((uint16_t)(LOADSEG - 0x10))
 
 extern uint8_t M[MEMSIZE];
@@ -38,8 +38,8 @@ extern reg16_t cpu_a, cpu_b, cpu_c, cpu_d;
 extern uint16_t SI, DI, BP, SP, CS_, DS_, ES_, SS_;
 extern int CF, ZF, SF, OF, DF;
 
-/* 8088(4.77MHz) 에서 여기까지 몇 클럭 걸렸을지.  옮긴 코드는 블록마다 CYC() 로 더하고,
- * 문자열 명령은 길이만큼 더한다.  도스 판은 이 값으로 원판 속도에 맞춰 기다린다. */
+/* how many clocks it would have taken to get here on an 8088 (4.77MHz).  The translated code adds per block with CYC(),
+ * and string instructions add per length.  The DOS build waits by this value to match the original speed. */
 extern uint32_t sim_cyc;
 #define CYC(n) (sim_cyc += (n))
 
@@ -58,14 +58,14 @@ extern uint32_t sim_cyc;
 
 #define LIN(s, o) (((uint32_t)(uint16_t)(s) << 4) + (uint16_t)(o))
 
-/* 개선판(TTVGA)은 메모리 바이트마다 그림자 색 COL[] 을 둔다: 바이트의 네 점(2비트씩,
- * 위 비트가 왼쪽)마다 256색 번호 하나씩, 0 은 "색 없음"(원래 CGA 값으로 칠한다).
- * 보통 쓰기(WB/WW)는 색을 지우고, 문자열 복사(movs)는 색도 같이 옮긴다.  lods 로 읽어
- * stos 로 바로 쓰는 것(조각 칸 그리기)도 색이 따라가도록 AX 의 색을 잠깐 들고 있는다.
- * 그림의 출처에 색을 적는 일은 ttvga.c 가 한다. */
+/* The remaster (TTVGA) keeps a shadow color COL[] per memory byte: one 256-color index for each of the byte's four
+ * pixels (2 bits each, high bits on the left); 0 means "no color" (paint with the original CGA value).
+ * Plain writes (WB/WW) clear the color, string copies (movs) carry the color along.  For lods reads
+ * written straight back with stos (drawing piece cells), AX's color is held briefly so the color follows.
+ * Writing colors at the source of the graphics is done by ttvga.c. */
 #ifdef TTVGA
 extern uint32_t COL[MEMSIZE];
-extern uint32_t col_ax[2];          /* lods 가 가져온 색 (stos 가 쓴다) */
+extern uint32_t col_ax[2];          /* color fetched by lods (used by stos) */
 extern int col_ax_ok;
 #define COL_CLR(a) (COL[a] = 0)
 #define COL_CPY(d, s) (COL[d] = COL[s])
@@ -117,7 +117,7 @@ static inline uint16_t POP(void)
     return v;
 }
 
-/* 한 바이트 복사 (movs): 색도 같이 */
+/* copy one byte (movs): color too */
 static inline void CPB(uint16_t ds, uint16_t so, uint16_t es, uint16_t eo)
 {
     uint32_t d = LIN(es, eo), a = LIN(ds, so);
@@ -125,7 +125,7 @@ static inline void CPB(uint16_t ds, uint16_t so, uint16_t es, uint16_t eo)
     COL_CPY(d, a);
 }
 
-/* 방향 플래그(DF)대로 SI/DI 가 늘거나 준다 */
+/* SI/DI increment or decrement per the direction flag (DF) */
 static inline void MOVSB(uint16_t sseg)
 {
     CPB(sseg, SI, ES_, DI);
@@ -167,7 +167,7 @@ static inline void LODSW(uint16_t sseg)
     SI += DF ? -2 : 2;
 }
 
-/* rep 문자열 명령 */
+/* rep string instructions */
 static inline void rep_movsb(uint16_t sseg)
 {
     sim_cyc += (uint32_t)CX * 18;
@@ -206,17 +206,17 @@ static inline void rep_stosw(void)
     }
 }
 
-/* ---- 개선판 갈고리 (ttvga.c): 원본 동작은 그대로 두고 256색 그림자만 다룬다 ---- */
+/* ---- remaster hooks (ttvga.c): original behavior untouched, only the 256-color shadow is handled ---- */
 #ifdef TTVGA
 void vga_enter(uint16_t fn);
 void vga_leave(uint16_t fn);
-void vga_text_pix(void);            /* 글자 한 줄을 그린 뒤 색표를 적는다 */
-void vga_text_save(void);           /* 그리기 전 그 자리 색표를 챙겨 둔다 */
+void vga_text_pix(void);            /* record the color table after drawing one line of text */
+void vga_text_save(void);           /* save that spot's color table before drawing */
 #define VGA_ENTER(fn) vga_enter(fn)
 #define VGA_LEAVE(fn) vga_leave(fn)
 #define VGA_TEXT() vga_text_pix()
 #define VGA_TEXT_SAVE() vga_text_save()
-extern int vga_fast;                /* 도스 개선판: 원판의 긴 기다림을 줄인다 */
+extern int vga_fast;                /* DOS remaster: shortens the original's long waits */
 #define VGA_FAST(stmt) if (vga_fast) { stmt }
 #else
 #define VGA_FAST(stmt)
@@ -226,23 +226,23 @@ extern int vga_fast;                /* 도스 개선판: 원판의 긴 기다림
 #define VGA_TEXT_SAVE()
 #endif
 
-/* ---- 플랫폼 (sys_dos.c / tools/hosttest.c) ---- */
+/* ---- platform (sys_dos.c / tools/hosttest.c) ---- */
 void int10(void);
 void int16(void);
 void int1a(void);
 void int21(void);
 uint8_t port_in(uint16_t port);
 void port_out(uint16_t port, uint8_t v);
-void delay_loop(uint16_t n);        /* 8088 의 "loop $" n 번만큼 시간 끌기 */
-void kbd_flush_hook(void);          /* 게임이 BIOS 자판 버퍼를 비웠다 */
-void bios_sync(uint16_t at);        /* 0040:xxxx (시계, 자판 상태) 를 읽기 앞서 */
-void bios_kbflags(void);            /* 게임이 0040:0017 (NumLock) 을 바꿨다 */
-void bios_spin(uint16_t ticks);     /* 속도 재기 되돌이: 그만큼 시간이 간 것으로 */
-void far_return(void);              /* 주 프로그램 끝 (retf) */
+void delay_loop(uint16_t n);        /* stall as long as n iterations of the 8088's "loop $" */
+void kbd_flush_hook(void);          /* the game flushed the BIOS keyboard buffer */
+void bios_sync(uint16_t at);        /* before reading 0040:xxxx (clock, keyboard state) */
+void bios_kbflags(void);            /* the game changed 0040:0017 (NumLock) */
+void bios_spin(uint16_t ticks);     /* speed calibration loop: treat that much time as elapsed */
+void far_return(void);              /* end of the main program (retf) */
 void div_error(uint16_t at);
-void jump_error(uint16_t at);      /* 분기표에 없는 값 */
+void jump_error(uint16_t at);      /* value not in the branch table */
 
-/* 함수에 들어갈 때 레지스터 기록 (tools/ftrace.py 로 원본과 대조할 때만) */
+/* log registers on function entry (only when comparing with the original via tools/ftrace.py) */
 #ifdef TTFTRACE
 void ftrace_log(uint16_t a);
 #define FTRACE(a) ftrace_log(a)
@@ -250,8 +250,8 @@ void ftrace_log(uint16_t a);
 #define FTRACE(a) ((void)0)
 #endif
 
-void cpu_reset(void);               /* 적재: M[] 를 채우고 레지스터를 시작 값으로 */
-extern const uint8_t tt_image[];    /* ttdata.c: 적재 이미지 (tools/mkdata.py) */
+void cpu_reset(void);               /* load: fill M[] and set registers to their start values */
+extern const uint8_t tt_image[];    /* ttdata.c: load image (tools/mkdata.py) */
 extern const unsigned tt_image_size;
 
 #endif

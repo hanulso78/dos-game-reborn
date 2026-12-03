@@ -1,4 +1,4 @@
-# 재귀로 함수 찾기 + 호출 그래프
+# Recursive function discovery + call graph
 import sys, struct, os
 from capstone import *
 E = open(os.path.join(os.path.dirname(__file__), '..', 'AV.EXE'), 'rb').read()

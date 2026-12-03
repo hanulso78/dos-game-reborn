@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""256색판 그림 만들기 -> BBVGA.DAT (bbvga.c 가 읽는다) + 미리보기 (_vga_*.png)
+"""Builds the 256-color build's pictures -> BBVGA.DAT (read by bbvga.c) + previews (_vga_*.png)
 
    python tools/mkvga.py
 
-   원판 CGA 그림 (배경 RLE, 스프라이트, 점수판) 을 점마다 '재질' 로 나눈 뒤 재질별로 칠한다.
-   CGA 값이 같은 점끼리는 무슨 색이든 칠해도 된다 (bbvga.c 가 CGA 값 꼬리표로 맞는지 본다):
-   잔디 결, 흙 길, 아스팔트 알갱이와 금, 타이어 홈, 나무 결, 사람 명암 ...
+   Splits the original CGA pictures (background RLE, sprites, scoreboard) per pixel into 'materials' and paints each material.
+   Pixels with the same CGA value can be painted any color (bbvga.c checks the CGA value tag for a match):
+   grass texture, dirt paths, asphalt grain and cracks, tire treads, wood grain, shading on people ...
 
-   스프라이트 그림의 F0..FF 는 자리 표시:
-     F0..F5 유니폼 (편), F6..F9 살색 (아이), FA..FD 모자/테 (편)
+   F0..FF in sprite pictures are placeholders:
+     F0..F5 uniform (side), F6..F9 skin (kid), FA..FD cap/trim (side)
 """
 import os, sys, struct, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,13 +23,13 @@ I = image.IMG
 S = 0x1803 * 16
 
 # ============================================================================
-#  배경
+#  backgrounds
 # ============================================================================
 LOT = {0x0000, 0x05a4, 0x0a2f, 0x0ea4, 0x1314}
 OUT = {0x1827, 0x1d03, 0x2270, 0x2802, 0x2d23}
 PARK = {0x32e5, 0x3746, 0x3d6a, 0x4202, 0x483f}
 
-# 물건 (그림 안 좌표 x0,y0,x1,y1 포함): 그 안의 CGA 0/2/3 점이 그 재질
+# objects (with in-picture coordinates x0,y0,x1,y1): CGA 0/2/3 pixels inside are that material
 OBJ = {
     ('big', 0x0000): [('mound', (60, 34, 146, 58)), ('lid', (84, 115, 114, 131))],
     ('big', 0x05a4): [('tire', (158, 67, 197, 89))],
@@ -109,7 +109,7 @@ def bg_art(kind, bid, field):
     cls = img_class(kind, bid, field)
     mat = [[None] * w for _ in range(h)]
     info = [[None] * w for _ in range(h)]
-    # 틀 / 아래 검은 칸
+    # frame / black cells at the bottom
     for v, pts, bb in comps.components(a, (0, 3)):
         if len(pts) < 300:
             continue
@@ -121,14 +121,14 @@ def bg_art(kind, bid, field):
     for y in range(136, h):
         for x in range(w):
             mat[y][x] = 'panel'
-    # 물건
+    # objects
     for name, (ox0, oy0, ox1, oy1) in OBJ.get((kind, bid), []):
         for y in range(max(0, oy0), min(h, oy1 + 1)):
             for x in range(max(0, ox0), min(w, ox1 + 1)):
                 if mat[y][x] is None and (a[y][x] != 1 or name in ('hedge', 'street', 'fence')):
                     mat[y][x] = name
                     info[y][x] = (ox0, oy0, ox1, oy1)
-    # 나머지 성분
+    # remaining components
     for v, pts, bb in comps.components(a, (0, 2, 3)):
         free = [(x, y) for x, y in pts if mat[y][x] is None]
         if not free:
@@ -149,7 +149,7 @@ def bg_art(kind, bid, field):
                 m = {0: 'dirtdark', 2: 'dirtmid', 3: 'dirtlight'}[v]
         for x, y in free:
             mat[y][x] = m
-    # 흙길 둘레 잔디는 닳았다 / 물건 그림자
+    # grass around dirt paths is worn / object shadows
     path = [[1 if mat[y][x] in ('dirtdark', 'dirtmid', 'dirtlight', 'chalk') else 0 for x in range(w)] for y in range(h)]
     near = dist_map([[not path[y][x] for x in range(w)] for y in range(h)], w, h, 5)
     shade = [[0] * w for _ in range(h)]
@@ -160,12 +160,12 @@ def bg_art(kind, bid, field):
                     xx, yy = x + dx, y + dy
                     if xx < w and yy < 136 and a[yy][xx] == 1:
                         shade[yy][xx] = 1
-    # 물건마다 가면 (명암 계산용)
+    # mask per object (for shading)
     objmask = {}
     for name, bb in OBJ.get((kind, bid), []):
         m = [[1 if mat[y][x] == name and info[y][x] == bb else 0 for x in range(w)] for y in range(h)]
         objmask[bb] = m
-    # 물건에 둘러싸인 땅 (타이어 구멍): 물건 네모 가장자리에서 채워 닿지 않는 CGA 1 점
+    # ground enclosed by objects (tire holes): CGA 1 pixels not reached by a fill from the object box edges
     hole = [[0] * w for _ in range(h)]
     for name, bb in OBJ.get((kind, bid), []):
         if name != 'tire':
@@ -203,7 +203,7 @@ def bg_art(kind, bid, field):
                     c = P.idx('wood', 1)
                 else:
                     c = P.idx('wood', {0: 12, 1: 10, 2: 8}.get(d, 6) + (2 if lt else -1) + (h2(sx, sy // 3, 21) - 0.5) * 2)
-            elif m is None:        # CGA 1: 땅
+            elif m is None:        # CGA 1: ground
                 if park:
                     c = asphalt(sx, sy, -3 if shade[y][x] else 0)
                 else:
@@ -213,7 +213,7 @@ def bg_art(kind, bid, field):
                         c = dirt(sx, sy, 9 + dd)
                     else:
                         c = grass(sx, sy, k0)
-                    if hole[y][x]:          # 타이어 구멍 안: 그늘
+                    if hole[y][x]:          # inside a tire hole: shade
                         c = grass(sx, sy, -7) if not park else asphalt(sx, sy, -3)
             elif m == 'dirtmid':
                 c = dirt(sx, sy, 7)
@@ -228,7 +228,7 @@ def bg_art(kind, bid, field):
             elif m == 'paint':
                 wv = h2(sx, sy, 43)
                 c = P.idx('chalk', 5 + (fbm(sx / 3.0, sy / 2.0, 44) - 0.5) * 4 - (3 if wv < 0.07 else 0))
-            elif m == 'chalk':          # 아스팔트 위 분필 루선 (분홍/하늘)
+            elif m == 'chalk':          # chalk base lines on asphalt (pink/sky blue)
                 c = P.idx('red', 4.5 + h2(sx, sy, 45)) if (sx // 9) % 5 else P.idx('sky', 6 + h2(sx, sy, 46))
             elif m == 'crack':
                 c = P.idx('asphalt', 0 + h2(sx, sy, 47) * 2)
@@ -243,9 +243,9 @@ def bg_art(kind, bid, field):
                     c = P.idx('red', 3 + h2(sx, sy, 50) * 2) if h2(sx, sy, 51) < 0.4 else P.idx('bush', 5)
                 else:
                     c = P.idx('bush', 6)
-            elif m == 'fence':          # 외야 나무 울타리: 널빤지(원판 2/3 번갈이) + 밑둥(원판 검정)
+            elif m == 'fence':          # outfield wooden fence: planks (original alternates 2/3) + base (original black)
                 bb = info[y][x]
-                top = bb[1]             # 13: 널빤지 끝 두 줄 (잔디 자리), 15: 널빤지, 16: 밑둥, 17: 그림자
+                top = bb[1]             # 13: two plank-end rows (grass area), 15: planks, 16: base, 17: shadow
                 picket = (x % 3 == 0)
                 if y == top or y == top + 1:
                     if picket:
@@ -300,7 +300,7 @@ def bg_art(kind, bid, field):
                         c = P.idx('chalk', 3 + el * 2 + ((x - y) % 5 == 0) * -2)
                 elif m == 'rmat':
                     c = P.idx('shade', 3) if v == 0 else P.idx('red', 2 + el + h2(sx, sy, 53))
-                elif m == 'puddle':         # 진흙 웅덩이: 가운데 물빛, 가장자리 젖은 흙
+                elif m == 'puddle':         # mud puddle: water color in the middle, wet dirt at the edges
                     r = math.hypot(nx, ny * 1.6)
                     if v == 0 and r < 0.75:
                         c = P.idx('shade', 5 + (1 if h2(sx, sy, 54) < 0.3 else 0))
@@ -343,11 +343,11 @@ def bg_art(kind, bid, field):
 
 
 # ============================================================================
-#  스프라이트
+#  sprites
 # ============================================================================
 FT = [I[S + 2 * k] | I[S + 2 * k + 1] << 8 for k in range(0x175)]
 KIDS = 'Kevin Vic Tina Kitty David Bob Bojo Magic Melissa Brad Julie Radar Kim Dana Ralph Butch'.split()
-# 아이마다: 살색, CGA 검정 머리칼 색, CGA 노랑 뜻
+# per kid: skin color, hair color for CGA black, meaning of CGA yellow
 KID = {
     'Kevin': ('skin0', 'hair1', 'shades'), 'Vic': ('skin1', 'hair0', 'blond'), 'Tina': ('skin1', 'hair0', 'shades'),
     'Kitty': ('skin0', 'hair0', 'blond'), 'David': ('skin0', 'hair1', 'mouth'), 'Bob': ('skin0', 'hair1', 'blond'),
@@ -360,7 +360,7 @@ JER, SKN, CAP = 0xF0, 0xF6, 0xFA
 
 
 def frame_shape(f):
-    """프레임 레코드: 너비, 높이, 머리글 (머리 29..E8 은 4 바이트, 장갑/몸통은 10 바이트) 다음이 자료"""
+    """frame record: width, height, header (heads 29..E8 have 4 bytes, gloves/bodies 10 bytes), then the data"""
     r = FT[f]
     w, h = I[S + r], I[S + r + 1]
     return r + (4 if 0x29 <= f <= 0xE8 else 10), w, h
@@ -372,7 +372,7 @@ def shape_px(d, w, h):
 
 
 def opening(m, w, h):
-    """3x3 열기 (굵은 곳만 남는다)"""
+    """3x3 opening (only thick parts remain)"""
     er = [[1 if all(0 <= x + dx < w and 0 <= y + dy < h and m[y + dy][x + dx]
                     for dx in (-1, 0, 1) for dy in (-1, 0, 1)) else 0 for x in range(w)] for y in range(h)]
     return [[1 if m[y][x] and any(0 <= x + dx < w and 0 <= y + dy < h and er[y + dy][x + dx]
@@ -392,13 +392,13 @@ def thin_parts(px, w, h, val, minlen=6):
     return res
 
 
-# 자동 판정이 못 찾는 방망이 (몸통에 붙은 가로 방망이 / 끝만 보이는 방망이): 프레임 -> 네모 (그 안의 노랑)
+# bats the automatic detection misses (horizontal bat against the body / bat with only its tip visible): frame -> box (the yellow inside it)
 BAT_RECT = {0xED: (0, 4, 11, 6), 0x15C: (12, 4, 23, 6), 0xF0: (0, 0, 15, 4), 0x15F: (0, 0, 15, 4)}
 BAT_BY_DATA = {}
 
 
 def find_bat(px, w, h):
-    """방망이: (1) 길쭉한 노랑 성분 통째, (2) 굵은 몸통(3x3 열기의 가장 큰 성분, 한 점 넓힘) 밖에 길게 뻗은 것"""
+    """bat: (1) an elongated yellow component as a whole, (2) parts stretching far outside the thick body (largest component of a 3x3 opening, grown by one pixel)"""
     m3 = [[1 if px[y][x] == 3 else 0 for x in range(w)] for y in range(h)]
     bat = [[0] * w for _ in range(h)]
     for v, pts, bb in comps.components(m3, (1,)):
@@ -413,20 +413,20 @@ def find_bat(px, w, h):
         l1 = tr / 2 + math.sqrt(max(0.0, tr * tr / 4 - det))
         l2 = max(0.05, tr - l1)
         L, W = 4 * math.sqrt(l1), 4 * math.sqrt(l2)
-        # 줄무늬 셔츠의 한 줄은 아래위 두 줄 건너에 또 노랑이 겹쳐 있다: 방망이가 아니다
+        # a row of a striped shirt has more yellow two rows above and below: not a bat
         stacked = sum(1 for x, y in pts if any(0 <= y + dy < h and px[y + dy][x] == 3 and (x, y + dy) not in pts
                                               for dy in (-3, -2, 2, 3)))
         if L >= 10 and L / W >= 3.0 and my < h * 0.75 and stacked < len(pts) * 0.4:
             for x, y in pts:
                 bat[y][x] = 1
     rest = [[1 if m3[y][x] and not bat[y][x] else 0 for x in range(w)] for y in range(h)]
-    # 줄무늬 셔츠: 위아래가 노랑인 검정 점도 셔츠 덩어리로 (안 하면 가는 줄무늬를 방망이로 본다)
+    # striped shirt: black pixels with yellow above and below also join the shirt blob (otherwise thin stripes are taken for a bat)
     body = [[1 if rest[y][x] or (px[y][x] == 1 and 0 < y < h - 1 and px[y - 1][x] == 3 and px[y + 1][x] == 3) else 0
              for x in range(w)] for y in range(h)]
     op = opening(body, w, h)
     cs = comps.components(op, (1,))
     torso = [[0] * w for _ in range(h)]
-    for c in cs:                          # 굵은 덩어리는 모두 몸통/반바지
+    for c in cs:                          # thick blobs are all body/shorts
         for x, y in c[1]:
             for dy in (-1, 0, 1):
                 for dx in (-1, 0, 1):
@@ -448,17 +448,17 @@ def find_bat(px, w, h):
 
 
 def paint_body(px, w, h, skin_fixed=None, has_bat=False):
-    """몸통: 3 유니폼 (방망이/양말/반바지), 2 살, 1 윤곽/신발/그림자"""
+    """body: 3 uniform (bat/socks/shorts), 2 skin, 1 outline/shoes/shadow"""
     out = [[0] * w for _ in range(h)]
     m3 = [[1 if px[y][x] == 3 else 0 for x in range(w)] for y in range(h)]
     m2 = [[1 if px[y][x] == 2 else 0 for x in range(w)] for y in range(h)]
-    # 방망이는 타격 프레임에만 (다른 프레임의 줄무늬/팔을 방망이로 잘못 본다)
+    # bats only in batting frames (stripes/arms in other frames get mistaken for bats)
     bat = find_bat(px, w, h) if has_bat else [[0] * w for _ in range(h)]
-    # 셔츠 덩어리 줄 범위
+    # row range of the shirt blob
     rows = [sum(1 for x in range(w) if m3[y][x] and not bat[y][x]) for y in range(h)]
     body_rows = [y for y in range(h) if rows[y] >= 3]
     ty0, ty1 = (min(body_rows), max(body_rows)) if body_rows else (0, 0)
-    # 셔츠 덩어리 가운데 가장 큰 것 = 윗옷+반바지
+    # largest of the shirt blobs = top + shorts
     big = [[0] * w for _ in range(h)]
     cs = [c for c in comps.components(m3, (1,))]
     cs.sort(key=lambda c: -len(c[1]))
@@ -479,12 +479,12 @@ def paint_body(px, w, h, skin_fixed=None, has_bat=False):
                     el = edge_light(bat, x, y, w, h)
                     c = P.idx('bat', 4 + el * 2 + (1 if (x + y) % 3 == 0 else 0))
                 elif big[y][x] or y < h * 0.7:
-                    # 셔츠와 반바지는 원판처럼 한 벌 (프레임마다 나뉘는 곳이 달라 색을 가르면 번쩍인다)
+                    # shirt and shorts are one outfit as in the original (the split differs per frame, so separate colors flicker)
                     el = edge_light(m3, x, y, w, h)
                     fold = 1 if h2(x // 2, y // 3, 7) < 0.25 else 0
                     c = JER + max(0, min(5, int(round(3 + el * 1.5 - fold))))
                 else:
-                    c = P.idx('white', 6 + edge_light(m3, x, y, w, h))          # 양말
+                    c = P.idx('white', 6 + edge_light(m3, x, y, w, h))          # socks
             elif v == 2:
                 el = edge_light(m2, x, y, w, h)
                 k = 2 + el
@@ -493,7 +493,7 @@ def paint_body(px, w, h, skin_fixed=None, has_bat=False):
                 else:
                     c = SKN + max(0, min(3, k))
             else:
-                # 신발 / 땅 그림자 / 윤곽
+                # shoes / ground shadow / outline
                 run = 0
                 xx = x
                 while xx < w and px[y][xx] == 1:
@@ -504,10 +504,10 @@ def paint_body(px, w, h, skin_fixed=None, has_bat=False):
                     run += 1
                     xx -= 1
                 if y >= h - 2 and run >= 6:
-                    c = P.idx('shade', 4)                                       # 땅 그림자
+                    c = P.idx('shade', 4)                                       # ground shadow
                 elif y >= h - 5:
                     up = y > 0 and px[y - 1][x] == 1
-                    c = P.idx('white', 3) if (not up and h2(x, y, 9) < 0.5) else P.idx('rubber', 2)   # 운동화
+                    c = P.idx('white', 3) if (not up and h2(x, y, 9) < 0.5) else P.idx('rubber', 2)   # sneakers
                 else:
                     near3 = any(0 <= x + dx < w and 0 <= y + dy < h and big[y + dy][x + dx]
                                 for dx in (-1, 0, 1) for dy in (-1, 0, 1))
@@ -533,14 +533,14 @@ def paint_head(px, w, h, kid):
                 c = SKN + max(0, min(3, 2 + edge_light(m2, x, y, w, h)))
             elif v == 1:
                 if nb2 >= 3:
-                    c = P.idx('hair0', 0)                                        # 눈/입 안쪽
+                    c = P.idx('hair0', 0)                                        # eyes/inside of mouth
                 else:
                     el = edge_light(m1, x, y, w, h)
                     strand = 1 if h2(x, y // 2, 13) < 0.3 else 0
                     c = P.idx(hair, 1 + el + strand)
             else:
                 if nb2 >= 3 or (yel in ('mouth', 'blond', 'ginger', 'cap', 'band', 'ties') and nb2 >= 2 and y > h * 0.55):
-                    c = P.idx('red', 4) if yel != 'shades' else P.idx('white', 7)   # 입
+                    c = P.idx('red', 4) if yel != 'shades' else P.idx('white', 7)   # mouth
                 elif yel == 'shades':
                     c = P.idx('water', 2) if h2(x, y, 14) < 0.7 else P.idx('white', 7)
                 elif yel == 'blond':
@@ -560,7 +560,7 @@ def paint_head(px, w, h, kid):
 
 
 def paint_glove(px, w, h):
-    """오른쪽 작은 창: 위에서 본 타자 (검정 = 헬멧, 노랑 = 어깨/방망이, 빨강 = 팔)"""
+    """small right window: batter seen from above (black = helmet, yellow = shoulders/bat, red = arms)"""
     out = [[0] * w for _ in range(h)]
     bat = thin_parts(px, w, h, 3, 5)
     m1 = [[1 if px[y][x] == 1 else 0 for x in range(w)] for y in range(h)]
@@ -606,23 +606,23 @@ def sprite_arts():
                 BAT_BY_DATA[id(px)] = BAT_RECT[f]
             art = paint_body(px, w, h, has_bat=(0xE9 <= f <= 0xF2 or 0x158 <= f <= 0x161))
         arts.append((d, w, h, kid, art, px))
-    # 공 (4x4 점) : 게임이 다른 자리에서 부르는 두 모양
+    # ball (4x4 pixels): the two shapes the game uses from different places
     for d in (0xC226, 0xC22A):
         w, h = 4, 4
         px = shape_px(d, w, h)
-        if d == 0xC22A:     # 공 그림자 (원판도 검정): 가운데 더 짙게
+        if d == 0xC22A:     # ball shadow (black in the original too): darker in the middle
             art = [[(P.idx('shade', 2 if 1 <= x <= 2 and 1 <= y <= 2 else 4) if px[y][x] else 0) for x in range(w)] for y in range(h)]
-        else:               # 공: 왼쪽 위가 밝게
+        else:               # ball: lighter at the top left
             art = [[(P.idx('ball', 3 - (x + y) // 3) if px[y][x] else 0) for x in range(w)] for y in range(h)]
         arts.append((d, w, h, 0xFF, art, px))
     return arts
 
 
 # ============================================================================
-#  점수판 (DS:8190, 320x48, 줄마다 80 바이트)
+#  scoreboard (DS:8190, 320x48, 80 bytes per row)
 # ============================================================================
 def plank(x, y):
-    """점수판 울타리 널빤지 한 점: 13 점 너비 널빤지마다 색이 조금 다르고 세로 나뭇결"""
+    """one pixel of scoreboard fence planks: each 13-pixel-wide plank has a slightly different color and vertical wood grain"""
     p = x // 13
     grain = fbm(x / 1.5, y / 9.0, 62 + p)
     k = 7 + (h2(p, 0, 63) - 0.5) * 4 + (grain - 0.5) * 5
@@ -635,20 +635,20 @@ def score_art():
     base = 0x200 + 0x8190
     a = [[(I[base + y * 80 + x // 4] >> (6 - 2 * (x & 3))) & 3 for x in range(320)] for y in range(48)]
     out = [[0] * 320 for _ in range(48)]
-    # 널빤지 경계: 세로로 v0 가 이어진 열
+    # plank boundaries: columns where v0 runs vertically
     for y in range(48):
         for x in range(320):
             v = a[y][x]
             if v == 3 and y < 8:
-                c = P.idx('sky', 1 + y * 0.8)                                   # 하늘
+                c = P.idx('sky', 1 + y * 0.8)                                   # sky
             elif v == 3:
-                c = P.idx('chalk', 6 - (1 if h2(x, y, 61) < 0.15 else 0))        # 칠한 글자
+                c = P.idx('chalk', 6 - (1 if h2(x, y, 61) < 0.15 else 0))        # painted letters
             elif v == 2:
                 c = plank(x, y)
             elif v == 1:
                 c = P.idx('grass', 14 + h2(x, y, 64) * 6)
             else:
-                # 칠판인가 틈인가: 가로로 넓게 검으면 칠판
+                # board or gap: wide horizontal black means board
                 run = 0
                 xx = x
                 while xx < 320 and a[y][xx] == 0 and run < 20:
@@ -659,7 +659,7 @@ def score_art():
                     run += 1
                     xx -= 1
                 if run >= 5 and 8 <= y < 44:
-                    c = plank(x, y)             # 칠판 자리도 울타리 널빤지 (글자 바탕 투명)
+                    c = plank(x, y)             # board areas are fence planks too (text background transparent)
                 elif y < 8:
                     c = P.idx('sky', 1 + y * 0.8)
                 else:
@@ -669,7 +669,7 @@ def score_art():
 
 
 # ============================================================================
-#  장면 (대신 색: 그림자층이 못 맞춘 점)
+#  scenes (fallback colors: pixels the shadow layer missed)
 # ============================================================================
 def scene(field):
     reg = [[0] * 40 for _ in range(25)]
@@ -688,16 +688,16 @@ def scene(field):
                 r = 0
             reg[cy][cx] = r
     ground = P.idx('asphalt', 6) if field else P.idx('grass', 10)
-    col = [[P.idx('wood', 1), P.idx('wood', 3), P.idx('wood', 5), P.idx('wood', 7)] for _ in range(16)]  # 0: 패널 사이 기둥
-    col[1] = [P.idx('ui', 2), P.idx('grass', 16), P.idx('wood', 8), P.idx('led', 4)]      # 점수판 (글자 = 전광판 노랑)
+    col = [[P.idx('wood', 1), P.idx('wood', 3), P.idx('wood', 5), P.idx('wood', 7)] for _ in range(16)]  # 0: posts between panels
+    col[1] = [P.idx('ui', 2), P.idx('grass', 16), P.idx('wood', 8), P.idx('led', 4)]      # scoreboard (text = scoreboard yellow)
     col[2] = [P.idx('rubber', 1), ground, P.idx('dirt', 7), P.idx('ball', 3)]
-    col[3] = [P.idx('rubber', 1), ground, P.idx('led', 3), P.idx('white', 7)]            # 작은 지도: 공 궤적 = 주황
+    col[3] = [P.idx('rubber', 1), ground, P.idx('led', 3), P.idx('white', 7)]            # small map: ball track = orange
     col[4] = [0, P.idx('grass', 14), P.idx('red', 4), P.idx('led', 4)]
     return 0, reg, col
 
 
 def team_luts():
-    # 팀 0 = 원정 (첫 줄, 파랑), 팀 1 = 홈 (빨강).  F0..F5 유니폼, F6..F9 살 (기본: skin0), FA..FD 모자
+    # team 0 = away (first row, blue), team 1 = home (red).  F0..F5 uniform, F6..F9 skin (default: skin0), FA..FD cap
     lut = []
     for t in ('teamA', 'teamB'):
         row = []
@@ -734,7 +734,7 @@ def main():
     out += struct.pack('<H', len(sc))
     for p, reg, col in sc:
         out += bytes([p]) + bytes(sum(reg, [])) + bytes(sum(col, []))
-    # 배경
+    # backgrounds
     bgs = []
     for bid in bgimg.BIG_IDS:
         for field in (0, 1):
@@ -751,15 +751,15 @@ def main():
     for kind, bid, field, px, x0, y0, w, h in bgs:
         out += struct.pack('<BBHHHHH', 0 if kind == 'big' else 1, field, bid, x0, y0, w, h)
         out += bytes(sum(px, []))
-    for kind, field, bid, x0, y0, w, h, px in selarts:       # SELECT: 종류 2 RLE / 3 얼굴, field = DS>>8
+    for kind, field, bid, x0, y0, w, h, px in selarts:       # SELECT: kind 2 RLE / 3 face, field = DS>>8
         out += struct.pack('<BBHHHHH', kind, field, bid, x0, y0, w, h)
         out += bytes(sum(px, []))
-    # 스프라이트 (id 차례)
+    # sprites (in id order)
     sp = sorted(sprite_arts(), key=lambda s: s[0])
     out += struct.pack('<H', len(sp))
     for d, w, h, kid, art, px in sp:
         out += struct.pack('<HBBB', d, w, h, kid) + bytes(sum(art, []))
-    # 고정 그림
+    # fixed pictures
     stat = [(1, 0, 0x10200 + 0x8190, 80, 48, score_art())]
     out += struct.pack('<H', len(stat))
     for game, layout, lin, bpr, rows, px in stat:
@@ -770,7 +770,7 @@ def main():
         out += bytes(row)
     open(os.path.join(ROOT, 'BBVGA.DAT'), 'wb').write(out)
     print('BBVGA.DAT %d bytes: %d backgrounds, %d sprites' % (len(out), len(bgs), len(sp)))
-    # 미리보기
+    # previews
     flat = P.flat()
     W = Image.new('P', (212 * 4, 156 * 5))
     W.putpalette(flat)

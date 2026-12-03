@@ -1,7 +1,7 @@
-# 원판 그림 파일 읽기 (BKGR0..9, SLC, TETRIS.TTL) -> 320x200 CGA 점 번호(0..3) 배열
-#   BKGR/SLC : 머리 2 바이트(너비 바이트수, 줄수) + 바이트.  윗 두 비트가 11 이면
-#              (아래 6 비트)번 되풀이, 다음 바이트가 그 값 (원본 04B1 과 같은 규칙)
-#   TETRIS.TTL : 머리 4 바이트(너비 320, 줄수 200) + 눌리지 않은 16000 바이트
+# Read the original picture files (BKGR0..9, SLC, TETRIS.TTL) -> 320x200 array of CGA pixel values (0..3)
+#   BKGR/SLC : 2-byte header (width in bytes, rows) + bytes.  If the top two bits are 11,
+#              repeat (low 6 bits) times; the next byte is the value (same rule as the original 04B1)
+#   TETRIS.TTL : 4-byte header (width 320, rows 200) + 16000 uncompressed bytes
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -27,7 +27,7 @@ def unrle(data, n):
 
 
 def load_raw(name):
-    """(바이트 배열 16000, 너비 바이트수) - CGA 한 바이트에 네 점"""
+    """(16000-byte array, width in bytes) - four pixels per CGA byte"""
     d = open(os.path.join(ROOT, name), 'rb').read()
     if name.upper().endswith('.TTL'):
         return d[4:4 + 16000], 80
@@ -39,7 +39,7 @@ def load_raw(name):
 
 
 def load(name):
-    """320x200 점 번호 배열 (행 우선, 값 0..3)"""
+    """320x200 array of pixel values (row-major, values 0..3)"""
     raw, w = load_raw(name)
     px = bytearray(320 * 200)
     for y in range(200):

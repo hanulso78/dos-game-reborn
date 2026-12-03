@@ -1,5 +1,5 @@
-# 폴 없는 대기 루프 찾기: python tools/hang.py 대본 걸린틱   (SOCGAME)
-#   걸린 틱 가까이부터 블록 수를 세어, 가장 자주 도는 블록과 스택의 복귀 주소를 보인다
+# Find wait loops without polls: python tools/hang.py script stucktick   (SOCGAME)
+#   counts blocks from near the stuck tick and shows the most frequent blocks and return addresses on the stack
 import sys, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu, cover, scan

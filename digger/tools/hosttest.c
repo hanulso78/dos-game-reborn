@@ -1,7 +1,7 @@
-/* hosttest.c - 이식판 게임을 PC(MSYS2 mingw)에서 돌려 틀마다 상태를 뜬다
- *   hosttest 키파일 결과.bin [틀수]
- * tools/grun.py (원본을 에뮬레이터로) 와 같은 자리, 같은 모양으로 뜬다:
- *   틀 = checkpause / checkstart / 죽은 뒤 고리.  틀마다 키(인터럽트 9)와 타이머 틱 하나.
+/* hosttest.c - runs the ported game on a PC (MSYS2 mingw) and dumps state every frame
+ *   hosttest keyfile result.bin [frames]
+ * Dumps at the same points and in the same format as tools/grun.py (the original in the emulator):
+ *   frame = checkpause / checkstart / after-death loop.  Per frame, keys (interrupt 9) and one timer tick.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,7 +10,7 @@
 #include "../game.h"
 #include "../ld.h"
 
-/* 로더 코드(ld_pic.c)가 쓰는 것 */
+/* used by the loader code (ld_pic.c) */
 void sys_shutdown(void) { }
 int ld_findfirst(const char *pat, char *name)
 {
@@ -34,7 +34,7 @@ static struct { int f, sc; } keys[16384];
 static struct { int f, kind; unsigned off, v, n; } pokes[1024];
 static int npokes, ni, nikeys;
 static struct { int f, sc; } ikeys[4096];
-static struct { int f, i, sc; } pkeys[1024];  /* 틀 f 뒤 n 번째 빈 고리에서 넣는 키 (멈춤 풀기) */
+static struct { int f, i, sc; } pkeys[1024];  /* key injected at the n-th empty loop after frame f (to unpause) */
 static int npkeys, nidle;
 static int kbd_hooked, tmr_hooked;
 static u8 port60, port61, port3d9, bios_pal = 0x30, bios3f;
@@ -97,13 +97,13 @@ void sys_idle(void)
         timer_isr();
 }
 
-/* 틀: 뜨고, 키를 넣고, 틱 하나 */
+/* Frame: dump, inject keys, one tick */
 void sys_point(int kind)
 {
     int k;
     u32 fr;
     u8 hdr[6];
-    if (kind == 'i') {                      /* 이니셜 기다림: 따로 세어 키만 넣는다 */
+    if (kind == 'i') {                      /* initials wait: counted separately, only keys are injected */
         ni++;
         for (k = 0; k < nikeys; k++)
             if (ikeys[k].f == ni && kbd_hooked) {
@@ -141,12 +141,12 @@ void sys_point(int kind)
         timer_isr();
 }
 
-/* ---------------- 로더 가로채기 (로더의 0744:06BF.. , 0630:0090..) ---------------- */
+/* ---------------- loader intercepts (loader's 0744:06BF.. , 0630:0090..) ---------------- */
 void ld_int61(void)
 {
     ld_flash = 0;
     ld_level++;
-    /* "Level n" 글자는 BGI 가 그린다 (시험에서는 그 자리를 빼고 견준다) */
+    /* the "Level n" text is drawn by BGI (tests compare without that area) */
     sys_int10_palette(0, 0x10);
 }
 
@@ -184,14 +184,14 @@ u8 ld_int65(u8 sc, int *n)
     case 0x38: ld_alt = 1; break;
     case 0x9d: ld_ctrl = 0; break;
     case 0xb8: ld_alt = 0; break;
-    case 0x01: longjmp(done, 3);            /* ESC: 도스로 */
+    case 0x01: longjmp(done, 3);            /* ESC: to DOS */
     case 0x53:
         if (ld_ctrl && ld_alt)
             longjmp(done, 4);
         break;
-    case 0x44: longjmp(done, 5);            /* F10: 로더로 */
+    case 0x44: longjmp(done, 5);            /* F10: to the loader */
     case 0x3f:
-        g_scancode = 1;                     /* F5 -> ESC (한 명 / 두 명) */
+        g_scancode = 1;                     /* F5 -> ESC (one player / two players) */
         return 1;
     }
     return sc;
@@ -267,14 +267,14 @@ int main(int argc, char **argv)
     load_keys(argv[1]);
     out = fopen(argv[2], "wb");
     maxframes = argc > 3 ? atoi(argv[3]) : 1000;
-    {   /* 로더처럼: BABY.PIC 를 읽어 깨끗한 게임 이미지에 넣는다 */
+    {   /* like the loader: read BABY.PIC and put it into a clean game image */
         static char names[1][NAMELEN] = { "BABY.PIC" };
         static u8 pic[PIC_SIZE];
         ld_loadpic(pic, 0, names, 0);
         ld_patch(pic);
         ld_newgame();
     }
-    /* 원본 시작 코드가 두는 값 (DS:0000 스택 끝, 0002, argc/argv) */
+    /* values set by the original startup code (DS:0000 stack end, 0002, argc/argv) */
     r = setjmp(done);
     if (r == 0)
         game_main();

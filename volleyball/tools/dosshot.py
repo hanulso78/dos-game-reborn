@@ -1,6 +1,6 @@
-# DOSBox 에서 도스판을 시험 모드(AVTEST)로 돌려 저장된 화면을 한 장으로 모은다
-#   python tools/dosshot.py 스크립트.txt 결과.png [exe]
-# 스크립트 줄: <틀> ch <16진> / <틀> sc <16진> / <틀> shot <이름> / <틀> quit
+# Run the DOS version in DOSBox in test mode (AVTEST) and gather the saved screens into one image
+#   python tools/dosshot.py script.txt result.png [exe]
+# Script lines: <frame> ch <hex> / <frame> sc <hex> / <frame> shot <name> / <frame> quit
 import os, sys, subprocess, glob, tempfile
 from PIL import Image
 

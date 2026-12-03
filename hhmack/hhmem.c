@@ -1,4 +1,4 @@
-/* hhmem.c - 기계 상태, 적재, 자판 인터럽트 효과 (원본 ISR 0171 을 C 로) */
+/* hhmem.c - machine state, loading, keyboard interrupt effects (original ISR 0171 in C) */
 #include <string.h>
 #include "hh.h"
 
@@ -16,7 +16,7 @@ const uint8_t PAR[256] = {
     P6(1), P6(0), P6(0), P6(1)
 };
 
-/* 도스가 COM 을 실은 모습 (tools/emu.py 와 같게) */
+/* memory as DOS leaves it after loading a COM (same as tools/emu.py) */
 void hh_init(void)
 {
     int n;
@@ -35,10 +35,10 @@ void hh_init(void)
     ES_ = 0x1000;
 }
 
-/* 단계 옮기기 (원본에 없는 기능, Alt+<- / Alt+->).  돌려주는 값은 kbd_poll 과 같다.
- *  제목/데모 화면 ([6208] != 0): 원본의 1/2/3 키처럼 새 게임을 그 단계로 시작 (0BBC)
- *  게임 중: 점수·목숨은 그대로, 원본의 단계 완료처럼 화면의 LEVEL 번호([5F89] 일의 자리,
- *           [5F8A] 십의 자리)를 하나 올리거나 내리고 그 단계 진입점으로 */
+/* Level switch (not in the original, Alt+<- / Alt+->).  Returns the same values as kbd_poll.
+ *  Title/demo screen ([6208] != 0): starts a new game at that level, like the original's 1/2/3 keys (0BBC)
+ *  In game: score and lives unchanged; like the original's level completion, the on-screen LEVEL number ([5F89] ones digit,
+ *           [5F8A] tens digit) goes up or down by one, then to that level's entry point */
 int hh_stage_move(int dir)
 {
     static const uint16_t entry[4] = {0, 0x0CB6, 0x0D72, 0x0BDB};
@@ -59,18 +59,18 @@ int hh_stage_move(int dir)
     M[GAME + 0x5F89] = (uint8_t)(n % 10);
     M[GAME + 0x5F8A] = (uint8_t)(n / 10);
     if (dir > 0 && hh_level == 3)
-        M[GAME + 0xB7D] = 1;                /* 3 -> 1: 원본의 단계 완료처럼 두 번째 바퀴 */
+        M[GAME + 0xB7D] = 1;                /* 3 -> 1: second round, like the original's level completion */
     return entry[lv];
 }
 
-/* 원본 ISR (0171): 스캔코드 -> 애플 II 식 키값 (표 072d).  최상위 비트가 켜진 값이면 [0781] 에.
- *   값 01 (F1)  = 도스로 ([0103] 이 0 이 아닐 때)
- *   값 02 (F10) = 설정 화면: 스택에 flags/cs/ip 를 쌓은 채 09de 로 */
+/* Original ISR (0171): scan code -> Apple II style key value (table 072d).  Values with the top bit set go to [0781].
+ *   value 01 (F1)  = back to DOS (when [0103] is nonzero)
+ *   value 02 (F10) = setup screen: go to 09de with flags/cs/ip left on the stack */
 int hh_irq(uint8_t sc, uint16_t at)
 {
     uint8_t v;
     if (sc & 0x80)
-        return 0;                               /* 뗌 */
+        return 0;                               /* release */
     v = M[GAME + 0x72D + sc];
     if (v & 0x80)
         M[GAME + 0x781] = v;

@@ -1,4 +1,4 @@
-/* 호스트 표본 프로파일러: 주 스레드의 RIP 를 1ms 마다 적는다 (hostprof.exe 에 링크) */
+/* host sampling profiler: records the main thread's RIP every 1ms (linked into hostprof.exe) */
 #include <windows.h>
 #include <stdio.h>
 static HANDLE mainth;

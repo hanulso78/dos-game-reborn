@@ -1,5 +1,5 @@
-# 스크립트에 shot 을 끼워 원본 화면을 한 장에 모아 보기
-#   python tools/sheet.py script.txt out.png 초1 초2 ...
+# Insert shots into a script and gather the original's screens into one image
+#   python tools/sheet.py script.txt out.png sec1 sec2 ...
 import sys, os, subprocess, tempfile
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

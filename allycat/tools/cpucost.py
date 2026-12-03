@@ -1,6 +1,6 @@
-# 원본을 에뮬레이터로 돌리며 명령어마다 8088 클럭 수를 더해, 사건(시계/3DAh/PIT/키) 사이에
-# 걸린 8088 시간을 잰다.  C 판의 속도 맞추기(sys_dos.c) 값을 정하려고 쓴다.
-#   python tools/cpucost.py script.txt [사건 수]
+# Runs the original in the emulator adding up 8088 clock counts per instruction, measuring the 8088 time
+# taken between events (clock/3DAh/PIT/keys).  Used to set the C version's speed pacing values (sys_dos.c).
+#   python tools/cpucost.py script.txt [event count]
 import sys, os, collections, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu
@@ -26,14 +26,14 @@ def ea_cost(op):
 
 
 def clocks(ins):
-    """8088 대략 클럭 수 (인텔 표를 줄여서)"""
+    """Approximate 8088 clock counts (condensed from Intel's tables)"""
     m = ins.mnemonic
     ops = ins.operands
     mem = [o for o in ops if o.type == X86_OP_MEM]
     ea = ea_cost(mem[0]) if mem else 0
     rep = ins.prefix[0] in (0xF2, 0xF3)
     if m.startswith('rep') or rep:
-        return 0                                # 아래에서 한 바퀴씩 센다
+        return 0                                # counted per iteration below
     if m in ('mov',):
         if not mem:
             return 4 if ops[1].type == X86_OP_IMM else 2
@@ -57,7 +57,7 @@ def clocks(ins):
     if m in ('div', 'idiv'):
         return 85 + ea
     if m.startswith('j') or m.startswith('loop'):
-        return 16 if m in ('jmp',) else 10      # 탔을 때와 안 탔을 때의 가운데
+        return 16 if m in ('jmp',) else 10      # midway between taken and not taken
     if m == 'call':
         return 23 + (ea + 10 if mem else 0)
     if m == 'ret':
@@ -84,7 +84,7 @@ def clocks(ins):
 
 
 GFX = {0x2ccc: 'mask', 0x2d35: 'and', 0x2d70: 'rows', 0x2d9d: 'blit', 0x2dca: 'save', 0x2b24: 'list'}
-BIOS_TICK = 200        # int 1Ah 안의 BIOS 코드 (대략)
+BIOS_TICK = 200        # BIOS code inside int 1Ah (approximate)
 
 
 def main():
@@ -105,7 +105,7 @@ def main():
             c = (clocks(ins), rep)
             cache[addr] = c
         if c[1]:
-            st['clk'] += 17                     # rep 한 바퀴 (unicorn 은 바퀴마다 부른다)
+            st['clk'] += 17                     # one rep iteration (unicorn calls the hook per iteration)
         else:
             st['clk'] += c[0]
 
@@ -135,7 +135,7 @@ if __name__ == '__main__' and len(sys.argv) <= 3:
 
 
 def gfx_model(script, limit):
-    """그리기 함수(2CCC 등)에 든 클럭을 따로 모아 크기(워드, 줄)에 대한 식으로 맞춘다"""
+    """Collect the clocks spent in drawing functions (2CCC etc.) separately and fit a formula in size (words, lines)"""
     ev, _ = emu.load_script(script)
     m = emu.Machine(ev)
     cache = {}
@@ -191,11 +191,11 @@ def gfx_model(script, limit):
     m.run()
     import statistics
     for name, v in samples.items():
-        # 워드*줄 에 대한 선형 맞춤: clk = a*words*rows + b*rows + c
+        # linear fit in words*lines: clk = a*words*rows + b*rows + c
         rows = [(w * h, h, 1, d) for (w, h, x), d in v]
         if name == 'list':
             rows = [(w * h * n, h * n, n, d) for (w, h, n), d in v]
-        # 최소제곱 (3x3)
+        # least squares (3x3)
         import itertools
         S = [[0.0] * 3 for _ in range(3)]
         T = [0.0] * 3

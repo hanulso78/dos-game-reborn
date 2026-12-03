@@ -1,6 +1,6 @@
-# 메모리 그림: 원판 OFFROAD.EXE (압축 없는 MZ) 를 LOADSEG 에 올린 모습
-#   IMG[선형 - LOADSEG*16] 로 본다.  재배치 값은 모두 "LOADSEG 기준" (실제 세그먼트 = LOADSEG + 값)
-#   자료 세그먼트 = 0020 (DS:0000-87CF), 코드 세그먼트 = 089D (스택은 SS=0000 SP=0200 = PSP 뒤 머리 자리)
+# Memory image: the original OFFROAD.EXE (uncompressed MZ) loaded at LOADSEG
+#   Viewed as IMG[linear - LOADSEG*16].  Relocated values are all "relative to LOADSEG" (actual segment = LOADSEG + value)
+#   data segment = 0020 (DS:0000-87CF), code segment = 089D (stack is SS=0000 SP=0200 = header space after the PSP)
 import os, struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,7 +28,7 @@ def load_mz(fn):
 GH, GIMG, GREL = load_mz(os.path.join(ROOT, 'orig', EXE))
 IMG = bytearray(GIMG) + bytearray(0x10000)
 RELOC = set(GREL)
-GSEG_SYS = GH[11]           # 시작 CS
+GSEG_SYS = GH[11]           # initial CS
 CSEG = 0x089D
 CEND = len(GIMG)
 

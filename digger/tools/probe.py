@@ -1,5 +1,5 @@
-# 게임 안의 특정 주소에서 레지스터/메모리를 찍어 보는 도구
-#   python tools/probe.py 0452 [횟수] [추가 키 json]
+# Tool to print registers/memory at a specific address in the game
+#   python tools/probe.py 0452 [count] [extra keys json]
 import sys, os, json
 sys.path.insert(0, os.path.dirname(__file__))
 from emu import *

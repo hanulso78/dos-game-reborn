@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""게임을 다 깼을 때 나오는 끝맺음 곡 (BB05.VGM).
-   첫 화면 비프 가락을 웅장하게 다시 들려주고 으뜸화음으로 크게 맺는다.
-   되풀이 없음, 약 14초."""
+"""Ending tune played when the whole game is cleared (BB05.VGM).
+   Replays the title screen beep melody grandly and closes big on the tonic chord.
+   No loop, about 14 s."""
 import struct
 OP1=[0x00,0x01,0x02,0x08,0x09,0x0A,0x10,0x11,0x12]
 OP2=[0x03,0x04,0x05,0x0B,0x0C,0x0D,0x13,0x14,0x15]
@@ -31,16 +31,16 @@ def L(bar, seq):
     for ln,nt in seq:
         if nt: LEAD.append((t,ln,p(nt)))
         t+=ln
-# 1~2마디 : 첫 화면 가락 그대로
+# bars 1-2 : the title screen melody as-is
 L(0,[(Q,'c5'),(Q,'e5'),(E,'g5'),(E,'e5'),(Q,'c5')])
 L(1,[(E,'a5'),(E,'g5'),(E,'a5'),(E,'b5'),(Q,'c6'),(E,'c5'),(E,None)])
-# 3~4마디 : 한 옥타브 위로 다시 (더 밝게)
+# bars 3-4 : again one octave up (brighter)
 L(2,[(Q,'c6'),(Q,'e6'),(E,'g6'),(E,'e6'),(Q,'c6')])
 L(3,[(E,'a6'),(E,'g6'),(E,'a6'),(E,'b6'),(Q,'c7'),(E,'g6'),(E,None)])
-# 5~6마디 : 올라가는 다리
+# bars 5-6 : rising bridge
 L(4,[(Q,'f5'),(Q,'g5'),(Q,'a5'),(Q,'b5')])
 L(5,[(Q,'c6'),(Q,'d6'),(H,'e6')])
-# 7~8마디 : 맺음
+# bars 7-8 : ending
 L(6,[(E,'g6'),(E,'f6'),(Q,'e6'),(E,'d6'),(E,'e6'),(Q,'f6')])
 L(7,[(Q,'g6'),(Q,'e6'),(H,'c6')])
 
@@ -61,7 +61,7 @@ for b,(root,tri) in enumerate(CH):
     seq=[tri[0],tri[1],tri[2],tri[1]]
     for k in range(16):
         ARP.append((b*16+k, 1, p(seq[k%4])))
-PAD=[]                                   # 화음을 길게 깔아 웅장하게
+PAD=[]                                   # long sustained chords for grandeur
 for b,(root,tri) in enumerate(CH):
     PAD.append((b*16, 16, p(tri[2])))
 def drums():
@@ -72,7 +72,7 @@ def drums():
         ev += [(o+4,0x08),(o+12,0x08)]
         for k in range(0,16,2): ev.append((o+k,0x01))
         if b in (3,5): ev += [(o+12,0x04),(o+14,0x04)]
-        if b == 7:                        # 마지막 마디 - 심벌과 탐으로 크게
+        if b == 7:                        # last bar - big, with cymbal and tom
             ev = [e for e in ev if e[0] < o+2]
             ev += [(o,0x10),(o,0x02),(o+8,0x10),(o+8,0x02)]
     return ev

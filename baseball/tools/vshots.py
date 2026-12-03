@@ -1,6 +1,6 @@
-# 호스트 시험판으로 틱마다 화면을 찍어 한 장으로: CGA(hosttest) 와 256색(hostvga) 을 나란히
-#   python tools/vshots.py sel|ball|both 대본 결과.png 틱1 틱2 ... [-cga] [-vga]
-#   환경 BBGAM=미리 둘 BALL.GAM
+# Screenshots at given ticks with the host test builds, combined into one image: CGA (hosttest) and 256-color (hostvga) side by side
+#   python tools/vshots.py sel|ball|both script result.png tick1 tick2 ... [-cga] [-vga]
+#   env BBGAM=BALL.GAM to put in place beforehand
 import sys, os, subprocess
 from PIL import Image
 

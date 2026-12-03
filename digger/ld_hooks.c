@@ -1,9 +1,9 @@
-/* ld_hooks.c - 로더가 게임에 걸어 둔 인터럽트 처리 (원본 로더 0630:0090.., 0744:06BF..)
- *   int 61  새 판마다 "Level n" 표시, 바탕색 (0744:06BF)
- *   int 63  타이틀: 판 번호 되돌림 (0744:07C0)
- *   int 65  자판: Ctrl/Alt, ESC(도스로) F10(로더로) Ctrl+Alt+Del, F5 -> ESC, F2/F3/F4 빠르기 (0630:0090)
- *   int 66  틀마다 빠르기 늦추기 (0630:01CE)
- *   int F1  보너스 때 바탕 번쩍임, int F3 바탕 되돌림 (0744:0809, 0744:0885)
+/* ld_hooks.c - interrupt handlers the loader installs into the game (original loader 0630:0090.., 0744:06BF..)
+ *   int 61  "Level n" display and background color at each new level (0744:06BF)
+ *   int 63  title: reset the level number (0744:07C0)
+ *   int 65  keyboard: Ctrl/Alt, ESC (to DOS) F10 (to loader) Ctrl+Alt+Del, F5 -> ESC, F2/F3/F4 speed (0630:0090)
+ *   int 66  slow down every frame (0630:01CE)
+ *   int F1  background flash during bonus, int F3 restore background (0744:0809, 0744:0885)
  */
 #include <setjmp.h>
 #include "dig.h"
@@ -28,7 +28,7 @@ void ld_int61(void)
     sys_int10_palette(0, 0x10);
 }
 
-/* 0744:06BF 의 글자: "Level n" (판 1..8), 9 판부터 "Extended play" */
+/* Text at 0744:06BF: "Level n" (levels 1..8), "Extended play" from level 9 */
 static char lvdigit[2];                 /* 1c34:0024 */
 
 void ld_leveltext(int level)
@@ -91,7 +91,7 @@ u8 ld_int65(u8 sc, int *n)
     case 0x38: ld_alt = 1; break;
     case 0x9d: ld_ctrl = 0; break;
     case 0xb8: ld_alt = 0; break;
-    case 0x01:                              /* ESC: 도스로 */
+    case 0x01:                              /* ESC: to DOS */
         ld_quit = LD_TODOS;
         return 0xff;
     case 0x53:
@@ -101,25 +101,25 @@ u8 ld_int65(u8 sc, int *n)
             return 0xff;
         }
         break;
-    case 0x44:                              /* F10: 로더로 */
+    case 0x44:                              /* F10: to the loader */
         ld_quit = LD_TOLOADER;
         return 0xff;
-    case 0x3f:                              /* F5 -> ESC (한 사람 / 두 사람) */
+    case 0x3f:                              /* F5 -> ESC (one player / two players) */
         g_scancode = 1;
         return 1;
-    case 0x3e:                              /* F4: 빠르게 */
+    case 0x3e:                              /* F4: faster */
         if (speed_extra_ms > 0)
             speed_extra_ms -= 5;
         else if (speed_x10 < 60)
             speed_x10++;
         break;
-    case 0x3c:                              /* F2: 느리게 */
+    case 0x3c:                              /* F2: slower */
         if (speed_x10 > speed_start)
             speed_x10--;
         else if (speed_extra_ms < 200)
             speed_extra_ms += 5;
         break;
-    case 0x3d:                              /* F3: 처음 빠르기 */
+    case 0x3d:                              /* F3: initial speed */
         speed_x10 = speed_start;
         speed_extra_ms = 0;
         break;

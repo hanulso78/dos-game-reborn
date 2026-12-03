@@ -1,34 +1,34 @@
 /* ============================================================================
- *  game.c  -  게임 상태 처리  (원래 KOR-INT.C)
+ *  game.c  -  game state handling  (original KOR-INT.C)
  * ----------------------------------------------------------------------------
- *  main 의 루프가 game_state 에 맞는 함수를 프레임마다 한 번씩 부른다.
+ *  The loop in main calls the function for game_state once per frame.
  *
- *      MENU           -> NEW_GAME (메뉴 1) / EDITOR (메뉴 2)
+ *      MENU           -> NEW_GAME (menu 1) / EDITOR (menu 2)
  *      NEW_GAME       -> START_STAGE
  *      START_STAGE    -> SPAWN_PIECE
- *      SPAWN_PIECE    -> MOVE_PIECE (보통 블록) / MOVE_ITEM (아이템)
- *                        / LOSE_LIFE (나오자마자 막힘)
+ *      SPAWN_PIECE    -> MOVE_PIECE (normal block) / MOVE_ITEM (item)
+ *                        / LOSE_LIFE (blocked as soon as it appears)
  *      MOVE_PIECE     -> LOCK_PIECE -> CHECK_LINES
- *      MOVE_ITEM      -> CHECK_LINES (효과가 끝나거나 굳으면)
+ *      MOVE_ITEM      -> CHECK_LINES (when the effect ends or it settles)
  *      CHECK_LINES    -> FLASH_LINES -> COLLAPSE_LINES -> CHECK_TARGETS
- *                        / GIMMICK (지울 줄이 없으면)
- *      CHECK_TARGETS  -> STAGE_CLEAR (사람을 다 구함) / GIMMICK
- *      GIMMICK        -> SPAWN_PIECE / CHECK_LINES (기믹이 일어났으면)
- *      STAGE_CLEAR    -> CLEAR_ANIM -> START_STAGE (다음 스테이지)
- *      LOSE_LIFE      -> START_STAGE (목숨이 남음) / GAME_OVER -> MENU
+ *                        / GIMMICK (if there are no lines to clear)
+ *      CHECK_TARGETS  -> STAGE_CLEAR (all people rescued) / GIMMICK
+ *      GIMMICK        -> SPAWN_PIECE / CHECK_LINES (if a gimmick happened)
+ *      STAGE_CLEAR    -> CLEAR_ANIM -> START_STAGE (next stage)
+ *      LOSE_LIFE      -> START_STAGE (lives left) / GAME_OVER -> MENU
  * ========================================================================== */
 #include <stdlib.h>
 #include <time.h>
 
 #include "korea.h"
 
-#define NEXT_BOX_X          1       /* NEXT 창 안쪽 */
-#define LOCK_LAMP_X         38      /* 블록이 닿았는지 보여 주는 표시 */
+#define NEXT_BOX_X          1       /* inside of the NEXT window */
+#define LOCK_LAMP_X         38      /* indicator showing whether the block has landed */
 #define LOCK_LAMP_Y         20
-#define GLYPH_LOCK_LAMP     0x8B    /* 0x8B 꺼짐, 0x8C 켜짐 */
-#define LOCK_TICKS          10      /* 닿은 채로 이만큼 지나면 굳는다 */
+#define GLYPH_LOCK_LAMP     0x8B    /* 0x8B off, 0x8C on */
+#define LOCK_TICKS          10      /* settles after this long while touching */
 
-/* F1..F4 는 option_bits 의 비트를 하나씩 뒤집는다 (0비트 배경음악만 쓰인다) */
+/* F1..F4 each flip one bit of option_bits (only bit 0, background music, is used) */
 static void toggle_option(int key)
 {
     switch (key) {
@@ -40,7 +40,7 @@ static void toggle_option(int key)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: game_start_init  (KOR-INT.C:63, 168C)
+ *  original: game_start_init  (KOR-INT.C:63, 168C)
  * ------------------------------------------------------------------------- */
 void state_new_game(void)
 {
@@ -64,11 +64,11 @@ void state_new_game(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_init  (KOR-INT.C:90, 16FE)
- *  판 둘레에 벽을 두르고 스테이지 지도와 설정값을 불러온다.
- *      행 0..2   : 열 3..12 만 비고 나머지는 벽 (안 보이는 출발 자리)
- *      행 23..25 : 모두 벽 (바닥)
- *      열 0..2, 13..15 : 벽
+ *  original: stage_init  (KOR-INT.C:90, 16FE)
+ *  Puts walls around the board and loads the stage map and settings.
+ *      rows 0..2   : only cols 3..12 empty, the rest wall (hidden spawn area)
+ *      rows 23..25 : all wall (floor)
+ *      cols 0..2, 13..15 : wall
  * ------------------------------------------------------------------------- */
 void state_start_stage(void)
 {
@@ -95,21 +95,21 @@ void state_start_stage(void)
     speed_seconds = frame_ms = bgm_pos = stack_height = item_help = 0;
 
     draw_status();
-    music_play(SONG_GAME);                  /* (새로 넣음) */
+    music_play(SONG_GAME);                  /* (newly added) */
     draw_next_stage_preview();
 
     game_state = ST_SPAWN_PIECE;
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: get_stick  (KOR-INT.C:129, 17F0)
- *  대기열을 한 칸 밀어 새 블록을 꺼낸다.
- *      새로 뽑는 블록: 50번에 49번은 보통 블록 0..4
- *                      (5, 6 번 블록은 게임을 시작할 때 말고는 안 나온다)
- *                      나머지는 아이템 - 스테이지 설정이 있으면 그것, 없으면 무작위
- *      도움 아이템   : 블록이 16개 넘게 나오는 동안 쌓인 높이가 10 을 넘으면
- *                      3번에 1번꼴로 무작위 아이템을 준다.
- *  NEXT 창에 다음 블록 두 개를 그리고, 나오자마자 부딪히면 목숨을 잃는다.
+ *  original: get_stick  (KOR-INT.C:129, 17F0)
+ *  Shifts the queue by one and takes out a new block.
+ *      newly drawn block: 49 times in 50 a normal block 0..4
+ *                      (blocks 5 and 6 only appear at the start of a game)
+ *                      otherwise an item - the stage setting if there is one, else random
+ *      helper item   : while more than 16 blocks have come out, if the stack is higher than 10
+ *                      a random item is given about 1 time in 3.
+ *  Draws the next two blocks in the NEXT window, and a life is lost if it collides as soon as it appears.
  * ------------------------------------------------------------------------- */
 void state_spawn_piece(void)
 {
@@ -135,7 +135,7 @@ void state_spawn_piece(void)
         item_help = item_help > 5 ? item_help - 5 : 0;
     }
 
-    /* NEXT 창: piece_queue[0] 은 행 9, [1] 은 행 6 부터 2행 x 4열 */
+    /* NEXT window: piece_queue[0] from row 9, [1] from row 6, 2 rows x 4 cols */
     for (top = 9, n = 0; top > 5; top -= 3, n++) {
         shape = piece_shape[piece_queue[n]][0];
         for (row = top; row < top + 2; row++)
@@ -146,7 +146,7 @@ void state_spawn_piece(void)
     fall_count = lock_count = 0;
     item_y = item_x = 0;
     piece_rot = 0;
-    state_step = 99;                        /* 아이템: 아직 안 쐈다 */
+    state_step = 99;                        /* item: not fired yet */
     piece_x = 6;
     piece_y = 1;
 
@@ -155,9 +155,9 @@ void state_spawn_piece(void)
         game_state = ST_MOVE_ITEM;
         piece_x    = 8;
         piece_y    = 2;
-        piece_rot  = 1;                     /* 회전1 첫 칸 = 판 위 글자 */
+        piece_rot  = 1;                     /* first cell of rotation 1 = glyph on the board */
     } else {
-        caption    = piece_caption[0];      /* 만든 사람 (data.c CREDIT_CAPTION) */
+        caption    = piece_caption[0];      /* author credit (data.c CREDIT_CAPTION) */
         game_state = ST_MOVE_PIECE;
     }
     cur_x = 26;
@@ -166,17 +166,17 @@ void state_spawn_piece(void)
 
     if (piece_collides() || piece_landed()) {
         game_state = ST_LOSE_LIFE;
-        state_step = FIELD_TOP;             /* 덮을 첫 행 */
+        state_step = FIELD_TOP;             /* first row to cover */
     }
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: run_stick  (KOR-INT.C:186, 19AF)
- *  보통 블록을 한 프레임 움직인다.
- *      moved   (원래 f)          1 = 옮김/내림, 2 = 회전
- *      blocked (원래 check_flag) 옮기려다 부딪혔다
- *      landed  (원래 stop_flag)  아래가 막혔다
- *  아래가 막힌 채로 lock_count 가 10 을 넘으면 굳는다.
+ *  original: run_stick  (KOR-INT.C:186, 19AF)
+ *  Moves a normal block for one frame.
+ *      moved   (original f)          1 = moved/dropped, 2 = rotated
+ *      blocked (original check_flag) collided while trying to move
+ *      landed  (original stop_flag)  blocked below
+ *  If lock_count passes 10 while blocked below, it settles.
  * ------------------------------------------------------------------------- */
 void state_move_piece(void)
 {
@@ -190,13 +190,13 @@ void state_move_piece(void)
     key = poll_key();
     switch (key) {
     case SC_LEFT:  piece_x--;                          moved = 1; break;
-    case SC_UP:                                 /* 원본에 없던 것: 위 화살표로도 회전 */
+    case SC_UP:                                 /* not in the original: Up arrow also rotates */
     case SC_PAD5:  piece_rot = (piece_rot + 1) & 3;    moved = 2; break;
     case SC_RIGHT: piece_x++;                          moved = 1; break;
     case SC_DOWN:  piece_y++; fall_count = 0;          moved = 1; break;
     case SC_SPACE:
         hard_drop();
-        hard_dropped = 1;                       /* (새로 넣음) 화면에서 떨어지는 모습 */
+        hard_dropped = 1;                       /* (newly added) show the fall on screen */
         board_remove_piece();
         board_add_piece();
         break;
@@ -241,9 +241,9 @@ void state_move_piece(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: run_power  (KOR-INT.C:237, 1B58)
- *  아이템 한 칸을 움직인다.  Space 로 쏘면 item_step 이 효과를 진행하고,
- *  효과가 끝나면(1) 줄 검사로 간다.  쏘지 않고 굳으면 벽돌(0x6E)이 된다.
+ *  original: run_power  (KOR-INT.C:237, 1B58)
+ *  Moves the one-cell item.  When fired with Space, item_step advances the effect,
+ *  and when the effect ends (1) it goes to the line check.  If it settles without firing it becomes a brick (0x6E).
  * ------------------------------------------------------------------------- */
 void state_move_item(void)
 {
@@ -255,7 +255,7 @@ void state_move_item(void)
     prev_piece_rot = piece_rot;
 
     board[piece_y][piece_x] = CELL_EMPTY;
-    item_blink ^= 5;                        /* 글자 +0 / +5 로 깜빡인다 */
+    item_blink ^= 5;                        /* blinks between glyph +0 / +5 */
 
     key = poll_key();
     switch (key) {
@@ -313,9 +313,9 @@ void state_move_item(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stage_stick_set  (KOR-INT.C:300, 1D9E)
- *  떨어지던 블록 칸에 0x60 을 더해 굳히고, 쌓인 높이를 기억한다.
- *  블록 하나마다 점수 (스테이지 번호 + 1).
+ *  original: stage_stick_set  (KOR-INT.C:300, 1D9E)
+ *  Adds 0x60 to the falling block's cells to settle them, and records the stack height.
+ *  Score per block (stage number + 1).
  * ------------------------------------------------------------------------- */
 void state_lock_piece(void)
 {
@@ -333,9 +333,9 @@ void state_lock_piece(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stick_clear_check  (KOR-INT.C:319, 1E12)
- *  꽉 찬 줄을 반짝임 시작 값(0x12)으로 바꾼다.
- *  점수: 1줄 100, 2줄 200, 3줄 400, 4줄 800, 5줄 1600, 6줄 이상 2000.
+ *  original: stick_clear_check  (KOR-INT.C:319, 1E12)
+ *  Changes full lines to the flash start value (0x12).
+ *  Score: 1 line 100, 2 lines 200, 3 lines 400, 4 lines 800, 5 lines 1600, 6 or more lines 2000.
  * ------------------------------------------------------------------------- */
 void state_check_lines(void)
 {
@@ -365,8 +365,8 @@ void state_check_lines(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stick_clear_sub1  (KOR-INT.C:344, 1ED6)
- *  지울 줄 글자를 0x12 -> 0x19 로 한 단계씩 바꾸며 잡음 소리를 낸다.
+ *  original: stick_clear_sub1  (KOR-INT.C:344, 1ED6)
+ *  Steps the glyphs of lines to clear from 0x12 -> 0x19 one at a time with a noise sound.
  * ------------------------------------------------------------------------- */
 void state_flash_lines(void)
 {
@@ -385,8 +385,8 @@ void state_flash_lines(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stick_clear_sub2  (KOR-INT.C:366, 1F46)
- *  열마다 0x19 칸을 빼고 아래로 당긴다 (벽 열 0..2 도 같이 돈다).
+ *  original: stick_clear_sub2  (KOR-INT.C:366, 1F46)
+ *  In each column removes the 0x19 cells and pulls down (wall columns 0..2 are processed too).
  * ------------------------------------------------------------------------- */
 void state_collapse_lines(void)
 {
@@ -404,8 +404,8 @@ void state_collapse_lines(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: stick_clear_sub3  (KOR-INT.C:385, 1FCC)   어디서도 부르지 않는다
- *  열마다 굳은 칸만 아래로 모은다 (turbo 아이템과 거의 같다).
+ *  original: stick_clear_sub3  (KOR-INT.C:385, 1FCC)   never called
+ *  Packs only solid cells down in each column (almost the same as the turbo item).
  * ------------------------------------------------------------------------- */
 void collapse_blocks(void)
 {
@@ -423,8 +423,8 @@ void collapse_blocks(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: screen_up_check  (KOR-INT.C:404, 2053)
- *  판에 사람이 하나도 없으면 스테이지를 깼다.
+ *  original: screen_up_check  (KOR-INT.C:404, 2053)
+ *  If no people are left on the board, the stage is cleared.
  * ------------------------------------------------------------------------- */
 void state_check_targets(void)
 {
@@ -440,9 +440,9 @@ void state_check_targets(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: run_option  (KOR-INT.C:422, 2094)
- *  기믹 타이머가 0 이 되면 스테이지의 기믹을 한 번 일으키고 타이머를 되돌린다.
- *      1 판을 왼쪽으로  2 오른쪽으로  3 벽돌 생김  4 칸 하나 지움  5 바닥이 올라옴
+ *  original: run_option  (KOR-INT.C:422, 2094)
+ *  When the gimmick timer reaches 0, triggers the stage's gimmick once and resets the timer.
+ *      1 board left  2 right  3 brick appears  4 one cell cleared  5 floor rises
  * ------------------------------------------------------------------------- */
 void state_gimmick(void)
 {
@@ -461,9 +461,9 @@ void state_gimmick(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: subtract_stick  (KOR-INT.C:446, 20F9)
- *  판을 위에서부터 한 줄씩 덮은 뒤, 목숨이 남았으면 그 스테이지를 처음부터,
- *  없으면 게임 끝.
+ *  original: subtract_stick  (KOR-INT.C:446, 20F9)
+ *  Covers the board one line at a time from the top; if lives remain, that stage restarts,
+ *  otherwise game over.
  * ------------------------------------------------------------------------- */
 void state_lose_life(void)
 {
@@ -484,21 +484,21 @@ void state_lose_life(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: game_over  (KOR-INT.C:465, 216A)
- *  "GAME  OVER" 글자를 판 아래에서 위로(행 22 -> 9) 올린다.
+ *  original: game_over  (KOR-INT.C:465, 216A)
+ *  Raises the "GAME  OVER" text from the bottom of the board upward (row 22 -> 9).
  * ------------------------------------------------------------------------- */
 void state_game_over(void)
 {
     int row, col;
 
     sound_off();
-    music_play(SONG_OVER);                  /* (새로 넣음) */
+    music_play(SONG_OVER);                  /* (newly added) */
     for (row = FIELD_BOTTOM; row > 8; row--) {
         cur_x = 11;
         cur_y = row;
         draw_board();
         print_text("GAME  OVER");
-        for (col = 0; col < MAP_COLS; col++)            /* 다음번에 이 줄을 다시 그리게 */
+        for (col = 0; col < MAP_COLS; col++)            /* so this line is redrawn next time */
             drawn_board[(row - FIELD_TOP) * MAP_COLS + col] = 0xFF;
         wait_ticks(2);
     }
@@ -507,9 +507,9 @@ void state_game_over(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: screen_clear_up  (KOR-INT.C:488, 21CB)
- *  스테이지를 깼다.  남은 보너스에 따라 한마디를 보여 주고,
- *  보너스를 10 씩 점수로 바꾼다 (10 마다 스테이지 번호 x 10 점).
+ *  original: screen_clear_up  (KOR-INT.C:488, 21CB)
+ *  Stage cleared.  Shows a remark depending on the remaining bonus,
+ *  and converts the bonus to score 10 at a time (stage number x 10 points per 10).
  * ------------------------------------------------------------------------- */
 void state_stage_clear(void)
 {
@@ -517,7 +517,7 @@ void state_stage_clear(void)
 
     stage_no++;
     sound_off();
-    music_play(SONG_CLEAR);                 /* (새로 넣음) */
+    music_play(SONG_CLEAR);                 /* (newly added) */
     wait_tick();
 
     cur_x = 11;
@@ -549,7 +549,7 @@ void state_stage_clear(void)
     while (bonus_left != 0) {
         show_bonus();
         show_score();
-        music_effect(EFFECT_BONUS_COUNT);   /* 원래 sound(200) */
+        music_effect(EFFECT_BONUS_COUNT);   /* original sound(200) */
         wait_tick();
         score += stage_no * 10;
         bonus_left -= 10;
@@ -565,8 +565,8 @@ void state_stage_clear(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래: screen_up_sub  (KOR-INT.C:537, 2322)
- *  남은 칸들을 글자 0xF5..0xFC 로 바꿔 가며 사라지게 하고 다음 스테이지로.
+ *  original: screen_up_sub  (KOR-INT.C:537, 2322)
+ *  Turns the remaining cells into glyphs 0xF5..0xFC so they vanish, then goes to the next stage.
  * ------------------------------------------------------------------------- */
 void state_clear_anim(void)
 {

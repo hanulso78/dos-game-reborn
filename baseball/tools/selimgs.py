@@ -1,6 +1,6 @@
-# SELECT 그림 모으기: RLE 풀기 (0000:2357, DS:SI -> B800:DI) 와 얼굴 사진 (0000:2607, DS:SI 92x70 -> B800:0)
-#   BBGAME=sel python tools/selimgs.py 대본 틱수 [대본 틱수 ...]
-#   -> sel/<종류>_<SI>.png (끝난 뒤 CGA 화면 전체, 값 0..3) + 그 그림이 쓴 점 가면 sel/<..>.mask, tools/_selimgs.txt
+# Collect SELECT pictures: RLE unpack (0000:2357, DS:SI -> B800:DI) and face photos (0000:2607, DS:SI 92x70 -> B800:0)
+#   BBGAME=sel python tools/selimgs.py script ticks [script ticks ...]
+#   -> sel/<kind>_<SI>.png (whole CGA screen after it finishes, values 0..3) + mask of pixels that picture wrote sel/<..>.mask, tools/_selimgs.txt
 import sys, os, struct
 os.environ['BBGAME'] = 'sel'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

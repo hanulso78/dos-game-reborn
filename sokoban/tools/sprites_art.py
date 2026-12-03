@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""EXE 안의 그림(스프라이트, 타일, 글꼴)과 자료 파일(icon_dat, lobby_dat, elev.bin)의 색
+"""Colors of the pictures inside the EXE (sprites, tiles, font) and the data files (icon_dat, lobby_dat, elev.bin)
 
-   바이트마다 네 점의 색을 정한다.  마스크 스프라이트는 그림 쪽 바이트의 색만 쓰인다
-   (skbvga.c masked_colors), 불투명 복사(글꼴, 숫자, 판)는 그 바이트 색 그대로.
-   OVER[선형주소] = [네 점 RGB] 로 기본 색을 덮어쓴다.
+   Sets the colors of the four pixels of every byte.  For masked sprites only the colors of the picture-side bytes are used
+   (skbvga.c masked_colors); opaque copies (font, digits, levels) use the byte colors as is.
+   OVER[linear address] = [four pixel RGB] overrides the default colors.
 """
 import os, struct, random
 from PIL import Image
@@ -29,12 +29,12 @@ def W(off, seg=DS):
 
 
 def pix(lin, x):
-    """선형 주소의 바이트 안 x 번째 점 값"""
+    """Value of the x-th pixel within the byte at a linear address"""
     return (IMG[lin] >> (6 - 2 * x)) & 3
 
 
 def paint_sprite(lin, wb, rows, fn):
-    """lin 에서 시작하는 wb 바이트 x rows 줄 그림(마스크 없이 값만)을 fn(x, y, v) -> RGB 로"""
+    """Paints a wb-byte x rows picture starting at lin (values only, no mask) via fn(x, y, v) -> RGB"""
     for y in range(rows):
         for bx in range(wb):
             a = lin + y * wb + bx
@@ -46,7 +46,7 @@ def sprite_vals(lin, wb, rows):
 
 
 def smooth_fn(vals, base_fn, keep=(0,)):
-    """체크무늬 디더를 이웃과 섞는 색 함수"""
+    """Color function blending checkerboard dithering with its neighbors"""
     rows = len(vals); w = len(vals[0])
     cache = {}
 
@@ -67,14 +67,14 @@ def smooth_fn(vals, base_fn, keep=(0,)):
 
 
 # ---------------------------------------------------------------------------
-#  판 타일 (24x16, 앞면 16x12 + 오른쪽/아래 입체 면), 그림 면 = 마스크 + 0x60
+#  Level tiles (24x16, 16x12 front face + right/bottom 3D faces), picture plane = mask + 0x60
 # ---------------------------------------------------------------------------
 BRICKS = ['#b4452e', '#a63c28', '#c05236', '#9c3822', '#b84c30', '#a84430']
 
 
 def wall_tile(lin):
     vals = sprite_vals(lin, 6, 16)
-    # 앞면 벽돌마다 번호 (이어진 자홍 점)
+    # a number for each front-face brick (connected magenta pixels)
     bid = {}
     n = 0
     for y in range(12):
@@ -106,7 +106,7 @@ def wall_tile(lin):
             if v == 3:
                 return '#e8a080'
             return '#3e3230' if v == 0 else '#8a5a48'
-        # 입체 면: 오른쪽은 어둡게, 아래는 더 어둡게
+        # 3D faces: the right one darker, the bottom one darker still
         side = x >= 16 and y < 12 + (x - 16) // 2 + 1
         if v == 2:
             return '#7a2c1c' if side else '#5c2014'
@@ -141,7 +141,7 @@ def goal_tile(lin):
 
 
 # ---------------------------------------------------------------------------
-#  사람 (위에서 본 모습): 자홍 = 셔츠, 흰색 = 머리, 검정 = 바지/그림자, 청록 = 신발
+#  Man (seen from above): magenta = shirt, white = head, black = trousers/shadow, cyan = shoes
 # ---------------------------------------------------------------------------
 def person(x, y, v):
     if v == 2:
@@ -154,7 +154,7 @@ def person(x, y, v):
 
 
 def head_helmet(lin, wb, rows):
-    """위에서 본 사람 그림 (마스크 없는 그림 면, 줄 wb 바이트) 의 가장 큰 흰 덩어리 = 머리 -> 안전모"""
+    """Largest white blob of the top-down man picture (unmasked picture plane, wb bytes per row) = head -> hard hat"""
     W4 = wb * 4
 
     def val(x, y):
@@ -198,16 +198,16 @@ def level_sprites():
     barrel_tile(boxgoal, '#58b050', '#c0f0a0', '#143818', '#2e8030')
     barrel_tile(flash, '#f0d040', '#fff8c0', '#604000', '#c09020')
     goal_tile(goal)
-    # 사람: 서 있는 모습 4, 걷기/밀기 4방향 x 4
+    # man: 4 standing poses, walking/pushing 4 directions x 4
     for k in range(4):
         paint_sprite(DS + W(0x9ca2 + 2 * k) + 0x60, 6, 16, person)
-    for base in (0x9caa, 0x9cb2, 0x9cca, 0x9cd2):          # 가로 32x16
+    for base in (0x9caa, 0x9cb2, 0x9cca, 0x9cd2):          # horizontal 32x16
         for k in range(4):
             paint_sprite(DS + W(base + 2 * k) + 0x80, 8, 16, person)
-    for base in (0x9cba, 0x9cc2, 0x9cda, 0x9ce2):          # 세로 24x16
+    for base in (0x9cba, 0x9cc2, 0x9cda, 0x9ce2):          # vertical 24x16
         for k in range(4):
             paint_sprite(DS + W(base + 2 * k) + 0x60, 6, 16, person)
-    # 머리 (가장 큰 흰 덩어리) -> 노란 안전모
+    # head (largest white blob) -> yellow hard hat
     for k in range(4):
         head_helmet(DS + W(0x9ca2 + 2 * k) + 0x60, 6, 16)
     for base in (0x9caa, 0x9cb2, 0x9cca, 0x9cd2):
@@ -216,7 +216,7 @@ def level_sprites():
     for base in (0x9cba, 0x9cc2, 0x9cda, 0x9ce2):
         for k in range(4):
             head_helmet(DS + W(base + 2 * k) + 0x60, 6, 16)
-    # 가로로 미는 상자 (32x16, 2점씩 밀린 그림 5장): 보통 상자 그림의 색을 밀린 만큼 옮겨 그대로
+    # box pushed horizontally (32x16, 5 pictures shifted 2 pixels each): shift the plain box picture's colors by the same amount
     bv = sprite_vals(box + 0x60, 6, 16)
     bm = sprite_vals(box, 6, 16)
     for k in range(5):
@@ -234,8 +234,8 @@ def level_sprites():
 
 
 # ---------------------------------------------------------------------------
-#  상태 줄 (2CA1:00E6 62x9 + 2CA1:0314 18x9) 과 숫자 글꼴 (2CA1, 2x9)
-#  밝은 크림색 띠에 원래 글자 (moves: pushes: time:)
+#  Status line (2CA1:00E6 62x9 + 2CA1:0314 18x9) and digit font (2CA1, 2x9)
+#  Original text (moves: pushes: time:) on a light cream strip
 # ---------------------------------------------------------------------------
 BAR_TOP = '#6a5030'
 
@@ -257,7 +257,7 @@ def status_bar():
         return f
     paint_sprite(seg + 0xE6, 62, 9, f_at(0))
     paint_sprite(seg + 0x314, 18, 9, f_at(248))
-    # 숫자 0..9 (흰 바탕 검은 글자 -> 크림 바탕 짙은 갈색 글자), ':' 도
+    # digits 0..9 (black text on white -> dark brown text on cream), ':' too
     for d in range(10):
         a = seg + W(8 + 2 * d, seg)
         paint_sprite(a, 2, 9, lambda x, y, v: '#2e2016' if v == 0 else bar_bg(x, y))
@@ -265,16 +265,16 @@ def status_bar():
 
 
 # ---------------------------------------------------------------------------
-#  타이틀과 로비의 사람, 엘리베이터 문, 선수 방 강조 액자, 번호 칸
+#  Man in the title and lobby, elevator doors, players' room highlight frame, number cells
 # ---------------------------------------------------------------------------
 def person_big(x, y, v):
-    """옆/뒤에서 본 큰 사람 (타이틀, 로비, 엘리베이터): 자홍 셔츠, 흰 머리와 팔, 검은 바지"""
+    """Large man seen from the side/back (title, lobby, elevator): magenta shirt, white head and arms, black trousers"""
     if v == 2:
         return '#3a78d0'
     if v == 3:
         return '#f0c890'
     if v == 1:
-        return '#c8946a'                                # 청록 = 살의 그늘 (얼굴, 팔)
+        return '#c8946a'                                # cyan = skin shading (face, arms)
     return '#24202c'
 
 
@@ -282,12 +282,12 @@ HELMET = ['#f8d860', '#f0c030', '#d8a020']
 
 
 def helmet(y, rows):
-    """안전모: 위는 밝게"""
+    """Hard hat: lighter at the top"""
     return mix(hexc('#fae070'), hexc('#d8a018'), y / max(1, rows - 1))
 
 
 def with_hair(frame_rows, hair_rows):
-    """큰 사람 색에 노란 안전모: 프레임 높이 frame_rows 줄 가운데 위쪽 hair_rows 줄의 흰 점"""
+    """Large man colors with a yellow hard hat: white pixels in the top hair_rows rows of a frame frame_rows rows high"""
     def f(x, y, v):
         if v == 3 and y % frame_rows < hair_rows:
             return helmet(y % frame_rows, hair_rows)
@@ -296,12 +296,12 @@ def with_hair(frame_rows, hair_rows):
 
 
 def helmet_blob(lin, w, rows, buf=None, target=None):
-    """줄마다 M0[w] I0[w] M1[w] I1[w] 인 그림에서, 맨 위쪽 흰 점에서 이어진 흰 덩어리(안전모)를
-    노랗게.  rows 줄 아래로는 번지지 않는다.  buf/target 을 주면 파일 자료 (lin = 파일 안 위치)"""
+    """In a picture laid out per row as M0[w] I0[w] M1[w] I1[w], turns the white blob (hard hat) connected to the topmost white pixel
+    yellow.  Does not spread below rows rows.  With buf/target it works on file data (lin = position in the file)"""
     src = IMG if buf is None else buf
     tgt = OVER if target is None else target
     bpr = 4 * w
-    W4 = 8 * w                                          # 한 줄의 점 수 (I0 + I1)
+    W4 = 8 * w                                          # pixels per row (I0 + I1)
 
     def addr(x, y):
         half, xx = divmod(x, 4 * w)
@@ -338,8 +338,8 @@ def helmet_blob(lin, w, rows, buf=None, target=None):
 
 
 def helmet_ellipse(lin, w, top_rows=4, buf=None, target=None, max_rows=99):
-    """줄마다 M0[w] I0[w] M1[w] I1[w] 인 큰 사람 프레임: 맨 위 top_rows 줄의 흰 점 폭으로 안전모의
-    둥근 윗부분(타원)을 잡고, 그 안의 흰 점만 노랗게 (아래 얼굴/목의 흰 점은 살색 그대로)"""
+    """Large man frame laid out per row as M0[w] I0[w] M1[w] I1[w]: the white pixel width of the top top_rows rows defines the
+    round top (ellipse) of the hard hat, and only white pixels inside it turn yellow (white pixels of the face/neck below stay skin color)"""
     src = IMG if buf is None else buf
     tgt = OVER if target is None else target
     bpr = 4 * w
@@ -363,7 +363,7 @@ def helmet_ellipse(lin, w, top_rows=4, buf=None, target=None, max_rows=99):
     x0, x1 = min(xs), max(xs)
     cx = (x0 + x1) / 2.0
     rx = (x1 - x0) / 2.0 + 1.0
-    ry = rx * 0.62                                      # CGA 점은 세로로 길다
+    ry = rx * 0.62                                      # CGA pixels are tall
     cy = top + ry
     for y in range(top, min(int(cy + ry) + 1, top + max_rows)):
         for x in range(W4):
@@ -378,7 +378,7 @@ def helmet_ellipse(lin, w, top_rows=4, buf=None, target=None, max_rows=99):
 
 
 def face_lips(lin, w, face_rows, buf=None, target=None):
-    """앞모습 얼굴 (맨 위 흰 점부터 face_rows 줄) 안의 자홍 점은 셔츠가 아니라 입술"""
+    """Magenta pixels inside a front-facing face (face_rows rows from the topmost white pixel) are lips, not shirt"""
     src = IMG if buf is None else buf
     tgt = OVER if target is None else target
     bpr = 4 * w
@@ -407,7 +407,7 @@ def face_lips(lin, w, face_rows, buf=None, target=None):
 
 
 def paint_range(lin, n, fn, wb=4):
-    """lin 부터 n 바이트를 폭 wb 바이트 그림으로 보고 fn(x, y, v)"""
+    """Treats n bytes from lin as a picture wb bytes wide and applies fn(x, y, v)"""
     rows = (n + wb - 1) // wb
     for y in range(rows):
         for bx in range(wb):
@@ -417,59 +417,59 @@ def paint_range(lin, n, fn, wb=4):
 
 
 def people_and_things():
-    # 타이틀 사람 (DS:D3C0..DC58, 4바이트 x 25줄, 마스크 + 0x64)
-    # 프레임(마스크 100 + 그림 100 바이트)마다 머리 꼭대기가 0~2줄로 다르다: 맨 위 흰 점 줄부터 3줄이 안전모
+    # title man (DS:D3C0..DC58, 4 bytes x 25 rows, mask + 0x64)
+    # the top of the head is at row 0~2 depending on the frame (mask 100 + picture 100 bytes): 3 rows from the topmost white pixel row are the hard hat
     for fa in range(DS + 0xD3C0, DS + 0xDC58, 200):
         vals = sprite_vals(fa + 100, 4, 25)
         top = next((y for y in range(25) if 3 in vals[y]), 0)
         paint_range(fa, 100, person_big, 4)
         paint_range(fa + 100, 100, lambda x, y, v, top=top: helmet(y - top, 3) if v == 3 and top <= y < top + 3
                     else person_big(x, y, v), 4)
-    # 로비 사람 (2703, 줄마다 M0 I0 M1 I1 6바이트씩 = 24바이트)
+    # lobby man (2703, per row M0 I0 M1 I1 of 6 bytes each = 24 bytes)
     seg = 0x2703 * 16
     paint_range(seg + 0x30, 0x2790 - 0x30, person_big, 24)
     paint_range(seg + 0x3DC0, 0x59E0 - 0x3DC0, person_big, 24)
-    # 뒷모습 ([2] 서 있기 0x30, [0] 문 고르기 0x5D0): 흰 머리 덩어리 전체가 안전모
+    # back view ([2] standing 0x30, [0] choosing a door 0x5D0): the whole white head blob is the hard hat
     for f in (0x30, 0x5D0):
         helmet_blob(seg + f, 6, 12)
-    # 옆모습 (돌기, 걷기): 위 5줄만 (그 아래 흰 점은 얼굴)
+    # side view (turning, walking): only the top 5 rows (white pixels below that are the face)
     for f in (0xB70, 0x1110, 0x16B0, 0x1C50, 0x21F0, 0x3DC0, 0x4360, 0x4900, 0x4EA0, 0x5440):
         helmet_ellipse(seg + f, 6, 4, max_rows=5)
-    # 엘리베이터 문 (2703:2790..3DC0, 16바이트 x 71줄 다섯 장)
+    # elevator doors (2703:2790..3DC0, five pictures of 16 bytes x 71 rows)
 
     def door(x, y, v):
-        # 문짝은 강철, 열린 문 안쪽 (자홍/검정 체크) 은 엘리베이터 안 벽과 같은 나무색
+        # door leaves are steel, the inside of an open door (magenta/black check) is the same wood color as the elevator's inner wall
         if v == 1:
             return mix(hexc('#c8d0d8'), hexc('#98a2ac'), (x % 32) / 31.0)
         return {0: '#4a2e1e', 3: '#e8ecf0', 2: '#6a3e28'}[v]
     paint_range(seg + 0x2790, 0x3DC0 - 0x2790, door, 16)
-    # 엘리베이터 (180C): 눌린 단추 그림 (0x4A..0xA50), 큰 사람 (..0xEE00), 층 숫자 (0xEE00..)
+    # elevator (180C): pressed button pictures (0x4A..0xA50), large man (..0xEE00), floor digits (0xEE00..)
     seg1 = 0x180C * 16
     paint_range(seg1 + 0x4A, 0xA50 - 0x4A, person_big, 4)
     if 0: paint_range(seg1 + 0x4A, 0xA50 - 0x4A, lambda x, y, v: {2: '#f8d878', 0: '#20242a', 3: '#fffaf0',
                                                            1: '#c8ced4'}[v], 4)
     paint_range(seg1 + 0xA50, 0xEE00 - 0xA50, person_big, 4)
-    # 엘리베이터 사람 안전모: 서 있는 윗몸 (180C:0040, 줄 40바이트), 팔 뻗은 윗몸 7장 (줄 60바이트)
+    # elevator man hard hat: standing upper body (180C:0040, 40 bytes per row), 7 arm-reaching upper bodies (60 bytes per row)
     helmet_blob(seg1 + 0x40, 10, 40)
     for k in range(7):
         helmet_blob(seg1 + W(2 * k, seg1), 15, 40)
     paint_range(seg1 + 0xEE00, 0xEF70 - 0xEE00, lambda x, y, v: {2: '#d04040', 0: '#20242a', 3: '#fffaf0',
                                                                 1: '#c8ced4'}[v], 3)
-    # 선수 방 강조 액자 (2CEC:0240, 12바이트 x 48줄): 금색 테
+    # players' room highlight frame (2CEC:0240, 12 bytes x 48 rows): gold rim
     seg4 = 0x2CEC * 16
     paint_range(seg4 + 0x240, 12 * 48, lambda x, y, v: {2: '#d8a848', 1: '#b8d8f0',
                                                        0: '#1c2028', 3: '#fffaf0'}[v], 12)
-    # 이어하기 메뉴 글자 그림 "Single" (2CEC:00FC, 18x8) / "Tournament" (2CEC:018C, 20x9):
-    # 메뉴판과 같은 남색 바탕에 크림색 글자
+    # resume menu text pictures "Single" (2CEC:00FC, 18x8) / "Tournament" (2CEC:018C, 20x9):
+    # cream text on the same navy background as the menu board
     board = {2: '#22304a', 1: '#22304a', 0: '#f2e6c4', 3: '#f2e6c4'}
     paint_range(seg4 + 0xFC, 18 * 8, lambda x, y, v: board[v], 18)
     paint_range(seg4 + 0x18C, 20 * 9, lambda x, y, v: board[v], 20)
     paint_range(seg4 + 0x480, 4, lambda x, y, v: {2: '#2a2018', 0: '#2a2018', 1: '#f4ecd6', 3: '#f4ecd6'}[v], 2)
     paint_range(seg4 + 0x484, 4, lambda x, y, v: '#f4ecd6', 2)
-    # 메뉴 화살표 칸 (2CEC:064C, 2x9, 자홍) -> 금색, 흰 칸 (063A) -> 크림
+    # menu arrow cell (2CEC:064C, 2x9, magenta) -> gold, white cell (063A) -> cream
     paint_range(seg4 + 0x64C, 18, lambda x, y, v: {2: '#f0b040', 0: '#1c2028', 1: '#f0b040', 3: '#fffaf0'}[v], 2)
     paint_range(seg4 + 0x63A, 18, lambda x, y, v: {3: '#e8e0cc', 0: '#1c2028', 1: '#e8e0cc', 2: '#e8e0cc'}[v], 2)
-    # 고른 숫자 (2CA1:0490 표: 자홍 바탕) -> 금색 바탕
+    # chosen digits (table 2CA1:0490: magenta background) -> gold background
     seg3 = 0x2CA1 * 16
     for d in range(10):
         a = seg3 + W(0x490 + 2 * d, seg3)
@@ -505,11 +505,11 @@ def exe_assets():
     return out
 
 
-FOVER = {}                              # 파일 이름 -> {오프셋: [네 점 RGB]}
+FOVER = {}                              # file name -> {offset: [four pixel RGB]}
 
 
 def paint_bitmap(target, off, buf, wb, rows, rules):
-    """바이트열 buf 의 off 에서 시작하는 wb x rows 그림을 art.Canvas 규칙으로 칠해 target 에"""
+    """Paints the wb x rows picture starting at off in byte string buf by art.Canvas rules into target"""
     vals = []
     for y in range(rows):
         vals += art.pixels(buf[off + y * wb:off + (y + 1) * wb])
@@ -524,15 +524,15 @@ def icon_dat():
     import scenes
     buf = open(os.path.join(ROOT, 'ICON_DAT'), 'rb').read()
     t = FOVER.setdefault('icon_dat', {})
-    base = {1: '#8a9cb8', 2: '#8a9cb8', 3: '#c8d4e4', 0: '#1c2028'}      # 모서리 그림자 체크 = 바탕
-    # 강조 아이콘: F H G E D C B A 차례, 카드 색은 밝은 주황
+    base = {1: '#8a9cb8', 2: '#8a9cb8', 3: '#c8d4e4', 0: '#1c2028'}      # edge shadow check = background
+    # highlighted icons: order F H G E D C B A, card color bright orange
     for k, name in enumerate('FHGEDCBA'):
         rules = [('map', (0, 0, 55, 65), base)] + scenes.icon_rules(0, 0, name, scenes.ICON_CARD_HI)
         paint_bitmap(t, 0x59C + k * 0x39C, buf, 14, 66, rules)
-    # 대화 상자 판 (14x66)
+    # dialog box board (14x66)
     paint_bitmap(t, 0, buf, 14, 66, [('map', (0, 0, 55, 65), {2: scenes.ICON_CARD, 1: '#e8dcc4', 3: '#fffaf0',
                                                               0: '#1c2028'})])
-    # 세로 단추 OK (16x24) / CANCEL (16x40): 고른 것은 주황, 아닌 것은 크림
+    # vertical buttons OK (16x24) / CANCEL (16x40): the chosen one orange, the other cream
     for off, rows, hi in [(0x39C, 24, True), (0x3FC, 24, False), (0x45C, 40, True), (0x4FC, 40, False)]:
         bg = '#f0a030' if hi else '#e8dcc4'
         paint_bitmap(t, off, buf, 4, rows, [('map', (0, 0, 15, rows - 1), {2: bg, 1: '#e8dcc4', 3: '#fffaf0',
@@ -540,13 +540,13 @@ def icon_dat():
 
 
 def lobby_dat():
-    """로비 사람 걷기 프레임 (lobby_dat, 58CC 에 읽어 4BA5 로 그린다): 큰 사람 색"""
+    """Lobby man walking frames (lobby_dat, read to 58CC and drawn with 4BA5): large man colors"""
     buf = open(os.path.join(ROOT, 'LOBBY_DA'), 'rb').read()
     t = FOVER.setdefault('lobby_dat', {})
     for k in range(len(buf)):
         y, x4 = divmod(k, 24)
         t[k] = [hexc(person_big(x4 * 4 + p, y, (buf[k] >> (6 - 2 * p)) & 3)) for p in range(4)]
-    # 엘리베이터에 타는 뒷모습 (1C20..2D00) 은 흰 덩어리 전체, 내리는 앞모습은 위 3줄만
+    # back view boarding the elevator (1C20..2D00): the whole white blob; front view getting off: only the top 3 rows
     for f in (0x1C20, 0x21C0, 0x2760, 0x2D00):
         helmet_blob(f, 6, 12, buf, t)
     for f in (0x0, 0x5A0, 0xB40, 0x10E0, 0x1680):
@@ -576,7 +576,7 @@ def file_assets():
 
 
 # ---------------------------------------------------------------------------
-#  장면 테마: 색이 없는 점의 네 색, 판 장면은 바닥 무늬(안/밖) 16x12 두 장
+#  Scene themes: four colors for uncolored pixels; level scenes get two 16x12 floor patterns (inside/outside)
 # ---------------------------------------------------------------------------
 def floor_tex():
     random.seed(7)
@@ -605,7 +605,7 @@ def outside_tex():
 
 
 THEMES = {
-    # 로비: 원판이 닫힌 엘리베이터 문을 직접 값(청록)으로 칠한다 -> 강철 문 색
+    # lobby: the original paints the closed elevator doors directly with a value (cyan) -> steel door color
     'lobby': [hexc(c) for c in ['#40484f', '#aab3bc', '#6a3e28', '#e8ecf0']],
     'elev': [hexc(c) for c in ['#20242a', '#b0b8c0', '#6a3e28', '#e8ecf0']],
     'level': [hexc(c) for c in ['#101018', '#5e6672', '#d860b8', '#f4f0e8']] + floor_tex() + outside_tex(),

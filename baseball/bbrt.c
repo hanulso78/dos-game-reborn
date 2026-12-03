@@ -1,15 +1,15 @@
 /* ============================================================================
- *  bbrt.c  -  옮긴 코드의 런타임: 메모리 초기화, BIOS/DOS 흉내, 포트, 폴 지점 IRQ
+ *  bbrt.c  -  runtime for the translated code: memory init, BIOS/DOS emulation, ports, poll-point IRQs
  * ----------------------------------------------------------------------------
- *  tools/emu.py 와 한 동작씩 같게 한다 (같은 키 대본이면 폴마다 레지스터와 메모리가 같다).
+ *  Behaves step for step like tools/emu.py (same key script -> same registers and memory at every poll).
  *
- *  시계:
- *   BALL  - 원판은 int 1Ch (18.2Hz) 에서 [abc4]=1 을 세우고, 대기 루프가 그것을 기다린다.
- *           옮긴 C 는 인터럽트를 아무 때나 넣을 수 없으므로 '폴 지점' (그 대기 루프) 에서만
- *           넣는다: 넣을 것이 없으면 틱이 하나 흐르고 (plat_tick: 도스판은 여기서 실제 시간을
- *           맞춘다) 타이머 IRQ 가 대기가 된다.  자판 스캔 코드가 있으면 먼저 int 9.
- *   SELECT- 가로채는 인터럽트가 없고 BIOS 시계(int 1Ah) 와 BIOS 자판(int 16h) 으로 기다린다.
- *           int 1Ah 읽기와 '키 없음' int 16h 마다 틱이 하나 흐른다 (bb_selpoll).
+ *  Clock:
+ *   BALL  - the original sets [abc4]=1 in int 1Ch (18.2Hz) and a wait loop waits for it.
+ *           The translated C cannot take interrupts at arbitrary moments, so they are injected
+ *           only at 'poll points' (that wait loop): if nothing is pending, one tick elapses (plat_tick: the
+ *           DOS build syncs to real time here) and the timer IRQ becomes pending.  A pending scan code gets int 9 first.
+ *   SELECT- hooks no interrupts; it waits on the BIOS clock (int 1Ah) and BIOS keyboard (int 16h).
+ *           Each int 1Ah read and each 'no key' int 16h advances one tick (bb_selpoll).
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,10 +47,10 @@ static int nint3da;
 static uint32_t dta;
 static uint16_t bioskeys[64];
 static int nbioskeys;
-static int sel16;            /* 바로 앞 시계 관련 부름이 키 없는 int 16h/01 였나 */
+static int sel16;            /* was the previous clock-related call a keyless int 16h/01 */
 static jmp_buf exit_jmp;
 
-/* 스캔 코드 -> 아스키 (tools/emu.py ASCII 와 같은 표) */
+/* scan code -> ASCII (same table as tools/emu.py ASCII) */
 static uint8_t ascii_of[128];
 
 static void make_ascii(void)
@@ -108,7 +108,7 @@ void bb_init(int game)
     w16(0x463, 0x3D4);
     M[0xFFFFE] = 0xFC;
     memcpy(M + 0xFFA6E, bb_romfont, 1024);
-    /* PSP, 환경, 빈 명령 꼬리 */
+    /* PSP, environment, empty command tail */
     M[PSPSEG * 16] = 0xCD;
     M[PSPSEG * 16 + 1] = 0x20;
     w16(PSPSEG * 16 + 2, MEMTOP + 1);
@@ -160,7 +160,7 @@ static void bb_exit(int code)
     longjmp(exit_jmp, 1);
 }
 
-/* ---- 잘못 ---- */
+/* ---- errors ---- */
 void bb_fault(uint32_t at, int why)
 {
     char b[120];
@@ -173,7 +173,7 @@ uint32_t bb_unknown(uint32_t key)
 {
     char b[120];
     if (CS_ == BIOSSEG) {
-        /* BIOS 자리 (F000:n*4 = "int n; iret"): 원판이 옛 처리기로 넘긴 것 (int 1Ch 사슬) */
+        /* BIOS area (F000:n*4 = "int n; iret"): the original chained to the old handler (int 1Ch chain) */
         uint16_t off = (uint16_t)(key - (uint32_t)(uint16_t)(BIOSSEG - LOADSEG) * 16), o;
         do_int(off >> 2);
         o = POP();
@@ -183,7 +183,7 @@ uint32_t bb_unknown(uint32_t key)
         return KEY(CS_, o);
     }
     if (CS_ == 0xFFFF) {
-        /* Ctrl+Alt+Del: 원판은 다시 켠다 -> 끝 */
+        /* Ctrl+Alt+Del: the original reboots -> quit */
         bb_exit(0);
     }
     sprintf(b, "baseball: jump to unknown %04X:%04X (tick %lu)", (unsigned)(CS_ - LOADSEG),
@@ -192,7 +192,7 @@ uint32_t bb_unknown(uint32_t key)
     return 0;
 }
 
-/* ---- 폴 지점 / IRQ ---- */
+/* ---- poll points / IRQ ---- */
 static int hooked(int n)
 {
     return r16(n * 4 + 2) != BIOSSEG;
@@ -230,7 +230,7 @@ int bb_poll(void)
     return 0;
 }
 
-/* SELECT: int 1Ah / 키 없는 int 16h 마다 틱 하나.  들어온 키는 BIOS 버퍼로 */
+/* SELECT: one tick per int 1Ah / keyless int 16h.  Incoming keys go to the BIOS buffer */
 static void bb_selpoll(void)
 {
     int k;
@@ -259,7 +259,7 @@ void irq_leave(void)
 {
 }
 
-/* ---- 포트 ---- */
+/* ---- ports ---- */
 void io_out(uint16_t port, uint8_t v)
 {
     switch (port) {
@@ -297,7 +297,7 @@ uint8_t io_in(uint16_t port)
     return 0xFF;
 }
 
-/* ---- BIOS 글자 (그림 모드 4): tools/emu.py gchar 와 같게 ---- */
+/* ---- BIOS text (graphics mode 4): same as tools/emu.py gchar ---- */
 static void gchar(uint8_t ch, uint8_t attr, int count, int tty)
 {
     int col = M[0x450], row = M[0x451], k, y, b;
@@ -395,7 +395,7 @@ static void int10(void)
     }
 }
 
-/* 파일 이름 (경로와 드라이브 떼고) */
+/* file name (path and drive stripped) */
 static void base_name(uint16_t s, uint16_t o, char *name)
 {
     char buf[80];
@@ -430,7 +430,7 @@ static void get_path2(uint16_t s, uint16_t o, char *out, const char *dir)
     sprintf(out, "%s%s", dir, name);
 }
 
-/* 저장 폴더 먼저, 없으면 자료 폴더 */
+/* save folder first, otherwise data folder */
 static FILE *open_read(uint16_t s, uint16_t o)
 {
     char path[300];
@@ -485,7 +485,7 @@ static void int21(void)
     case 0x1A:
         dta = LIN(DS_, DX);
         break;
-    case 0x4E: {                /* 찾기: 있으면 DTA 에 이름/크기 */
+    case 0x4E: {                /* find: if present, name/size into DTA */
         FILE *f = open_read(DS_, DX);
         if (!f) {
             AX = 2;
@@ -506,7 +506,7 @@ static void int21(void)
         }
         break;
     }
-    case 0x43:                  /* 속성 */
+    case 0x43:                  /* attributes */
         if (AL == 0) {
             FILE *f = open_read(DS_, DX);
             if (f) {
@@ -518,9 +518,9 @@ static void int21(void)
             }
         }
         break;
-    case 0x3C:                  /* 만들기 -> 저장 폴더 */
+    case 0x3C:                  /* create -> save folder */
     case 0x5B:
-    case 0x3D: {                /* 열기: 쓰기면 저장 폴더 (없으면 자료 폴더 것을 복사), 읽기면 저장 다음 자료 */
+    case 0x3D: {                /* open: for writing, save folder (copy from data folder if missing); for reading, save then data */
         char path[300];
         FILE *f = 0;
         int h = -1;
@@ -632,7 +632,7 @@ void do_int(int n)
             for (i = 0; i < nbioskeys; i++)
                 bioskeys[i] = bioskeys[i + 1];
         } else if (AH == 1 || AH == 0x11) {
-            /* 키 없음을 두 번 잇달아 물을 때부터 틱 (사이에 int 1Ah 가 있으면 그쪽이 틱) */
+            /* tick from the second consecutive 'no key' query (an int 1Ah in between ticks instead) */
             if (!nbioskeys) {
                 if (sel16)
                     bb_selpoll();

@@ -1,19 +1,19 @@
 /* ============================================================================
- *  tp.c  -  터보 파스칼 Graph / Crt / Dos / System 호환 층  (DJGPP 구현)
+ *  tp.c  -  Turbo Pascal Graph / Crt / Dos / System compatibility layer  (DJGPP implementation)
  * ----------------------------------------------------------------------------
- *  djgpp 는 32비트 보호모드(DPMI)라 16비트 BGI 드라이버(CGA.BGI)를 부를 수 없다.
- *  그래서 BGI 대신 VGA 모드 13h 프레임버퍼(0xA0000)를 직접 찍는다.
- *  원본이 쓰는 색은 CGA 4색(0..3)뿐이므로 DAC 0..3 번만 CGA 팔레트 1
- *  (검정 / 밝은 청록 / 밝은 자홍 / 흰색) 로 맞춰 두면 화면이 원본과 같다.
+ *  djgpp is 32-bit protected mode (DPMI) and cannot call the 16-bit BGI driver (CGA.BGI).
+ *  So instead of BGI, it draws straight into the VGA mode 13h framebuffer (0xA0000).
+ *  The original only uses the 4 CGA colors (0..3), so setting just DAC entries 0..3 to CGA palette 1
+ *  (black / light cyan / light magenta / white) makes the screen look like the original.
  *
- *  화면 해상도만 320x200 으로 같고 색 깊이는 8비트다.  원본 CGA 는 한 픽셀
- *  2비트지만, 게임이 색 번호 0..3 만 쓰기 때문에 보이는 결과는 동일하다.
+ *  Only the resolution (320x200) is the same; color depth is 8 bits.  The original CGA uses
+ *  2 bits per pixel, but since the game only uses color numbers 0..3 the visible result is identical.
  * ========================================================================== */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>        /* pow - 미끄러지는 소리 */
+#include <math.h>        /* pow - sliding tone */
 
 #include <time.h>         /* djgpp: uclock(), uclock_t, UCLOCKS_PER_SEC */
 #include <dos.h>
@@ -25,7 +25,7 @@
 
 #include "tp.h"
 
-#ifndef UCLOCKS_PER_SEC   /* uclock 이 없는 환경 대비 (정밀도만 떨어진다) */
+#ifndef UCLOCKS_PER_SEC   /* fallback for environments without uclock (only less precise) */
    typedef clock_t uclock_t;
 #  define uclock()        clock()
 #  define UCLOCKS_PER_SEC CLOCKS_PER_SEC
@@ -35,22 +35,22 @@
 #define SCR_H     200
 #define VGA_BASE  0xA0000UL
 
-/* ---------------------------------------------------------------- 상태 --- */
+/* ---------------------------------------------------------------- state --- */
 static int  gfx_on     = 0;
 static int  cur_color  = 3;    /* SetColor      - Line/Rectangle/OutTextXY */
 static int  fill_color = 0;    /* SetFillStyle  - Bar                      */
-static int  just_h     = 0;    /* 0 왼쪽 1 가운데 2 오른쪽 (BGI 기본 0)    */
-static int  just_v     = 2;    /* 0 아래 1 가운데 2 위     (BGI 기본 2)    */
-static int  text_size  = 1;    /* SetTextStyle 배율 (게임은 1 만 쓴다)     */
-static unsigned long font8x8 = 0;   /* ROM 8x8 글꼴의 선형 주소 */
+static int  just_h     = 0;    /* 0 left 1 center 2 right  (BGI default 0)  */
+static int  just_v     = 2;    /* 0 bottom 1 center 2 top  (BGI default 2)  */
+static int  text_size  = 1;    /* SetTextStyle scale (the game only uses 1) */
+static unsigned long font8x8 = 0;   /* linear address of the ROM 8x8 font */
 
-/* 뒤 버퍼 / 배경 페이지 (GfxOpenPages 를 부른 경우에만 쓰인다) */
-static unsigned char *page = NULL;   /* 그리기가 실제로 들어가는 곳 */
-static unsigned char *bgpg = NULL;   /* 움직이는 것이 없는 화면 */
-static int static_mode = 1;          /* 1 이면 배경 페이지에도 같이 그린다 */
+/* back buffer / background page (used only when GfxOpenPages has been called) */
+static unsigned char *page = NULL;   /* where drawing actually goes */
+static unsigned char *bgpg = NULL;   /* the screen without moving things */
+static int static_mode = 1;          /* 1 = also draw to the background page */
 #define PAGE_BYTES ((unsigned long)SCR_W * SCR_H)
 
-/* ------------------------------------------------------------ 저수준 --- */
+/* ------------------------------------------------------------ low level --- */
 static void bios_video(unsigned ax)
 {
     __dpmi_regs r;
@@ -59,7 +59,7 @@ static void bios_video(unsigned ax)
     __dpmi_int(0x10, &r);
 }
 
-/* VGA DAC 한 칸 설정 (r,g,b 는 0..63) */
+/* set one VGA DAC entry (r,g,b are 0..63) */
 static void set_dac(int idx, int r, int g, int b)
 {
     outportb(0x3C8, (unsigned char)idx);
@@ -89,7 +89,7 @@ static int px_get(int x, int y)
     return page ? page[o] : _farpeekb(_dos_ds, VGA_BASE + o);
 }
 
-/* ROM 8x8 글꼴 주소를 BIOS 에게 물어본다 (int 10h AX=1130h BH=03) */
+/* ask the BIOS for the ROM 8x8 font address (int 10h AX=1130h BH=03) */
 static void font_init(void)
 {
     __dpmi_regs r;
@@ -104,20 +104,20 @@ static void font_init(void)
 
 void InitGraph(int *driver, int *mode, const char *path)
 {
-    (void)path;                  /* BGI 드라이버 경로 - 쓸 일이 없다 */
+    (void)path;                  /* BGI driver path - not needed */
 
     bios_video(0x0013);          /* VGA 320x200x256 */
     gfx_on = 1;
 
-    /* CGA 팔레트 1 (고휘도) 을 DAC 0..3 에 얹는다 */
-    set_dac(0,  0,  0,  0);      /* 검정        */
-    set_dac(1, 21, 63, 63);      /* 밝은 청록   */
-    set_dac(2, 63, 21, 63);      /* 밝은 자홍   */
-    set_dac(3, 63, 63, 63);      /* 흰색        */
+    /* load CGA palette 1 (high intensity) into DAC 0..3 */
+    set_dac(0,  0,  0,  0);      /* black         */
+    set_dac(1, 21, 63, 63);      /* light cyan    */
+    set_dac(2, 63, 21, 63);      /* light magenta */
+    set_dac(3, 63, 63, 63);      /* white         */
 
     font_init();
 
-    cur_color  = 3;              /* BGI 기본: 최대 색 번호 */
+    cur_color  = 3;              /* BGI default: highest color number */
     fill_color = 3;
     just_h     = 0;              /* LeftText */
     just_v     = 2;              /* TopText  */
@@ -125,16 +125,16 @@ void InitGraph(int *driver, int *mode, const char *path)
     if (driver) *driver = 1;     /* CGA  */
     if (mode)   *mode   = 1;     /* CGAC1 */
 
-    /* [원본에 없던 것] 어떤 길로 끝나든(Halt, exit, 오류) 소리는 끄고 나간다 */
+    /* [Not in original] however the program exits (Halt, exit, error), silence the sound */
     atexit(SoundShutdown);
 }
 
 void CloseGraph(void)
 {
-    SoundShutdown();             /* [원본에 없던 것] 남은 소리를 모두 끈다 */
+    SoundShutdown();             /* [Not in original] silence any remaining sound */
     GfxClosePages();
     if (gfx_on) {
-        bios_video(0x0003);      /* 80x25 텍스트 모드로 복귀 */
+        bios_video(0x0003);      /* back to 80x25 text mode */
         gfx_on = 0;
     }
 }
@@ -151,14 +151,14 @@ void ClearDevice(void)
         _farpokeb(_dos_ds, VGA_BASE + i, 0);
 }
 
-/* ---------------------- 뒤 버퍼 / 배경 페이지 --------------------------- */
+/* ---------------------- back buffer / background page ------------------- */
 
 int GfxOpenPages(void)
 {
     if (page) return 1;
     page = (unsigned char *)malloc((size_t)PAGE_BYTES);
     bgpg = (unsigned char *)malloc((size_t)PAGE_BYTES);
-    if (!page || !bgpg) {                 /* 메모리가 없으면 예전처럼 직접 그린다 */
+    if (!page || !bgpg) {                 /* no memory: draw directly as before */
         free(page); free(bgpg);
         page = bgpg = NULL;
         return 0;
@@ -178,7 +178,7 @@ void GfxClosePages(void)
 int  GfxPaged(void)        { return page != NULL; }
 void GfxStatic(int on)     { static_mode = on ? 1 : 0; }
 
-/* 배경 페이지의 한 조각을 뒤 버퍼로 되살린다 (스프라이트 자국 지우기) */
+/* restore a piece of the background page into the back buffer (erases sprite trails) */
 void GfxRestoreRect(int x, int y, int w, int h)
 {
     int yy;
@@ -194,32 +194,32 @@ void GfxRestoreRect(int x, int y, int w, int h)
     }
 }
 
-/* 뒤 버퍼를 화면으로.  찢김을 줄이려고 수직 귀선 시작을 잠깐 기다린다. */
+/* back buffer to screen.  Briefly wait for the start of vertical retrace to reduce tearing. */
 void GfxFlip(void)
 {
     uclock_t limit;
     if (!page) return;
-    limit = uclock() + UCLOCKS_PER_SEC / 50;          /* 최대 20ms 만 기다린다 */
-    while ( (inportb(0x3DA) & 0x08) && uclock() < limit) ;   /* 귀선 중이면 끝나길 */
-    while (!(inportb(0x3DA) & 0x08) && uclock() < limit) ;   /* 귀선 시작까지 */
+    limit = uclock() + UCLOCKS_PER_SEC / 50;          /* wait at most 20ms */
+    while ( (inportb(0x3DA) & 0x08) && uclock() < limit) ;   /* if in retrace, wait for it to end */
+    while (!(inportb(0x3DA) & 0x08) && uclock() < limit) ;   /* until retrace starts */
     dosmemput(page, (size_t)PAGE_BYTES, VGA_BASE);
 }
 
 void SetColor(int color)                        { cur_color = color; }
 void SetFillStyle(int pattern, int color)       { (void)pattern; fill_color = color; }
-void SetLineStyle(int s, unsigned p, int t)     { (void)s; (void)p; (void)t; }  /* 실선만 쓴다 */
+void SetLineStyle(int s, unsigned p, int t)     { (void)s; (void)p; (void)t; }  /* only solid lines are used */
 void SetTextJustify(int horiz, int vert)        { just_h = horiz; just_v = vert; }
 
 void SetTextStyle(int font, int direction, int size)
 {
-    (void)font;                                 /* 기본 8x8 비트맵 글꼴만 있다 */
-    (void)direction;                            /* 가로쓰기만 쓴다 */
+    (void)font;                                 /* only the default 8x8 bitmap font exists */
+    (void)direction;                            /* only horizontal text is used */
     text_size = (size < 1) ? 1 : size;
 }
 
 void PutPixel(int x, int y, int color)          { px_put(x, y, color); }
 
-/* VGA 팔레트 한 칸 (원본 CGA 에는 없던 것 - 음영용 색을 여기에 만든다) */
+/* one VGA palette entry (not in the original CGA - shading colors are made here) */
 void SetPaletteEntry(int idx, int r, int g, int b) { set_dac(idx, r, g, b); }
 
 void Bar(int x1, int y1, int x2, int y2)
@@ -256,28 +256,28 @@ void Rectangle(int x1, int y1, int x2, int y2)
 }
 
 /* ============================================================================
-   [원본에 없던 것]  한글 글자 찍기
+   [Not in original]  Hangul text drawing
    ----------------------------------------------------------------------------
-   HSMALL.FNT  조합형 8/4/4 벌식 한글 글꼴.  글리프 360장 x 32바이트
-               (초성 8벌x20 + 중성 4벌x22 + 종성 4벌x28), 16x16 상자 안에
-               12x12 로 그려져 있다.
-   ESMALL.FNT  로마자 글꼴 256자 x 16바이트 (8x16 상자, 실제 잉크는 5x11).
+   HSMALL.FNT  Johab 8/4/4-set Hangul font.  360 glyphs x 32 bytes
+               (initial 8 sets x20 + medial 4 sets x22 + final 4 sets x28), drawn at
+               12x12 inside a 16x16 box.
+   ESMALL.FNT  Latin font, 256 chars x 16 bytes (8x16 box, actual ink 5x11).
 
-   소스의 한글 문자열은 UTF-8 그대로 두고, 여기서 UTF-8 -> 유니코드 ->
-   초성/중성/종성으로 풀어 조합형 글꼴에서 조각 세 개를 꺼내 겹쳐 찍는다.
-   그래서 소스에 조합형/완성형 코드를 박아 넣을 필요가 없다.
+   Korean strings in the source stay as UTF-8; here they are decoded UTF-8 -> Unicode ->
+   initial/medial/final jamo, and three pieces from the Johab font are overlaid.
+   So no Johab/KS completion codes need to be embedded in the source.
 
-   글자 한 줄 높이 12픽셀, 로마자 폭 6, 한글 폭 12.
+   Line height 12 pixels, Latin width 6, Hangul width 12.
    ========================================================================== */
 
 #define TXT_H      12
 #define TXT_ASC_W   6
 #define TXT_HAN_W  12
 
-static unsigned char *hfnt = NULL;     /* HSMALL.FNT 11520 바이트 */
-static unsigned char *efnt = NULL;     /* ESMALL.FNT  4096 바이트 */
+static unsigned char *hfnt = NULL;     /* HSMALL.FNT 11520 bytes */
+static unsigned char *efnt = NULL;     /* ESMALL.FNT  4096 bytes */
 
-/* 조합형 벌 고르기 표 (조합형 5비트 코드 -> 벌 안의 자리 / 벌 번호) */
+/* Johab set selection tables (Johab 5-bit code -> position within set / set number) */
 static const unsigned char T_JUNG[32] =
     {0,0,0,1,2,3,4,5,0,0,6,7,8,9,10,11,0,0,12,13,14,15,16,17,0,0,18,19,20,21,0,0};
 static const unsigned char T_JONG[32] =
@@ -288,7 +288,7 @@ static const unsigned char T_CHO_BAT[22] =
     {0,5,5,5,5,5,5,5,5,6,7,7,7,6,6,7,7,7,6,6,7,5};
 static const unsigned char T_JONG_BEOL[22] =
     {0,0,2,0,2,1,2,1,2,3,0,2,1,3,3,1,2,1,3,3,1,1};
-/* 유니코드 순서 -> 조합형 5비트 코드 */
+/* Unicode order -> Johab 5-bit code */
 static const unsigned char T_UJUNG[21] =
     {3,4,5,6,7,10,11,12,13,14,15,18,19,20,21,22,23,26,27,28,29};
 static const unsigned char T_UJONG[28] =
@@ -319,7 +319,7 @@ static unsigned hglyph_row(int idx, int r)
     return ((unsigned)g[r * 2] << 8) | g[r * 2 + 1];
 }
 
-/* 유니코드 한글 음절 하나 -> 12줄짜리 비트무늬 */
+/* one Unicode Hangul syllable -> 12-row bit pattern */
 static void han_rows(int uni, unsigned *out)
 {
     int c    = uni - 0xAC00;
@@ -340,7 +340,7 @@ static void han_rows(int uni, unsigned *out)
     }
 }
 
-/* UTF-8 한 글자 읽기.  끝이면 -1 */
+/* read one UTF-8 character.  -1 at end */
 static long utf8_next(const unsigned char **pp)
 {
     const unsigned char *p = *pp;
@@ -355,7 +355,7 @@ static long utf8_next(const unsigned char **pp)
         *pp = p + 3;
         return (long)(((c & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F));
     }
-    *pp = p + 1;                            /* 알 수 없는 바이트는 건너뛴다 */
+    *pp = p + 1;                            /* skip unknown bytes */
     return 0;
 }
 
@@ -365,8 +365,8 @@ static int cp_width(long cp)
     return TXT_ASC_W;
 }
 
-/* [원본에 없던 것] 글자를 정수배로 크게 찍는다 (첫 화면 제목용).
-   같은 글꼴을 픽셀 단위로 sc 배 늘려 찍는다.  가로/세로 맞춤도 따른다. */
+/* [Not in original] draw text enlarged by an integer factor (for the title screen).
+   The same font is drawn with each pixel scaled sc times.  Horizontal/vertical justification apply. */
 void OutTextScaled(int x, int y, const char *s, int sc)
 {
     const unsigned char *p = (const unsigned char *)s;
@@ -382,7 +382,7 @@ void OutTextScaled(int x, int y, const char *s, int sc)
     else if (just_v == 1) y -= TXT_H * sc / 2;
 
     while ((cp = utf8_next(&p)) >= 0) {
-        if (cp >= 0xAC00 && cp <= 0xD7A3) {         /* 한글 음절 */
+        if (cp >= 0xAC00 && cp <= 0xD7A3) {         /* Hangul syllable */
             unsigned g[TXT_H];
             han_rows((int)cp, g);
             for (row = 0; row < TXT_H; row++)
@@ -392,7 +392,7 @@ void OutTextScaled(int x, int y, const char *s, int sc)
                             for (sx = 0; sx < sc; sx++)
                                 px_put(x + bit * sc + sx, y + row * sc + sy, cur_color);
             x += TXT_HAN_W * sc;
-        } else {                                     /* 로마자·숫자·기호 */
+        } else {                                     /* Latin, digits, symbols */
             const unsigned char *g = efnt + (cp & 0xFF) * 16;
             for (row = 0; row < TXT_H; row++)
                 for (bit = 0; bit < 8; bit++)
@@ -416,14 +416,14 @@ int TextWidth(const char *s)
     return w;
 }
 
-/* BGI 텍스트는 배경을 지우지 않고 켜진 점만 찍는다 */
+/* BGI text does not clear the background; only set pixels are drawn */
 void OutTextXY(int x, int y, const char *s)
 {
     const unsigned char *p = (const unsigned char *)s;
     long cp;
     int  row, bit, sx, sy;
 
-    if (!hfnt || !efnt) {                   /* 글꼴 파일이 없으면 예전 ROM 글꼴 */
+    if (!hfnt || !efnt) {                   /* no font files: old ROM font */
         int n  = (int)strlen(s);
         int cw = 8 * text_size, chh = 8 * text_size;
         int i;
@@ -451,7 +451,7 @@ void OutTextXY(int x, int y, const char *s)
     else if (just_v == 1) y -= TXT_H / 2;
 
     while ((cp = utf8_next(&p)) >= 0) {
-        if (cp >= 0xAC00 && cp <= 0xD7A3) {         /* 한글 음절 */
+        if (cp >= 0xAC00 && cp <= 0xD7A3) {         /* Hangul syllable */
             unsigned g[TXT_H];
             han_rows((int)cp, g);
             for (row = 0; row < TXT_H; row++)
@@ -459,7 +459,7 @@ void OutTextXY(int x, int y, const char *s)
                     if (g[row] & (0x8000u >> bit))
                         px_put(x + bit, y + row, cur_color);
             x += TXT_HAN_W;
-        } else {                                     /* 로마자·숫자·기호 */
+        } else {                                     /* Latin, digits, symbols */
             const unsigned char *g = efnt + (cp & 0xFF) * 16;
             for (row = 0; row < TXT_H; row++)
                 for (bit = 0; bit < 8; bit++)
@@ -470,10 +470,10 @@ void OutTextXY(int x, int y, const char *s)
     }
 }
 
-/* ---- 이미지 버퍼 --------------------------------------------------------
-   BGI 와 같은 모양으로 담는다:  워드 (폭-1), 워드 (높이-1), 그 뒤 픽셀.
-   원본 CGA BGI 는 픽셀을 2비트로 눌러 담지만, 여기서는 게임이 버퍼 속을
-   들여다보지 않으므로 한 픽셀 1바이트로 둔다(크기만 ImageSize 와 맞으면 된다). */
+/* ---- image buffer ------------------------------------------------------
+   Stored in the same layout as BGI:  word (width-1), word (height-1), then pixels.
+   The original CGA BGI packs pixels into 2 bits, but since the game never looks inside
+   the buffer, here it is one byte per pixel (only the size has to match ImageSize). */
 
 static void put_w(unsigned char *p, int i, unsigned v)
 {
@@ -514,7 +514,7 @@ void PutImage(int x, int y, void *buf, int mode)
     for (dy = 0; dy < h; dy++) {
         for (dx = 0; dx < w; dx++) {
             int c = p[i++];
-            if (mode == 2) {                     /* TransPut: 색 0 은 비침 */
+            if (mode == 2) {                     /* TransPut: color 0 is transparent */
                 if (c) px_put(x + dx, y + dy, c);
                 continue;
             }
@@ -527,26 +527,26 @@ void PutImage(int x, int y, void *buf, int mode)
 
 /* ================================ Crt ==================================== */
 
-/* ---- 소리 ---------------------------------------------------------------
-   원본은 PC 스피커에 사각파를 그냥 켰다 껐다 한다.  음과 음 사이에 틈이 없어
-   한 덩어리로 뭉쳐 들리고, 시작과 끝이 뚝 끊겨 딸깍거린다.  그래서 딱딱하다.
+/* ---- sound --------------------------------------------------------------
+   The original simply switches a square wave on and off on the PC speaker.  With no gap
+   between notes they blur together, and abrupt starts and ends click.  So it sounds harsh.
 
-   PC 스피커는 켜짐/꺼짐 두 단계뿐이지만, 게이트(포트 61h 의 1번 비트)를
-   귀에 안 들릴 만큼 빠르게 여닫으면 "켜져 있는 시간의 비율"로 음량을
-   흉내낼 수 있다.  이걸 써서 다음 네 가지를 넣었다.
+   The PC speaker has only on/off, but by opening and closing the gate (bit 1 of port 61h)
+   faster than the ear can hear, volume can be imitated by the "fraction of time it is on".
+   Using this, the following four were added.
 
-     - 음이 바뀔 때 아주 짧은 쉼(4ms) : 음이 또렷하게 끊긴다
-     - 음 시작에 4ms 짧은 글라이드    : 딸깍임이 사라진다
-     - 기다리는 동안 음량을 서서히 줄임(감쇠) : 사각파의 날카로움이 죽는다
-     - 긴 음에는 아주 옅은 비브라토   : 밋밋함이 줄어든다
+     - a very short rest (4ms) when the note changes : notes are cleanly separated
+     - a short 4ms glide at note start               : removes the click
+     - gradually lower volume while waiting (decay)  : softens the square wave's edge
+     - a very faint vibrato on long notes            : less flat
 
-   지금은 SOFT_SOUND 0 - 원본과 똑같이 사각파를 그냥 켰다 끈다.
-   부드러운 소리를 다시 쓰고 싶으면 1 로 바꾸면 된다. */
+   Currently SOFT_SOUND is 0 - just switch the square wave on and off, exactly like the original.
+   To use the softer sound again, change it to 1. */
 
 #define SOFT_SOUND 0
-#define PWM_TICKS  (UCLOCKS_PER_SEC / 3000)     /* 약 3kHz 로 음량 조절 */
+#define PWM_TICKS  (UCLOCKS_PER_SEC / 3000)     /* volume control at about 3kHz */
 
-static int      spk_on = 0;                     /* 지금 소리가 나는 중인가 */
+static int      spk_on = 0;                     /* is a sound playing now */
 static int      spk_hz = 0;
 static uclock_t spk_t0 = 0;
 
@@ -555,12 +555,12 @@ static void pit_freq(int hz)
     unsigned div;
     if (hz < 19) hz = 19;
     div = (unsigned)(1193180L / hz);
-    outportb(0x43, 0xB6);                       /* 채널2, 모드3, 16비트 */
+    outportb(0x43, 0xB6);                       /* channel 2, mode 3, 16-bit */
     outportb(0x42, (unsigned char)(div & 0xFF));
     outportb(0x42, (unsigned char)(div >> 8));
 }
 
-static void spk_enable(int on)                  /* 타이머 게이트 + 소리 */
+static void spk_enable(int on)                  /* timer gate + sound */
 {
     unsigned char v = inportb(0x61);
     if (on) v |= 0x03; else v = (unsigned char)(v & ~0x03);
@@ -568,31 +568,31 @@ static void spk_enable(int on)                  /* 타이머 게이트 + 소리 
 }
 
 #if SOFT_SOUND
-static void spk_gate(int on)                    /* 타이머는 두고 소리만 여닫기 */
+static void spk_gate(int on)                    /* leave the timer, only gate the sound */
 {
     unsigned char v = inportb(0x61);
     if (on) v |= 0x02; else v = (unsigned char)(v & ~0x02);
     outportb(0x61, v);
 }
 
-static void spin_us(long us)                    /* 아주 짧은 대기 */
+static void spin_us(long us)                    /* very short wait */
 {
     uclock_t until = uclock() + (uclock_t)us * (UCLOCKS_PER_SEC / 1000) / 1000;
     while (uclock() < until)
         ;
 }
 
-/* 음이 시작되고 ms 밀리초 지났을 때의 음량 (0..64) */
+/* volume (0..64) ms milliseconds after a note starts */
 static int env_duty(long ms)
 {
-    if (ms < 3)   return 20 + (int)(ms * 15);   /* 3ms 페이드인 */
-    if (ms < 45)  return 64;                    /* 유지 */
-    if (ms < 260) return 64 - (int)((ms - 45) * 30 / 215);   /* 감쇠 */
+    if (ms < 3)   return 20 + (int)(ms * 15);   /* 3ms fade-in */
+    if (ms < 45)  return 64;                    /* sustain */
+    if (ms < 260) return 64 - (int)((ms - 45) * 30 / 215);   /* decay */
     return 34;
 }
 #endif  /* SOFT_SOUND */
 
-/* [원본에 없던 것] 소리 끄기 스위치.  꺼 두면 Sound() 가 아무 일도 안 한다. */
+/* [Not in original] sound off switch.  When off, Sound() does nothing. */
 static int snd_on = 1;
 void VgmStop(void);
 void SetSoundOn(int on) { snd_on = on ? 1 : 0;
@@ -606,14 +606,14 @@ static void snd_raw_on(int hz)
     if (hz <= 18) { snd_raw_off(); return; }
 
 #if SOFT_SOUND
-    if (spk_on) {                               /* 앞 음과 붙지 않게 짧은 쉼 */
+    if (spk_on) {                               /* short rest so it doesn't join the previous note */
         spk_gate(0);
         spin_us(4000);
     }
-    pit_freq(hz - hz / 40);                     /* 2.5% 아래에서 시작해서 */
+    pit_freq(hz - hz / 40);                     /* start 2.5% below and */
     spk_enable(1);
     spin_us(2000);
-    pit_freq(hz - hz / 100);                    /* 미끄러져 올라온다 */
+    pit_freq(hz - hz / 100);                    /* slide up */
     spin_us(2000);
 #endif
 
@@ -627,7 +627,7 @@ static void snd_raw_on(int hz)
 static void snd_raw_off(void)
 {
 #if SOFT_SOUND
-    if (spk_on) {                               /* 끝을 뚝 끊지 않고 닫는다 */
+    if (spk_on) {                               /* close without cutting the end abruptly */
         int i;
         for (i = 7; i >= 0; i--) {
             spk_gate(1); spin_us(50L * i);
@@ -639,10 +639,10 @@ static void snd_raw_off(void)
     spk_on = 0;
 }
 
-/* [원본에 없던 것] 미끄러져 내려가는 소리 - 너구리가 떨어질 때 "삐이익~"
-   PC 스피커의 음높이를 한 프레임마다 조금씩 낮춰 이어 붙인다.  가락(jingle)
-   처럼 게임을 멈추지 않고, FrameSync 가 부를 때마다 이어 간다.
-   사람 귀는 음높이를 로그로 느끼므로 주파수를 지수로 내려야 고르게 들린다. */
+/* [Not in original] a downward sliding tone - the "wheee~" when the raccoon falls.
+   Lowers the PC speaker pitch a little each frame and chains it together.  Like the
+   jingle it does not stall the game; it continues each time FrameSync is called.
+   The ear perceives pitch logarithmically, so frequency must fall exponentially to sound even. */
 static int      sl_on = 0;
 static int      sl_hz0, sl_hz1, sl_last;
 static uclock_t sl_t0, sl_t1;
@@ -657,8 +657,8 @@ static void slide_poll(void)
     r = (double)(now - sl_t0) / (double)(sl_t1 - sl_t0);
     {
         int hz = (int)(sl_hz0 * pow((double)sl_hz1 / (double)sl_hz0, r));
-        /* 1/50 이상 달라졌을 때만 다시 맞춘다.  귀로는 이어지는 소리로
-           들리면서, 타이머를 쓸데없이 몇 천 번씩 다시 쓰지 않는다. */
+        /* Retune only when it changed by 1/50 or more.  It still sounds continuous
+           to the ear, without needlessly rewriting the timer thousands of times. */
         if (sl_last <= 0 || hz * 50 < sl_last * 49 || hz * 49 > sl_last * 50) {
             sl_last = hz;
             snd_raw_on(hz);
@@ -681,7 +681,7 @@ void SoundSlide(int hz_from, int hz_to, int ms)
 void SoundSlideStop(void) { if (sl_on) { sl_on = 0; snd_raw_off(); } }
 int  SoundSlideBusy(void) { return sl_on; }
 
-/* [원본에 없던 것] 게임을 멈추지 않는 짧은 가락 -------------------------- */
+/* [Not in original] short jingle that does not stall the game ---------------- */
 #define JINGLE_MAX 16
 static int      jg_hz[JINGLE_MAX];
 static int      jg_n = 0, jg_i = -1, jg_step = 0;
@@ -719,7 +719,7 @@ void SoundJingleStop(void)
 
 int SoundJingleBusy(void) { return jg_i >= 0; }
 
-/* 가락이 흐르는 동안에는 걸음 소리 같은 것이 끼어들지 않게 한다 */
+/* while a jingle plays, keep things like footstep sounds from cutting in */
 void Sound(int hz)
 {
     if (!snd_on || jg_i >= 0 || sl_on) return;
@@ -732,31 +732,31 @@ void NoSound(void)
     snd_raw_off();
 }
 
-/* [원본에 없던 것] 애드립(OPL2 / YM3812) VGM 재생 -------------------------
-   BB00.VGM 같은 VGM 파일은 "몇 번째 샘플에 어느 레지스터에 무엇을 써라" 를
-   적어 둔 기록이다.  OPL2 는 포트 0x388(주소) / 0x389(자료) 두 칸이라
-   그대로 써 주기만 하면 애드립·사운드블래스터·도스박스에서 소리가 난다.
-   게임을 멈추지 않는다 - 짧은 가락(jingle)과 같이 FrameSync 가 부를 때마다
-   때가 된 명령만 처리한다. */
+/* [Not in original] AdLib (OPL2 / YM3812) VGM playback -----------------------
+   A VGM file such as BB00.VGM is a log of "at sample N, write this to that register".
+   The OPL2 has two ports, 0x388 (address) / 0x389 (data), so just writing it
+   out as-is produces sound on AdLib, Sound Blaster and DOSBox.
+   Does not stall the game - like the short jingle, each time FrameSync is called
+   only the commands that are due are processed. */
 #define OPL_ADDR 0x388
 #define OPL_DATA 0x389
 
-/* ---- SOUND.DAT : 곡을 한 파일에 묶어 둔 것 --------------------------------
-   낱개 BB0n.VGM 파일 일곱 개를 들고 다니는 대신, 앞에 목록(이름/위치/길이)을
-   붙여 한 덩어리로 이어 붙인 것이다.  VGM 자체는 손대지 않고 그대로 들어
-   있으므로, 나중에 곡 하나만 갈아 끼우고 다시 묶으면 된다.
-       0..7    "BBSND10"           (표시, 마지막 바이트는 0)
-       8..9    곡 수                (2바이트, 낮은 자리 먼저)
-       10..    곡 하나마다 20바이트  이름 12 / 시작 위치 4 / 길이 4
-       그 뒤   VGM 자료들
-   tools/mksnd.py 가 만든다. */
+/* ---- SOUND.DAT : all songs bundled in one file ---------------------------
+   Instead of carrying seven separate BB0n.VGM files, a table (name/offset/length)
+   is prepended and they are concatenated into one blob.  The VGMs themselves are stored
+   untouched, so later you can swap in a single song and rebundle.
+       0..7    "BBSND10"           (signature, last byte is 0)
+       8..9    song count           (2 bytes, little-endian)
+       10..    20 bytes per song    name 12 / offset 4 / length 4
+       then    the VGM data
+   Built by tools/mksnd.py. */
 #define SND_DAT   "SOUND.DAT"
 #define SND_MAGIC "BBSND10"
 #define SND_MAX   24
 
 typedef struct { char name[13]; unsigned long off, len; } snd_ent;
 static snd_ent snd_toc[SND_MAX];
-static int     snd_toc_n = -1;           /* -1 아직 안 읽음 / 0 없다 */
+static int     snd_toc_n = -1;           /* -1 not read yet / 0 none */
 
 static int snd_ieq(const char *a, const char *b)
 {
@@ -800,7 +800,7 @@ static void snd_toc_load(void)
     snd_toc_n = n;
 }
 
-/* 묶음에서 곡 하나를 통째로 읽어 온다.  못 찾으면 0 */
+/* read one whole song from the bundle.  0 if not found */
 static unsigned char *snd_load(const char *name, long *len)
 {
     FILE *f;
@@ -826,13 +826,13 @@ static unsigned char *snd_load(const char *name, long *len)
 
 static unsigned char *vgm_buf = 0;
 static long      vgm_len = 0, vgm_pos = 0, vgm_loop = 0;
-static char      vgm_name[16] = "";      /* 지금 올려 둔 곡 */
+static char      vgm_name[16] = "";      /* song currently loaded */
 static uclock_t  vgm_next = 0;
 static int       vgm_on = 0;
-static int       opl_found = -1;         /* -1 아직 안 봄 / 0 없다 / 1 있다 */
+static int       opl_found = -1;         /* -1 not checked yet / 0 absent / 1 present */
 
-/* OPL2 는 레지스터를 쓴 뒤 조금 쉬어야 한다 (주소 3.3us / 자료 23us).
-   상태 포트를 몇 번 읽는 것이 예부터 쓰던 방법이다 - 기계가 빨라도 맞는다. */
+/* OPL2 needs a short pause after a register write (address 3.3us / data 23us).
+   Reading the status port several times is the traditional method - it holds even on fast machines. */
 static void opl_wait(int n) { int i; for (i = 0; i < n; i++) (void)inportb(OPL_ADDR); }
 
 static void opl_write(int reg, int val)
@@ -843,17 +843,17 @@ static void opl_write(int reg, int val)
     opl_wait(35);
 }
 
-/* 애드립이 있나 - 타이머1 을 돌려 상태 비트가 바뀌는지 본다 */
+/* is there an AdLib - run timer 1 and see whether the status bits change */
 static int opl_detect(void)
 {
     unsigned char s1, s2;
     int i;
-    opl_write(4, 0x60);                  /* 타이머 둘 다 리셋 */
-    opl_write(4, 0x80);                  /* IRQ 리셋 */
+    opl_write(4, 0x60);                  /* reset both timers */
+    opl_write(4, 0x80);                  /* reset IRQ */
     s1 = inportb(OPL_ADDR);
-    opl_write(2, 0xFF);                  /* 타이머1 에 0xFF */
-    opl_write(4, 0x21);                  /* 타이머1 시작 */
-    for (i = 0; i < 400; i++) (void)inportb(OPL_ADDR);   /* 80us 넘게 */
+    opl_write(2, 0xFF);                  /* 0xFF into timer 1 */
+    opl_write(4, 0x21);                  /* start timer 1 */
+    for (i = 0; i < 400; i++) (void)inportb(OPL_ADDR);   /* over 80us */
     s2 = inportb(OPL_ADDR);
     opl_write(4, 0x60);
     opl_write(4, 0x80);
@@ -863,26 +863,26 @@ static int opl_detect(void)
 static void opl_silence(void)
 {
     int i;
-    for (i = 0xB0; i <= 0xB8; i++) opl_write(i, 0x00);   /* 키 오프 */
-    for (i = 0x40; i <= 0x55; i++) opl_write(i, 0x3F);   /* 음량 최소 */
+    for (i = 0xB0; i <= 0xB8; i++) opl_write(i, 0x00);   /* key off */
+    for (i = 0x40; i <= 0x55; i++) opl_write(i, 0x3F);   /* minimum volume */
     opl_write(0xBD, 0x00);
 }
 
-/* 칩을 처음 켠 상태로 되돌린다.  키 오프만 해서는 소리의 꼬리(릴리스)가
-   남고, 프로그램이 끝난 뒤에도 그 음이 계속 울린다.  레지스터를 전부 0 으로
-   써 주면 포락선이 통째로 꺼져 완전히 조용해진다. */
+/* Return the chip to its power-on state.  Key-off alone leaves the release tail,
+   and that note keeps ringing even after the program ends.  Writing 0 to every
+   register shuts the envelopes off entirely and makes it fully silent. */
 static void opl_reset(void)
 {
     int i;
-    for (i = 0xB0; i <= 0xB8; i++) opl_write(i, 0x00);   /* 먼저 키 오프 */
-    opl_write(0xBD, 0x00);                               /* 리듬부 끄기 */
-    for (i = 0x60; i <= 0x75; i++) opl_write(i, 0xFF);   /* 감쇠를 가장 빠르게 */
-    for (i = 0x80; i <= 0x95; i++) opl_write(i, 0xFF);   /* 릴리스도 가장 빠르게 */
-    for (i = 0x40; i <= 0x55; i++) opl_write(i, 0x3F);   /* 음량 최소 */
-    for (i = 0x01; i <= 0xF5; i++) opl_write(i, 0x00);   /* 나머지 전부 0 */
+    for (i = 0xB0; i <= 0xB8; i++) opl_write(i, 0x00);   /* key off first */
+    opl_write(0xBD, 0x00);                               /* rhythm section off */
+    for (i = 0x60; i <= 0x75; i++) opl_write(i, 0xFF);   /* fastest decay */
+    for (i = 0x80; i <= 0x95; i++) opl_write(i, 0xFF);   /* fastest release too */
+    for (i = 0x40; i <= 0x55; i++) opl_write(i, 0x3F);   /* minimum volume */
+    for (i = 0x01; i <= 0xF5; i++) opl_write(i, 0x00);   /* everything else 0 */
 }
 
-/* 프로그램이 끝날 때 - PC 스피커와 OPL 을 모두 조용하게 */
+/* at program exit - silence both the PC speaker and the OPL */
 void SoundShutdown(void)
 {
     jg_i = -1;
@@ -892,7 +892,7 @@ void SoundShutdown(void)
     if (opl_found == 1) opl_reset();
 }
 
-static uclock_t vgm_smp(long n)          /* 44100Hz 샘플 수 -> uclock */
+static uclock_t vgm_smp(long n)          /* 44100Hz sample count -> uclock */
 {
     return (uclock_t)((double)n * (double)UCLOCKS_PER_SEC / 44100.0);
 }
@@ -907,7 +907,7 @@ void VgmStop(void)
 
 int VgmBusy(void) { return vgm_on; }
 
-/* 지금 울리고 있는 곡이 이 파일인가 */
+/* is the song currently playing this file */
 int VgmIsPlaying(const char *fname)
 {
     return vgm_on && strncmp(vgm_name, fname, sizeof vgm_name - 1) == 0;
@@ -921,21 +921,21 @@ int VgmPlay(const char *fname)
     VgmStop();
     if (!snd_on) return 0;
     if (opl_found < 0) opl_found = opl_detect();
-    if (!opl_found) return 0;                       /* 애드립이 없다 */
+    if (!opl_found) return 0;                       /* no AdLib */
 
-    /* 다른 곡이면 다시 읽는다 (첫 화면 BB00 <-> 게임 BB01) */
+    /* reload if it is a different song (title BB00 <-> game BB01) */
     if (vgm_buf && strncmp(vgm_name, fname, sizeof vgm_name - 1) != 0) {
         free(vgm_buf); vgm_buf = 0;
     }
     if (!vgm_buf) {
-        /* [원본과 다름] 곡은 SOUND.DAT 묶음 안에 들어 있다 */
+        /* [Differs from original] the songs live in the SOUND.DAT bundle */
         vgm_buf = snd_load(fname, &vgm_len);
         if (!vgm_buf) return 0;
         strncpy(vgm_name, fname, sizeof vgm_name - 1);
         vgm_name[sizeof vgm_name - 1] = 0;
     }
 
-    /* 0x1C 에 적힌 되풀이 시작 위치 (0 이면 한 번만 울리고 끝난다) */
+    /* loop start offset stored at 0x1C (0 = play once and stop) */
     {
         unsigned long lp = (unsigned long)vgm_buf[0x1C]
                          | ((unsigned long)vgm_buf[0x1D] << 8)
@@ -945,15 +945,15 @@ int VgmPlay(const char *fname)
         if (vgm_loop >= vgm_len) vgm_loop = 0;
     }
 
-    /* 1.50 판부터는 0x34 에 자료 시작 위치가 상대값으로 적혀 있다 */
+    /* from version 1.50 on, 0x34 holds the data start offset as a relative value */
     off = (unsigned long)vgm_buf[0x34] | ((unsigned long)vgm_buf[0x35] << 8)
         | ((unsigned long)vgm_buf[0x36] << 16) | ((unsigned long)vgm_buf[0x37] << 24);
     vgm_pos = off ? (long)(0x34 + off) : 0x40;
     if (vgm_pos >= vgm_len) return 0;
 
-    /* 칩을 깨끗이 해 두고 시작한다 */
+    /* start with a clean chip */
     for (i = 0x20; i <= 0xF5; i++) opl_write(i, 0x00);
-    opl_write(1, 0x20);                             /* 웨이브폼 쓰기 허용 */
+    opl_write(1, 0x20);                             /* enable waveform select */
     opl_silence();
 
     vgm_next = uclock();
@@ -967,7 +967,7 @@ static void vgm_poll(void)
     if (!vgm_on) return;
 
     now = uclock();
-    /* 한참 밀렸으면(다른 화면에 갔다 왔다든지) 지금 시각으로 맞춘다 */
+    /* if far behind (e.g. after visiting another screen), resync to the current time */
     if (now > vgm_next + UCLOCKS_PER_SEC / 4) vgm_next = now;
 
     while (vgm_on && now >= vgm_next) {
@@ -977,52 +977,52 @@ static void vgm_poll(void)
             vgm_pos = vgm_loop;
         }
         c = vgm_buf[vgm_pos];
-        if (c == 0x5A) {                            /* OPL2 포트0 레지스터 쓰기 */
+        if (c == 0x5A) {                            /* OPL2 port 0 register write */
             opl_write(vgm_buf[vgm_pos + 1], vgm_buf[vgm_pos + 2]);
             vgm_pos += 3;
-        } else if (c == 0x61) {                     /* n 샘플 쉬기 */
+        } else if (c == 0x61) {                     /* wait n samples */
             long w = (long)vgm_buf[vgm_pos + 1] | ((long)vgm_buf[vgm_pos + 2] << 8);
             vgm_pos += 3;
             vgm_next += vgm_smp(w);
-        } else if (c == 0x62) { vgm_pos++; vgm_next += vgm_smp(735); }   /* 1/60초 */
-        else if (c == 0x63) { vgm_pos++; vgm_next += vgm_smp(882); }     /* 1/50초 */
+        } else if (c == 0x62) { vgm_pos++; vgm_next += vgm_smp(735); }   /* 1/60 s */
+        else if (c == 0x63) { vgm_pos++; vgm_next += vgm_smp(882); }     /* 1/50 s */
         else if (c >= 0x70 && c <= 0x7F) { vgm_pos++; vgm_next += vgm_smp((c & 15) + 1); }
         else if (c >= 0x80 && c <= 0x8F) { vgm_pos++; vgm_next += vgm_smp(c & 15); }
-        else if (c == 0x66) {                       /* 끝 - 되풀이할 데가 있으면 돌아간다 */
+        else if (c == 0x66) {                       /* end - loop back if there is a loop point */
             if (!vgm_loop) { VgmStop(); return; }
             vgm_pos = vgm_loop;
         }
-        else if (c == 0x4F || c == 0x50) vgm_pos += 2;          /* 다른 칩 - 건너뛴다 */
+        else if (c == 0x4F || c == 0x50) vgm_pos += 2;          /* other chip - skip */
         else if (c >= 0x51 && c <= 0x5F) vgm_pos += 3;
         else if (c >= 0x30 && c <= 0x3F) vgm_pos += 2;
         else if (c >= 0xA0 && c <= 0xBF) vgm_pos += 3;
         else if (c >= 0xC0 && c <= 0xDF) vgm_pos += 4;
         else if (c >= 0xE0) vgm_pos += 5;
-        else vgm_pos++;                                          /* 모르는 것 */
+        else vgm_pos++;                                          /* unknown */
         now = uclock();
     }
 }
 
-static void ts_poll(void);              /* 시험 모드 (아래) */
+static void ts_poll(void);              /* test mode (below) */
 
-/* ------------------------------------------------------- 가상 시계 ------ */
+/* ------------------------------------------------------- virtual clock -- */
 static uclock_t clk_base = 0;
 
-static long vclock_cs(void)      /* 1/100 초 단위 경과 시각 */
+static long vclock_cs(void)      /* elapsed time in 1/100 s */
 {
     return (long)((uclock() - clk_base) / (UCLOCKS_PER_SEC / 100));
 }
 
-/* 시각이 until 이 될 때까지 기다린다.  1ms 넘게 남았으면 DPMI 호스트에게
-   시간을 양보해 CPU 를 100% 물고 있지 않도록 한다. */
+/* Wait until the time reaches until.  If more than 1ms remains, yield time to the
+   DPMI host so the CPU is not held at 100%. */
 static void wait_until(uclock_t until)
 {
     uclock_t now;
 
 #if SOFT_SOUND
     if (spk_on) {
-        /* 소리가 나는 동안에는 게이트를 빠르게 여닫아 음량 곡선을 만든다.
-           (여기서는 CPU 를 양보하지 않는다 - 양보하면 곡선이 끊긴다) */
+        /* While sound plays, gate it rapidly to shape the volume curve.
+           (No CPU yield here - yielding would break the curve) */
         long lastvib = -1;
         while ((now = uclock()) < until) {
             long ms   = (long)((now - spk_t0) / (UCLOCKS_PER_SEC / 1000));
@@ -1031,9 +1031,9 @@ static void wait_until(uclock_t until)
 
             spk_gate(ph * 64 < (long)duty * PWM_TICKS);
 
-            if (ms > 90) {                      /* 긴 음에만 옅은 비브라토 */
+            if (ms > 90) {                      /* faint vibrato only on long notes */
                 static const int vib[4] = { 0, 1, 0, -1 };
-                long v = (ms / 28) & 3;         /* 약 9Hz */
+                long v = (ms / 28) & 3;         /* about 9Hz */
                 if (v != lastvib) {
                     pit_freq(spk_hz + spk_hz * vib[v] / 200);
                     lastvib = v;
@@ -1046,19 +1046,19 @@ static void wait_until(uclock_t until)
 #endif
 
     while ((now = uclock()) < until) {
-        ts_poll();                      /* [원본에 없던 것] 시험 모드 */
-        jingle_poll();                  /* [원본에 없던 것] 가락을 이어 간다 */
-        slide_poll();                   /* [원본에 없던 것] 미끄러지는 소리 */
-        vgm_poll();                     /* [원본에 없던 것] 애드립 곡을 이어 간다 */
+        ts_poll();                      /* [Not in original] test mode */
+        jingle_poll();                  /* [Not in original] continue the jingle */
+        slide_poll();                   /* [Not in original] sliding tone */
+        vgm_poll();                     /* [Not in original] continue the AdLib song */
         if (until - now > UCLOCKS_PER_SEC / 1000)
             __dpmi_yield();
     }
 }
 
-/* 원본(터보 파스칼)의 Delay 는 프로그램 시작 때 잰 빈 루프 횟수로 기다렸다.
-   그래서 빠른 기계에서는 사실상 0 이 되어 게임이 눈 깜짝할 사이에 지나간다.
-   여기서는 PIT 를 읽는 uclock() 으로 실제 시간을 재므로 기계가 아무리 빨라도
-   똑같은 시간을 기다린다. */
+/* The original (Turbo Pascal) Delay waited using an empty-loop count measured at startup.
+   So on fast machines it is effectively 0 and the game flies by in a blink.
+   Here real time is measured with uclock(), which reads the PIT, so the wait is the
+   same no matter how fast the machine is. */
 void Delay(int ms)
 {
     uclock_t until;
@@ -1067,46 +1067,46 @@ void Delay(int ms)
     wait_until(until);
 }
 
-/* 한 프레임의 최소 길이를 보장한다.  게임 루프가 이걸 부르면 기계 속도와
-   상관없이 초당 fps 번으로 돌아간다(원본은 그냥 최대 속도로 돌았다). */
+/* Guarantee a minimum frame length.  When the game loop calls this it runs fps times
+   per second regardless of machine speed (the original just ran at full speed). */
 void FrameSync(int fps)
 {
     static uclock_t next = 0;
     uclock_t step = UCLOCKS_PER_SEC / (fps > 0 ? fps : 70);
     uclock_t now;
 
-    ts_poll();                          /* [원본에 없던 것] 시험 모드 */
-    jingle_poll();                      /* [원본에 없던 것] 가락을 이어 간다 */
-    slide_poll();                       /* [원본에 없던 것] 미끄러지는 소리 */
-    vgm_poll();                         /* [원본에 없던 것] 애드립 곡을 이어 간다 */
+    ts_poll();                          /* [Not in original] test mode */
+    jingle_poll();                      /* [Not in original] continue the jingle */
+    slide_poll();                       /* [Not in original] sliding tone */
+    vgm_poll();                         /* [Not in original] continue the AdLib song */
     now = uclock();
 
-    if (next == 0 || now > next + step * 4)   /* 처음이거나 너무 밀렸으면 다시 맞춘다 */
+    if (next == 0 || now > next + step * 4)   /* first time, or too far behind: resync */
         next = now;
 
     wait_until(next);
     next += step;
 }
 
-/* 프로그램 시작 후 지난 밀리초 */
+/* milliseconds since program start */
 long TicksMs(void)
 {
     return (long)(uclock() / (UCLOCKS_PER_SEC / 1000));
 }
 
-/* ------------------------------------------------- 시험 모드 (BBTEST) ---
-   [원본에 없던 것] 환경변수 BBTEST 에 대본 파일 이름을 주면, 대본에 적힌
-   시각(프로그램 시작 후 밀리초)에 키를 넣고, 화면을 BMP 로 저장하고, 끝낸다.
-   DOSBox 를 창 없이 돌려 화면을 찍을 때 쓴다 (tools/dosshot.py).
+/* ------------------------------------------------- test mode (BBTEST) ---
+   [Not in original] If the BBTEST environment variable names a script file, then at the
+   times in the script (ms since program start) it feeds keys, saves the screen as BMP, and exits.
+   Used to capture screens running DOSBox without a window (tools/dosshot.py).
 
-       <ms> key <글자 또는 0x16진수>     0x100 이상이면 확장키 (0x148 = 위)
-       <ms> shot <이름>                  <이름>.BMP (8글자까지)
+       <ms> key <char or 0x-hex>         0x100 or above is an extended key (0x148 = up)
+       <ms> shot <name>                  <name>.BMP (up to 8 chars)
        <ms> quit
 */
 #define TS_MAX 64
 static struct { long ms; int op; int arg; char name[9]; } ts_cmd[TS_MAX];
 static int ts_n = 0, ts_i = 0, ts_loaded = 0;
-static int ts_key = -1;                     /* 넣을 차례가 된 키 */
+static int ts_key = -1;                     /* key due to be fed */
 
 static void ts_load(void)
 {
@@ -1136,7 +1136,7 @@ static void ts_load(void)
     fclose(f);
 }
 
-static void ts_shot(const char *name)       /* 지금 화면을 8비트 BMP 로 */
+static void ts_shot(const char *name)       /* current screen as an 8-bit BMP */
 {
     static unsigned char hdr[54], pal[1024], row[SCR_W];
     char fn[16];
@@ -1152,7 +1152,7 @@ static void ts_shot(const char *name)       /* 지금 화면을 8비트 BMP 로 
     hdr[18] = SCR_W & 0xFF; hdr[19] = SCR_W >> 8;
     hdr[22] = SCR_H;
     hdr[26] = 1; hdr[28] = 8;
-    hdr[47] = 1;                            /* 색 256 개 */
+    hdr[47] = 1;                            /* 256 colors */
     outportb(0x3C7, 0);
     for (i = 0; i < 256; i++) {
         int r = inportb(0x3C9), g = inportb(0x3C9), b = inportb(0x3C9);
@@ -1165,7 +1165,7 @@ static void ts_shot(const char *name)       /* 지금 화면을 8비트 BMP 로 
     if (!(f = fopen(fn, "wb"))) return;
     fwrite(hdr, 1, 54, f);
     fwrite(pal, 1, 1024, f);
-    for (y = SCR_H - 1; y >= 0; y--) {      /* BMP 는 아래 줄부터 */
+    for (y = SCR_H - 1; y >= 0; y--) {      /* BMP stores the bottom row first */
         dosmemget(VGA_BASE + (unsigned long)y * SCR_W, SCR_W, row);
         fwrite(row, 1, SCR_W, f);
     }
@@ -1188,13 +1188,13 @@ static void ts_poll(void)
     }
 }
 
-/* Turbo Pascal ReadKey: 확장키는 0 을 먼저 주고, 다음 호출에서 스캔코드를 준다 */
+/* Turbo Pascal ReadKey: for extended keys returns 0 first, then the scan code on the next call */
 static int pending_scan = -1;
 
-/* 원본은 int 16h 의 옛 기능(AH=00/01)을 썼다.  그 기능은 101키 자판에만
-   있는 코드(Alt+화살표 같은)를 걸러 버리므로, 여기서는 향상된 기능
-   (AH=10/11)을 쓴다.  대신 회색 화살표키는 AL 에 0 대신 0xE0 이 오므로
-   둘 다 확장키로 본다. */
+/* The original used the old int 16h functions (AH=00/01).  Those filter out codes that
+   only exist on 101-key keyboards (such as Alt+arrow), so the enhanced functions
+   (AH=10/11) are used here.  In exchange, the gray arrow keys give 0xE0 in AL instead of 0,
+   so both are treated as extended keys. */
 int KeyPressed(void)
 {
     __dpmi_regs r;
@@ -1202,9 +1202,9 @@ int KeyPressed(void)
     ts_poll();
     if (ts_key >= 0) return 1;
     memset(&r, 0, sizeof r);
-    r.h.ah = 0x11;                          /* 향상된 자판: 눌린 키가 있나 */
+    r.h.ah = 0x11;                          /* enhanced keyboard: is a key waiting */
     __dpmi_int(0x16, &r);
-    return (r.x.flags & 0x40) ? 0 : 1;      /* ZF=1 이면 대기 중인 키 없음 */
+    return (r.x.flags & 0x40) ? 0 : 1;      /* ZF=1 means no key waiting */
 }
 
 char ReadKey(void)
@@ -1216,7 +1216,7 @@ char ReadKey(void)
         pending_scan = -1;
         return c;
     }
-    if (ts_n > 0 || !ts_loaded) {           /* 시험 모드: 대본 키를 기다린다 */
+    if (ts_n > 0 || !ts_loaded) {           /* test mode: wait for a script key */
         while (!KeyPressed()) __dpmi_yield();
         if (ts_key >= 0) {
             int k = ts_key;
@@ -1226,20 +1226,20 @@ char ReadKey(void)
         }
     }
     memset(&r, 0, sizeof r);
-    r.h.ah = 0x10;                          /* 향상된 자판: 키 하나 읽기 */
+    r.h.ah = 0x10;                          /* enhanced keyboard: read one key */
     __dpmi_int(0x16, &r);
 
-    if (r.h.al == 0 || r.h.al == 0xE0) {    /* 확장키 */
-        pending_scan = r.h.ah;              /* 0x48 위 0x50 아래 0x4B 왼 0x4D 오
-                                               0x9B Alt+왼 0x9D Alt+오른 */
+    if (r.h.al == 0 || r.h.al == 0xE0) {    /* extended key */
+        pending_scan = r.h.ah;              /* 0x48 up 0x50 down 0x4B left 0x4D right
+                                               0x9B Alt+left 0x9D Alt+right */
         return 0;
     }
     return (char)r.h.al;
 }
 
 /* ================================ Dos ====================================
-   원본은 GetTime 으로 초/100분의1초를 읽고 매 초 SetTime(0,0,0,0) 으로 시계를
-   되돌린다.  진짜 시스템 시계를 건드리면 곤란하므로 가상 시계로 흉내낸다. */
+   The original reads seconds/hundredths with GetTime and resets the clock with SetTime(0,0,0,0)
+   every second.  Touching the real system clock would be bad, so a virtual clock imitates it. */
 
 void GetTime(int *h, int *m, int *s, int *s100)
 {
@@ -1285,8 +1285,8 @@ void Reset(FILE_T *f)
     }
 }
 
-/* [원본에 없던 것] 파일이 없어도 프로그램을 멈추지 않는다.
-   있으면 1, 없으면 0. */
+/* [Not in original] Does not halt the program if the file is missing.
+   1 if present, 0 if not. */
 int ResetTry(FILE_T *f)
 {
     f->fp = fopen(f->name, "rb");
@@ -1298,7 +1298,7 @@ void Close(FILE_T *f)
     if (f->fp) { fclose(f->fp); f->fp = NULL; }
 }
 
-/* 파스칼 read(f, ch) : 줄 끝에서는 CR(#13) 을 돌려주고 줄을 넘어가지 않는다 */
+/* Pascal read(f, ch) : at end of line returns CR (#13) and does not advance to the next line */
 char ReadChar(FILE_T *f)
 {
     int c = fgetc(f->fp);
@@ -1307,7 +1307,7 @@ char ReadChar(FILE_T *f)
     return (char)c;
 }
 
-/* 다음 글자를 소비하지 않고 들여다본다 (줄 끝이면 CR, 파일 끝이면 ^Z) */
+/* peek at the next char without consuming it (CR at end of line, ^Z at end of file) */
 char PeekChar(FILE_T *f)
 {
     int c = fgetc(f->fp);
@@ -1317,7 +1317,7 @@ char PeekChar(FILE_T *f)
     return (char)c;
 }
 
-/* 파스칼 read(f, i) : 앞의 공백과 줄바꿈을 건너뛰고 정수 하나 */
+/* Pascal read(f, i) : skip leading spaces and newlines, read one integer */
 int ReadInt(FILE_T *f)
 {
     int v = 0;
@@ -1325,7 +1325,7 @@ int ReadInt(FILE_T *f)
     return v;
 }
 
-/* 파스칼 readln(f) : 줄 끝까지 버리고 다음 줄 처음으로 */
+/* Pascal readln(f) : discard to end of line, go to start of next line */
 void Readln(FILE_T *f)
 {
     int c;
@@ -1333,14 +1333,14 @@ void Readln(FILE_T *f)
         ;
 }
 
-/* 파스칼 Str(value:width, result) - width 0 이면 최소 길이 */
+/* Pascal Str(value:width, result) - width 0 means minimum length */
 void Str(long value, int width, char *result)
 {
     if (width > 0) sprintf(result, "%*ld", width, value);
     else           sprintf(result, "%ld", value);
 }
 
-/* 파스칼 Delete(s, index, count) - index 는 1부터 */
+/* Pascal Delete(s, index, count) - index is 1-based */
 void Delete(char *s, int index, int count)
 {
     int n = (int)strlen(s);

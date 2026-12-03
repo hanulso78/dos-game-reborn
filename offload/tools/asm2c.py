@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Off-Road (Montsoft 1988, IBM CGA) 코드를 C 로 옮긴다 (기계적 변환, 명령 하나씩 원본과 같게)
+"""Translate Off-Road (Montsoft 1988, IBM CGA) code to C (mechanical conversion, each instruction identical to the original)
 
    python tools/asm2c.py   -> or_code.c
 
-   - 손 어셈블리 프로그램 전체를 함수 하나 (or_run_code) 로 옮긴다:
-       call -> 복귀 주소를 원본처럼 스택(M[])에 넣고 goto
-       ret/iret, 간접 jmp -> 주소를 계산해 dispatch switch 로 goto
-     => 스택 메모리까지 원본과 똑같다.
-   - 레지스터는 전역 변수(cpu.h), 메모리는 1MB 평면 배열 M[] (실모드 선형 주소).
-   - 플래그(C Z S O)는 쓰이는 것만 계산한다 (프로그램 전체 흐름에서 생존 분석).
-   - 원판은 인터럽트를 걸지 않고 CPU 속도로 시간을 끈다.  옮긴 C 는 프레임 끝(tools/polls.py
-     POLLAT)과 int 16h 기다림에서만 폴한다 (틱 하나 + 자판 스캔 코드를 BIOS 버퍼로).
-     에뮬레이터(tools/emu.py)도 같은 자리에서 같은 규칙 -> 결정적, 대조 가능.
-   - 블록마다 CYC(8088 클럭 어림) 을 더해 도스판이 원판 PC 속도로 맞춘다 (sys_dos.c).
+   - The whole hand-written assembly program becomes a single function (or_run_code):
+       call -> push the return address onto the stack (M[]) like the original, then goto
+       ret/iret, indirect jmp -> compute the address and goto via the dispatch switch
+     => even stack memory is identical to the original.
+   - Registers are global variables (cpu.h), memory is the 1MB flat array M[] (real-mode linear addresses).
+   - Flags (C Z S O) are computed only where used (liveness analysis over the whole program's flow).
+   - The original installs no interrupts and burns time at CPU speed.  The translated C polls only at frame end (tools/polls.py
+     POLLAT) and in int 16h waits (one tick + keyboard scan codes into the BIOS buffer).
+     The emulator (tools/emu.py) follows the same rule at the same places -> deterministic, comparable.
+   - Each block adds CYC (estimated 8088 clocks) so the DOS build can match the original PC speed (sys_dos.c).
 """
 import sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,15 +22,15 @@ from capstone.x86 import *
 
 GAME = image.GAME
 ROOT = image.ROOT
-PFX = GAME                      # 레이블/함수 이름 앞붙이
+PFX = GAME                      # label/function name prefix
 POLL = {a: t for a, t in polls.POLLS}
 INT16 = set(polls.INT16)
-# CPU 속도로 시간을 끄는 빈 되돌이: 그 명령 앞에서 or_delay(8088 클럭 수) (도스판만 실제로 기다린다)
+# Empty loops that burn time at CPU speed: or_delay(8088 clocks) before that instruction (only the DOS build actually waits)
 DELAYS = {}
 POLLAT = set(polls.POLLAT)
 SPINS = set(polls.SPINS)
 
-# 256색 개선판 갈고리 (tools/vhooks_<game>.txt): 그 명령 앞에 VH(선형)
+# 256-color remaster hooks (tools/vhooks_<game>.txt): VH(linear) before that instruction
 VHOOKS = set()
 for _fn in ('vhooks.txt',):
     if not os.path.exists(os.path.join(scan.HERE, _fn)):
@@ -40,7 +40,7 @@ for _fn in ('vhooks.txt',):
         if ln:
             _s, _o = [int(x, 16) for x in ln[0].split(':')]
             VHOOKS.add(_s * 16 + _o)
-# 손으로 옮긴 빠른 판 (orfast.c or_fast): 함수 첫 명령 앞에서 불러 0 이 아니면 그 돌아갈 곳으로
+# Hand-translated fast versions (orfast.c or_fast): called before the function's first instruction; if nonzero, go to that return point
 FAST = {image.CSEG * 16 + 0x2455: ('or_fast', image.CSEG * 16 + 0x2455),
         image.CSEG * 16 + 0x2987: ('or_fast', image.CSEG * 16 + 0x2987),
         image.CSEG * 16 + 0x2A42: ('or_fast', image.CSEG * 16 + 0x2A42),
@@ -69,7 +69,7 @@ MEMOP = lambda i: any(o.type == X86_OP_MEM for o in i.operands)
 
 
 def icost(i):
-    """8088 (4.77MHz) 에서 이 명령이 먹는 클럭 어림 (명령 바이트 가져오기 4클럭/바이트 하한)"""
+    """Estimated clocks this instruction takes on an 8088 (4.77MHz) (lower bound of 4 clocks/byte for instruction fetch)"""
     m = i.mnemonic
     mem = MEMOP(i)
     w = 2 if (i.operands and i.operands[0].size == 2) else 1
@@ -132,11 +132,11 @@ def far_tgt(a):
 
 
 def next_of(a):
-    """call 다음 (인라인 인자 건너뛴) 복귀 자리"""
+    """Return point after call (skipping inline arguments)"""
     return scan.RETSITE.get(a, a + code[a].size)
 
 
-# ---- 복귀 자리, dispatch 대상 ----
+# ---- return points, dispatch targets ----
 RETS = set()
 for a, i in code.items():
     if i.mnemonic in ('call', 'lcall'):
@@ -151,7 +151,7 @@ for _t in list(scan.jtabs.values()) + list(scan.ncalls.values()):
 DISPATCH |= set(v[1] for v in FAST.values() if v[1] in code)
 DISPATCH = set(x for x in DISPATCH if x in code)
 
-# ---- 흐름 ----
+# ---- flow ----
 RETP = 'RET'
 DISP = 'DISP'
 
@@ -193,7 +193,7 @@ def flag_du(i):
         return frozenset('ZSO'), frozenset()
     if m in ('shl', 'shr', 'sar'):
         if i.operands[1].type == X86_OP_REG:
-            return frozenset(), frozenset()      # cl 번: 0 이면 그대로 (보수적으로 정의 안 함)
+            return frozenset(), frozenset()      # cl times: unchanged if 0 (conservatively treated as not defined)
         return ALLF, frozenset()
     if m in ('rcl', 'rcr'):
         return frozenset('CO'), frozenset('C')
@@ -267,13 +267,13 @@ def liveness():
     return lin, lout, it
 
 
-# ---- 피연산자 ----
+# ---- operands ----
 def has_reloc_at(a, k):
     return (a + k) in RELOC
 
 
 def imm_text(i, v, size):
-    # 즉치값은 명령 끝에 있다: 그 자리가 재배치되면 세그먼트
+    # The immediate is at the end of the instruction: if that spot is relocated, it is a segment
     if (i.address + i.size - 2) in RELOC and size == 2:
         return 'SEG(0x%x)' % (v & 0xffff)
     if size == 1:
@@ -541,7 +541,7 @@ class Gen:
                 self.emit('    OF = (a_ >> %d) & 1;' % sb)
         self.emit('  }')
         self.emit('}')
-        # 접을 수 있으면 (shl/shr 뒤 je/jne/js/jns): 결과로 판단 -- 여기서는 접지 않는다
+        # If foldable (je/jne/js/jns after shl/shr): decide by the result -- not folded here
 
     def rot(self, a, i):
         m = i.mnemonic
@@ -701,16 +701,16 @@ class Gen:
                           ' if (!d_) or_fault(0x%05x, 1); q_ = n_ / d_; if (q_ > 32767 || q_ < -32768) or_fault(0x%05x, 1);'
                           ' AX = (uint16_t)q_; DX = (uint16_t)(n_ %% d_); }' % (s, a, a))
         elif m == 'lahf':
-            # AF/PF 는 따지지 않는다 (에뮬레이터도 lahf 뒤 AH 에 같은 가면)
+            # AF/PF are ignored (the emulator applies the same mask to AH after lahf)
             self.emit('AH = (uint8_t)(0x02 | CF | (ZF << 6) | (SF << 7));')
         elif m == 'sahf':
             self.emit('CF = AH & 1; ZF = (AH >> 6) & 1; SF = (AH >> 7) & 1;')
         elif m == 'daa':
-            # 앞이 and al,0f (AF=0) 인 곳뿐
+            # only where preceded by and al,0f (AF=0)
             self.emit('{ uint8_t o_ = AL; int c_ = CF; if ((AL & 0xf) > 9) AL += 6; if (o_ > 0x99 || c_) { AL += 0x60; CF = 1; } else CF = 0;'
                       ' ZF = (AL == 0); SF = AL >> 7; }')
         elif m == 'aaa':
-            # 앞이 inc al 인 곳뿐: AF = 낮은 네 비트가 넘침 (결과 낮은 네 비트 0)
+            # only where preceded by inc al: AF = low four bits overflowed (low four bits of the result are 0)
             pv = code.get(a - 2)
             assert pv is not None and pv.mnemonic == 'inc' and pv.op_str == 'al', '%05x' % a
             self.emit('if ((AL & 0xf) > 9 || (AL & 0xf) == 0) { AL += 6; AH++; CF = 1; } else CF = 0; AL &= 0xf;')
@@ -765,9 +765,9 @@ class Gen:
                 self.emit('io_outw(%s, %s);' % (rd(i, ops[0]), rd(i, ops[1])))
             else:
                 self.emit('io_out(%s, %s);' % (rd(i, ops[0]), rd(i, ops[1])))
-        # ---- 흐름 ----
+        # ---- flow ----
         elif m == 'call':
-            r_off = nxt_off              # 인라인 인자가 있으면 불린 쪽이 건너뛴다
+            r_off = nxt_off              # with inline arguments, the callee skips them
             if ops[0].type == X86_OP_IMM:
                 t = tgt(i)
                 self.emit('PUSH(0x%04x); goto %s;%s' % (r_off, lab(t), (' /* %s */' % names[t]) if t in names else ''))
@@ -805,7 +805,7 @@ class Gen:
                 self.emit('jkey = 0x%05x + %s; goto dispatch;' % (base, rd(i, ops[0])))
         elif m == 'ljmp':
             if ops[0].type == X86_OP_IMM and (a + 3) not in RELOC:
-                # 재배치 없는 절대 주소 (BALL 의 Ctrl+Alt+Del -> FFFF:0000): or_unknown 이 받는다
+                # Absolute address without relocation (BALL's Ctrl+Alt+Del -> FFFF:0000): handled by or_unknown
                 s, o = scan.w16(a + 3), scan.w16(a + 1)
                 self.emit('CS_ = 0x%x; jkey = KEY(CS_, 0x%x); goto dispatch;' % (s, o))
             elif ops[0].type == X86_OP_IMM:
@@ -849,7 +849,7 @@ def main():
         if (m in ('jmp', 'call', 'ljmp', 'lcall') or m in JCC or m.startswith('loop') or m == 'jcxz') and \
                 i.operands[0].type == X86_OP_IMM and not (m in ('ljmp', 'lcall') and (a + 3) not in RELOC):
             labels.add(far_tgt(a) if m in ('ljmp', 'lcall') else tgt(i))
-    # 앞 명령에서 흘러 들어오지 않는 곳도 레이블 (앞이 자료거나 다른 흐름)
+    # Places not reached by falling through from the previous instruction also get labels (previous is data or another flow)
     prev_end = None
     NEXT = {}
     for k, a in enumerate(addrs):
@@ -857,11 +857,11 @@ def main():
             labels.add(a)
         prev_end = a + code[a].size
         NEXT[a] = addrs[k + 1] if k + 1 < len(addrs) else None
-        # 겹친 명령 (다른 흐름이 한 바이트 어긋나 읽은 것): 흘러가는 곳이 바로 다음 줄이 아니면 goto
+        # Overlapping instructions (another flow reading one byte off): if the fall-through target is not the very next line, goto
         if prev_end in code and NEXT[a] != prev_end:
             labels.add(prev_end)
     g = Gen(lin, lout, labels)
-    # 블록 머리(레이블, 흐름 바뀐 다음)마다 그 블록의 8088 클럭 합
+    # At every block head (label, after a flow change), the block's total 8088 clocks
     starts = set(labels)
     for a in addrs:
         i = code[a]
@@ -885,7 +885,7 @@ def main():
         blockcost[a] = t
     out = []
     w = out.append
-    w('/* or_code.c - Off-Road (%s) 를 tools/asm2c.py 로 옮긴 것.  손대지 말 것. */' % image.EXE)
+    w('/* or_code.c - Off-Road (%s) translated by tools/asm2c.py.  Do not edit. */' % image.EXE)
     w('#include "cpu.h"')
     w('')
     w('void or_run_code(void)')
@@ -930,7 +930,7 @@ def main():
         elif prev_m not in ENDS and NEXT[a] != prev_end and not (prev_m == 'int' and i.operands[0].imm in (0x19, 0x20)):
             w('    goto %s;' % lab(prev_end))
     w('')
-    # dispatch: 코드 범위면 레이블 주소 표 (GCC &&레이블) 로 바로, 아니면 switch
+    # dispatch: within code range go directly via a label address table (GCC &&label), otherwise switch
     lo = image.CSEG * 16
     hi = image.CEND
     w('dispatch:')
@@ -948,7 +948,7 @@ def main():
     for a in sorted(DISPATCH):
         w('    case 0x%05x: goto %s;' % (a, lab(a)))
     w('    }')
-    w('    if (jkey == KEY(PSPSEG, 0)) return;          /* retf 로 PSP:0000 (int 20h) */')
+    w('    if (jkey == KEY(PSPSEG, 0)) return;          /* retf to PSP:0000 (int 20h) */')
     w('    jkey = or_unknown(jkey);')
     w('    goto dispatch;')
     w('}')

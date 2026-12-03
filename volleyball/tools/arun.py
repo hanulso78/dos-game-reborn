@@ -1,13 +1,13 @@
-# 원본 AV.EXE 를 에뮬레이터로 돌려 틀마다 상태를 뜬다 (대조 시험의 기준)
-#   python tools/arun.py 키파일 결과.bin [틀수] [--png 틀번호,...]
-# 키파일 줄 ('#' 뒤는 주석):
-#   <틀> ch <16진>     BIOS 자판 버퍼에 (스캔<<8 | 아스키) 가 들어온다 (kbhit/getch/bioskey)
-#   <틀> sc <16진>     인터럽트 9 로 스캔코드 (게임이 9 번을 걸었을 때만, 뗀 것은 +80)
-#   <틀> joy <16진> <n> 포트 201h 값 (비트 4 = 단추1) 과 X 축 길이 (201h 에 쓴 뒤 n 번 읽는 동안 비트 0 = 1)
-#   <틀> mouse <단추> <dx>
-#   mouse on           쥐 있음 (int 33h)
-# 틀 = 게임이 수직 귀선 기다림(22BF)에 닿은 횟수.  닿는 순간 상태를 뜨고 그 틀의 키를 넣는다.
-# 막는 읽기(getch/bioskey 에 버퍼가 빔)는 다음 키를 틀과 상관없이 당겨 온다.
+# Run the original AV.EXE in the emulator and dump the state every frame (reference for comparison tests)
+#   python tools/arun.py keyfile result.bin [frames] [--png frame,...]
+# Key file lines (text after '#' is a comment):
+#   <frame> ch <hex>     (scan<<8 | ascii) enters the BIOS keyboard buffer (kbhit/getch/bioskey)
+#   <frame> sc <hex>     scan code via interrupt 9 (only once the game has hooked int 9; releases are +80)
+#   <frame> joy <hex> <n> port 201h value (bit 4 = button 1) and X axis length (bit 0 = 1 for n reads after writing 201h)
+#   <frame> mouse <buttons> <dx>
+#   mouse on           mouse present (int 33h)
+# frame = number of times the game reached the vertical retrace wait (22BF).  On reaching it, the state is dumped and that frame's keys are fed.
+# Blocking reads (getch/bioskey with an empty buffer) pull the next key regardless of frame.
 import sys, os, struct
 sys.path.insert(0, os.path.dirname(__file__))
 from emu import *
@@ -57,14 +57,14 @@ class Runner:
         self.scq = []
         self.iret = False
         self.joyv, self.joylen, self.joyt = 0xFF, 0, 0
-        for f, v, n in self.joys:           # 틀 0 = 처음부터 (시작할 때 재는 값)
+        for f, v, n in self.joys:           # frame 0 = from the start (value measured at startup)
             if f == 0:
                 self.joyv, self.joylen = v, n
         mu = m.mu
         mu.hook_add(UC_HOOK_CODE, self.on_vsync, None, LOADSEG * 16 + VSYNC, LOADSEG * 16 + VSYNC)
         mu.hook_add(UC_HOOK_CODE, self.on_delay, None, LOADSEG * 16 + DELAY, LOADSEG * 16 + DELAY)
 
-    # ---- 자판: 틀 번호가 된 키만 kbhit 에 보인다 ----
+    # ---- Keyboard: only keys whose frame has come are visible to kbhit ----
     def peek_key(self):
         if self.kq and self.kq[0][0] <= self.nframe:
             return self.kq[0][1]
@@ -75,7 +75,7 @@ class Runner:
             raise Exit('keys exhausted')
         return self.kq.pop(0)[1]
 
-    # ---- 조이스틱: 201h 에 쓰면 X 축 단안정이 joylen 번 읽는 동안 1 ----
+    # ---- Joystick: after writing 201h, the X axis one-shot reads 1 for joylen reads ----
     def joy_fire(self):
         self.joyt = self.joylen
 
@@ -96,7 +96,7 @@ class Runner:
             m.screen_png(os.path.join(ROOT, 'tools', 'emu_%05d.png' % self.nframe))
 
     def on_delay(self, mu, addr, size, ud):
-        # delay(): 시간만 보내는 빈 고리 - 건너뛴다 (near ret)
+        # delay(): empty loop that only burns time - skip it (near ret)
         ss = mu.reg_read(UC_X86_REG_SS)
         sp = mu.reg_read(UC_X86_REG_SP)
         ip = struct.unpack('<H', self.m.rb(ss * 16 + sp, 2))[0]

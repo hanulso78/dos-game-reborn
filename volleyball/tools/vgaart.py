@@ -1,9 +1,9 @@
-# VGA 256색 판 그림 만들기 -> vgadata.c (+ tools/vga_sheet.png 미리 보기)
+# Build the VGA 256-color version graphics -> vgadata.c (+ tools/vga_sheet.png preview)
 #   python tools/vgaart.py
-# 원본 AV.DAT 의 CGA 그림 모양을 그대로 따라가되 색을 새로 입힌다:
-#   선수: 청록/자홍 디더 = 원작자가 넣은 명암 -> 부드러운 입체 명암, 눈 흰자, 입 속, 주황 다리, 테두리
-#   공:   회색 가죽 + 검은 솔기 -> 흰 가죽 구(球) 명암 + 파란 솔기
-#   그물 기둥, 바닷가 배경 (하늘, 해, 구름, 바다, 모래), 위 띠
+# Follow the shapes of the original AV.DAT CGA images exactly but recolor them:
+#   players: cyan/magenta dither = shading by the original author -> smooth 3D shading, eye whites, mouth interior, orange legs, outline
+#   ball:    gray leather + black seams -> white leather sphere shading + blue seams
+#   net pole, beach background (sky, sun, clouds, sea, sand), top band
 import os, struct, math, random
 import numpy as np
 from PIL import Image
@@ -27,7 +27,7 @@ for nm, n in SIZES:
     ORIG[nm] = a
     o += n
 
-TRANS = (255, 0, 255)       # 투명 자리 (나중에 번호 0)
+TRANS = (255, 0, 255)       # transparent (later index 0)
 
 
 def clamp(v, lo=0, hi=255):
@@ -49,7 +49,7 @@ def ramp(stops, t):
 
 
 def flood_outside(mask_open):
-    """mask_open 이 True 인 칸을 따라 가장자리에서 닿는 곳"""
+    """area reachable from the edge following cells where mask_open is True"""
     h, w = mask_open.shape
     out = np.zeros_like(mask_open)
     st = [(y, x) for y in range(h) for x in (0, w - 1)] + [(y, x) for x in range(w) for y in (0, h - 1)]
@@ -89,7 +89,7 @@ def blur(a, r):
 
 
 def dist_in(mask):
-    """마스크 안에서 가장자리까지 거리 (4 방향 BFS)"""
+    """distance to the edge inside the mask (4-direction BFS)"""
     h, w = mask.shape
     d = np.full((h, w), 999, int)
     q = []
@@ -111,9 +111,9 @@ def dist_in(mask):
     return d
 
 
-BODY = [  # (어둠, 몸, 밝음, 반짝)
-    [(0, (10, 40, 90)), (0.35, (20, 110, 170)), (0.7, (60, 190, 220)), (1, (190, 250, 255))],   # 왼쪽: 청록
-    [(0, (70, 10, 60)), (0.35, (160, 30, 120)), (0.7, (230, 90, 170)), (1, (255, 205, 235))],   # 오른쪽: 자홍
+BODY = [  # (dark, body, light, highlight)
+    [(0, (10, 40, 90)), (0.35, (20, 110, 170)), (0.7, (60, 190, 220)), (1, (190, 250, 255))],   # left: cyan
+    [(0, (70, 10, 60)), (0.35, (160, 30, 120)), (0.7, (230, 90, 170)), (1, (255, 205, 235))],   # right: magenta
 ]
 OUTLINE = [(5, 18, 45), (40, 5, 30)]
 
@@ -122,7 +122,7 @@ def make_player(a, side, blink=False):
     h, w = a.shape
     col = a > 0
     outside = flood_outside(a == 0)
-    holes = (a == 0) & ~outside                     # 몸 안의 검은 곳: 입 속, 눈동자
+    holes = (a == 0) & ~outside                     # black areas inside the body: mouth interior, pupils
     gray = a == 3
     lab, n = components(gray)
     body = (a == 1) | (a == 2)
@@ -136,7 +136,7 @@ def make_player(a, side, blink=False):
             legs[lab == i] = True
         else:
             eye[lab == i] = True
-    solid = body | holes | eye                       # 몸 전체 (명암 바탕)
+    solid = body | holes | eye                       # whole body (shading base)
     cyan = blur((a == 1).astype(float), 2)
     mag = blur((a == 2).astype(float), 2)
     lightfrac = cyan / np.maximum(cyan + mag, 1e-6)
@@ -144,10 +144,10 @@ def make_player(a, side, blink=False):
     dmax = max(1, d.max())
     ys, xs = np.where(solid)
     cy, cx = ys.mean(), xs.mean()
-    # 눈 감은 그림: 눈(흰자+눈동자) 자리를 몸 색 눈꺼풀로 덮고 가운데 아래에 감은 선
+    # eyes-closed image: cover the eye (white + pupil) with a body-colored eyelid and draw a closed line low in the middle
     lid = np.zeros_like(eye)
     if blink and eye.any():
-        # 가장 큰 흰자 덩어리만 진짜 눈 (주둥이 끝의 작은 흰 점은 그대로 둔다)
+        # only the biggest white blob is the real eye (the small white dot at the snout tip is left alone)
         elab, en = components(eye)
         big_ = max(range(1, en + 1), key=lambda k: (elab == k).sum())
         eye1 = elab == big_
@@ -174,21 +174,21 @@ def make_player(a, side, blink=False):
                 t = 0.30 + 0.45 * lightfrac[y, x] + 0.25 * min(1, d[y, x] / dmax * 1.6)
                 t -= 0.12 * ((x - cx) / w * (1 if side == 0 else -1)) + 0.25 * (y - cy) / h
                 c = ramp(BODY[side], t)
-                # 반짝이는 점 (왼쪽 위)
+                # highlight (upper left)
                 hx, hy = cx + (-0.22 if side == 0 else 0.22) * w, cy - 0.28 * h
                 if (x - hx) ** 2 + (y - hy) ** 2 < 5:
                     c = mix(c, (255, 255, 255), 0.55)
             elif eye[y, x]:
                 c = (245, 245, 250) if y > 0 else (220, 220, 230)
             elif holes[y, x]:
-                # 입 속 / 눈동자: 눈 곁이면 까맣게, 아니면 짙은 빨강
+                # mouth interior / pupil: black next to the eye, otherwise dark red
                 near_eye = eye[max(0, y - 2):y + 3, max(0, x - 2):x + 3].any()
                 c = (15, 10, 20) if near_eye else ramp([(0, (60, 0, 15)), (1, (150, 20, 40))], (y - cy) / h + 0.5)
             elif legs[y, x]:
                 c = (255, 170, 40) if not legs[min(h - 1, y + 1), x] else (230, 130, 20)
             if c:
                 px[x + 1, y + 1] = c
-    # 테두리
+    # outline
     full = np.zeros((h + 2, w + 2), bool)
     full[1:-1, 1:-1] = solid | legs
     for y in range(h + 2):
@@ -212,21 +212,21 @@ def _rot(axis, ang):
 
 
 def ball_pattern(q):
-    """배구공 무늬: 정육면체 여섯 면에 세 줄씩 (면마다 줄 방향이 X->Z, Y->X, Z->Y 로 돈다).
-       돌려주는 값: (솔기까지 거리, 가운데 줄인가)"""
+    """Volleyball pattern: three stripes on each of the six cube faces (stripe direction rotates X->Z, Y->X, Z->Y per face).
+       Returns: (distance to seam, is it the middle stripe)"""
     ax = [abs(v) for v in q]
     i = max(range(3), key=lambda k: ax[k])
-    j = (i + 2) % 3                                 # 이 면에서 줄을 가르는 축
+    j = (i + 2) % 3                                 # axis dividing the stripes on this face
     other = [k for k in range(3) if k != i]
-    edge = min(ax[i] - ax[k] for k in other)        # 면 경계까지
+    edge = min(ax[i] - ax[k] for k in other)        # to the face boundary
     u = q[j] / ax[i]                                # -1..1
     strip = min(abs(u - 1 / 3.0), abs(u + 1 / 3.0))
     return min(edge * 1.4, strip * ax[i]), abs(u) < 1 / 3.0
 
 
 def make_ball(a, frame=0):
-    """공: 원본 그림 자리에 꼭 맞는 매끈한 타원 + 3D 로 계산한 배구공 무늬.
-       도는 축은 (1,1,1) - 무늬가 120 도마다 같아서 네 장면 x 30 도 = 한 바퀴처럼 이어진다."""
+    """Ball: a smooth ellipse fitted exactly to the original image area + volleyball pattern computed in 3D.
+       Rotation axis is (1,1,1) - the pattern repeats every 120 degrees, so four frames x 30 degrees loop like a full turn."""
     h, w = a.shape
     ys, xs = np.where(a > 0)
     x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
@@ -259,7 +259,7 @@ def make_ball(a, frame=0):
             if ring:
                 px[x, y] = (40, 45, 80) if cov[y, x] > 0.7 else (70, 78, 120)
                 continue
-            # 픽셀 안 3x3 표본으로 솔기 덮임 정도
+            # seam coverage from 3x3 samples within the pixel
             seam_n, mid_n = 0, 0
             for sy in range(3):
                 for sx in range(3):
@@ -273,7 +273,7 @@ def make_ball(a, frame=0):
                     if mid:
                         mid_n += 1
             base = ramp([(0, (120, 125, 150)), (0.55, (215, 215, 225)), (1, (255, 252, 240))], lit)
-            if mid_n >= 5:                          # 가운데 줄: 옅은 노랑
+            if mid_n >= 5:                          # middle stripe: pale yellow
                 base = ramp([(0, (140, 120, 60)), (0.55, (235, 210, 110)), (1, (255, 245, 180))], lit)
             base = mix(base, (255, 255, 255), spec)
             if seam_n >= 3:
@@ -294,7 +294,7 @@ def make_net():
         for x in range(6):
             t = [0.25, 0.6, 0.95, 0.8, 0.5, 0.25][x]
             c = ramp([(0, (60, 60, 75)), (0.6, (170, 175, 190)), (1, (245, 245, 255))], t)
-            if y < 4:                       # 꼭대기 머리
+            if y < 4:                       # top head
                 c = ramp([(0, (140, 20, 20)), (1, (255, 110, 90))], t)
             elif 14 <= y < 18 or 30 <= y < 34:
                 c = mix(c, (230, 60, 50), 0.6)
@@ -303,7 +303,7 @@ def make_net():
 
 
 SUN_X, HORIZON = 62, 128
-CLOUDS = ((200, 40, 1.0, 28), (265, 70, 0.7, 40), (120, 90, 0.6, 52), (30, 100, 0.5, 68))   # x, y, 크기, 한 점 옮길 틀 수
+CLOUDS = ((200, 40, 1.0, 28), (265, 70, 0.7, 40), (120, 90, 0.6, 52), (30, 100, 0.5, 68))   # x, y, size, frames per 1-pixel move
 
 
 def sky_at(y):
@@ -311,12 +311,12 @@ def sky_at(y):
                 (y - 11) / (HORIZON - 11))
 
 
-def shore_at(x):                        # 물가 선: 물결 모양으로 들쭉날쭉
+def shore_at(x):                        # shoreline: jagged like waves
     return 150 + 2.2 * math.sin(x / 23.0) + 1.3 * math.sin(x / 8.5 + 1.0)
 
 
 def make_cloud(cx, cy, s):
-    """구름 하나 (하늘 색 위에 흰색 80%).  하늘은 가로로 같은 색이라 옆으로 옮겨도 맞는다"""
+    """one cloud (80% white over sky color).  The sky is the same color horizontally, so it still matches when moved sideways"""
     pts = {}
     for (dx, dy, r) in ((0, 0, 10), (12, 2, 8), (-11, 3, 7), (5, -5, 7), (22, 5, 5), (-20, 6, 4)):
         ox, oy, rr = cx + dx * s * 1.4, cy + dy * s, r * s * 1.3
@@ -346,26 +346,26 @@ def make_background():
     for y in range(H):
         for x in range(W):
             sh = shore_at(x)
-            if y < 11:                      # 위 띠
+            if y < 11:                      # top band
                 c = ramp([(0, (18, 16, 40)), (1, (36, 30, 70))], y / 10)
-            elif y < horizon:               # 하늘: 수평선 쪽은 옅은 노을
+            elif y < horizon:               # sky: faint sunset glow toward the horizon
                 c = ramp([(0, (40, 70, 160)), (0.55, (110, 150, 220)), (0.85, (235, 185, 180)), (1, (250, 212, 170))],
                          (y - 11) / (horizon - 11))
-            elif y < sh - 1:                # 바다: 노을이 비친 먼 바다 -> 짙은 파랑 -> 옥빛 얕은 물
+            elif y < sh - 1:                # sea: far sea reflecting the sunset -> deep blue -> jade shallow water
                 t = (y - horizon) / (sh - 1 - horizon)
                 c = ramp([(0, (205, 180, 185)), (0.10, (140, 145, 185)), (0.30, (70, 110, 170)),
                           (0.55, (45, 115, 170)), (0.80, (55, 160, 180)), (1, (105, 200, 195))], t)
-                # 물결 빛: 짧은 가로 줄, 위쪽은 노을빛, 아래는 하얗게
+                # wave glints: short horizontal lines, sunset-colored above, white below
                 if (x + 3 * y) % 9 < 3 and random.random() < 0.18 * (1 - 0.5 * t):
                     c = mix(c, mix((255, 205, 175), (225, 245, 250), t), 0.30)
-            elif y < sh + 1:                # 파도 거품
+            elif y < sh + 1:                # wave foam
                 c = mix((110, 200, 195), (245, 248, 240), 0.55 + 0.45 * random.random())
-            elif y < sh + 6:                # 젖은 모래 -> 마른 모래
+            elif y < sh + 6:                # wet sand -> dry sand
                 t = (y - sh - 1) / 5
                 c = ramp([(0, (190, 170, 135)), (1, (245, 220, 158))], t)
                 if random.random() < 0.06:
                     c = mix(c, (250, 250, 240), 0.5)
-            else:                           # 모래
+            else:                           # sand
                 t = (y - 150) / (H - 150)
                 c = ramp([(0, (248, 223, 160)), (1, (218, 175, 110))], t)
                 n = random.random()
@@ -374,10 +374,10 @@ def make_background():
                 elif n < 0.12:
                     c = mix(c, (255, 250, 222), 0.45)
             px[x, y] = c
-    # 수평선: 옅은 빛 한 줄
+    # horizon: one faint line of light
     for x in range(W):
         px[x, horizon] = mix(px[x, horizon], (255, 225, 200), 0.5)
-    # 해: 부드러운 가장자리의 원판 + 빛을 더하는(스크린) 두 겹 햇무리 - 파랑과 섞여 회색이 되지 않게
+    # sun: soft-edged disc + two additive (screen) halo layers - so it does not mix with blue into gray
     sx, sy = SUN_X, 58
 
     def screen(c, l, t):
@@ -390,11 +390,11 @@ def make_background():
             c = screen(c, (255, 222, 160), min(1.0, g))
             if d < 12.5:
                 disk = ramp([(0, (255, 252, 232)), (0.6, (255, 246, 200)), (1, (255, 232, 160))], d / 12.5)
-                edge = min(1.0, max(0.0, 12.5 - d))    # 가장자리 한 점은 반쯤
+                edge = min(1.0, max(0.0, 12.5 - d))    # edge pixel at half
                 c = mix(c, disk, edge)
             px[x, y] = c
-    # 해 아래 금빛 길 (바탕).  수평선 가까이는 좁고 밝게, 가까운 물일수록 넓고 옅게.
-    # 가로 줄 결을 살리려고 한 줄 걸러 조금 약하게.  반짝이는 조각은 vga.c 가 그린다.
+    # golden path below the sun (background).  Narrow and bright near the horizon, wider and fainter in closer water.
+    # Every other row slightly weaker to keep the horizontal texture.  The sparkling pieces are drawn by vga.c.
     for y in range(horizon + 1, 152):
         k = (y - horizon) / 22.0
         half = 2.5 + 11.0 * k
@@ -404,17 +404,17 @@ def make_background():
             d = (x - SUN_X) / half
             a = 0.50 * math.exp(-d * d) * (1.0 - 0.45 * k) * (0.75 if y % 2 else 1.0)
             px[x, y] = mix(px[x, y], (255, 205, 140), a)
-    for x in range(SUN_X - 9, SUN_X + 10):         # 수평선에 해가 닿는 자리
+    for x in range(SUN_X - 9, SUN_X + 10):         # where the sun touches the horizon
         px[x, horizon] = mix(px[x, horizon], (255, 240, 200), 0.8 * (1 - abs(x - SUN_X) / 10))
-    # 구름은 vga.c 가 움직이며 그린다 (make_cloud)
-    # 경기장 테두리 밖은 어둡게, 테두리 선
+    # clouds are drawn moving by vga.c (make_cloud)
+    # darken outside the court border, border line
     for y in range(11, H):
         for x in list(range(0, 3)) + list(range(313, 320)):
             px[x, y] = mix(px[x, y], (0, 0, 0), 0.6)
     return img
 
 
-# ---- 모으기 ----
+# ---- Gather ----
 sprites = {}
 for side, pre in ((0, 'p1'), (1, 'p2')):
     for p in range(4):
@@ -427,7 +427,7 @@ for i, (cx, cy, sc, sp) in enumerate(CLOUDS):
     sprites['cloud%d' % i] = make_cloud(cx, cy, sc)
 bg = make_background()
 
-# 모든 색을 한 팔레트로 (0 = 검정/투명, 240.. = 글자/막대 용)
+# all colors into one palette (0 = black/transparent, 240.. = for text/bar)
 RESERVED = [(255, 238, 150), (20, 18, 40), (255, 255, 255), (60, 30, 0),
             (255, 190, 60), (250, 160, 40), (240, 130, 30), (225, 105, 20),
             (210, 90, 10), (230, 230, 240), (120, 120, 140), (130, 220, 255)]
@@ -440,13 +440,13 @@ x = 0
 for i in allpix:
     big.paste(i, (x, 0))
     x += i.width
-# 그림자 색도 팔레트에 들어가게: 배경을 어둡게 한 것도 넣는다
+# shadow colors go into the palette too: also add darkened background colors
 dark = bg.point(lambda v: int(v * 0.55))
-# 바다 반짝임 색도 (vga_glint/glint2/spark 가 가까운 색을 찾을 수 있게)
+# sea glint colors too (so vga_glint/glint2/spark can find close colors)
 sea = bg.crop((0, HORIZON, 320, 152))
 glints = [Image.blend(sea, Image.new('RGB', sea.size, c), a) for c, a in
           (((255, 240, 190), 0.85), ((255, 215, 140), 0.55), ((240, 252, 255), 0.7))]
-sky = bg.crop((0, 11, 320, HORIZON))           # 하늘·햇무리에 색을 넉넉히 (띠 무늬 줄이기)
+sky = bg.crop((0, 11, 320, HORIZON))           # plenty of colors for sky/halo (reduce banding)
 big2 = Image.new('RGB', (big.width + dark.width + 320 + 320 * 3, max(big.height, 3 * sea.height)))
 for k in range(3):
     big2.paste(sky, (big.width + dark.width + 320 + 320 * k, 0))
@@ -454,7 +454,7 @@ big2.paste(big, (0, 0))
 big2.paste(dark, (big.width, 0))
 for k, g in enumerate(glints):
     big2.paste(g, (big.width + dark.width, k * sea.height))
-# 햇빛 받은 구름 색 (vga_cloudlit): 구름 그림을 금빛으로 밝힌 것도 팔레트에
+# sunlit cloud colors (vga_cloudlit): cloud images brightened to gold also go into the palette
 cx_ = 0
 for i in range(len(CLOUDS)):
     cim = sprites['cloud%d' % i][0]
@@ -495,7 +495,7 @@ BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
 def dither_bg(img):
-    """하늘(y 11..127)만 약한 4x4 격자 디더 (+-4): 이웃 색끼리만 섞여 띠 무늬가 흐려진다"""
+    """weak 4x4 ordered dither (+-4) on the sky only (y 11..127): mixes only neighboring colors so banding blurs"""
     out = bytearray()
     data = list(img.get_flattened_data())
     for y in range(200):
@@ -510,7 +510,7 @@ def dither_bg(img):
 
 bgi = dither_bg(bg)
 shade = bytes([0] + [idx(tuple(int(v * 0.55) for v in pal[i])) if 1 <= i < 239 else i for i in range(1, 256)])
-# 바다 반짝임: 해 빛 (금빛 진하게 / 옅게), 물결 반짝 (흰빛)
+# sea glints: sunlight (strong / faint gold), wave sparkle (white)
 glint = bytes([0] + [idx(mix(pal[i], (255, 240, 190), 0.85)) if 1 <= i < 239 else i for i in range(1, 256)])
 glint2 = bytes([0] + [idx(mix(pal[i], (255, 215, 140), 0.55)) if 1 <= i < 239 else i for i in range(1, 256)])
 cloudlit = bytes([0] + [idx(mix(pal[i], (255, 238, 195), 0.45)) if 1 <= i < 239 else i for i in range(1, 256)])
@@ -522,7 +522,7 @@ def cspr(name, im, ox, oy):
     return name, im.width, im.height, ox, oy, d
 
 
-out = ['/* vgadata.c - tools/vgaart.py 가 만든 VGA 256색 판 그림 (손대지 말 것) */', '#include "vga.h"', '']
+out = ['/* vgadata.c - VGA 256-color version graphics generated by tools/vgaart.py (do not edit) */', '#include "vga.h"', '']
 
 
 def carr(name, data, typ='u8'):
@@ -558,7 +558,7 @@ for nm, w, h, ox, oy, d in spr:
 out.append('};')
 open(os.path.join(R, 'vgadata.c'), 'w', encoding='utf-8').write('\n'.join(out) + '\n')
 
-# 미리 보기
+# preview
 sheet = Image.new('RGB', (320, 200))
 sheet.putdata([pal[i] for i in bgi])
 

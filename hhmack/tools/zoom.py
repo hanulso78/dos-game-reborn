@@ -1,4 +1,4 @@
-# 모양 확대 보기: python tools/zoom.py 결과.png 번호...  (번호: 모양 표 번호, gN = 글자)
+# Zoomed shape view: python tools/zoom.py result.png numbers...  (number: shape table number, gN = glyph)
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shapes

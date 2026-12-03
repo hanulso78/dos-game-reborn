@@ -1,12 +1,12 @@
 /* ============================================================================
- *  vga.c  -  VGA 256색 판 화면 합성
+ *  vga.c  -  screen composition for the VGA 256-color version
  * ----------------------------------------------------------------------------
- *  게임 논리는 원본과 똑같이 cga[] 에 그리지만, 보여 줄 때는 cga[] 대신 게임
- *  상태(선수 x/y/자세, 공 x/y/도는 그림)로 새 그림을 다시 그린다.
- *  글자(BGI outtextxy)와 메뉴 막대만은 cga[] 에서 가져온다: 바이트마다 누가
- *  그렸는지 적어 둔 cgatag[] 가 TG_UI / TG_HILITE 인 곳.
- *    배경 -> 구름 -> 반짝이는 바다 -> 파도 -> 그림자 -> 선수 -> 공 -> 그물 -> 테두리 -> 글자 판
- *  구름·바다·눈 깜빡임은 합성한 횟수(틀)로만 움직인다 - 게임 상태는 건드리지 않는다.
+ *  The game logic draws into cga[] exactly like the original, but when displaying, instead of cga[]
+ *  a new picture is drawn from the game state (player x/y/pose, ball x/y/spin image).
+ *  Only text (BGI outtextxy) and the menu bar are taken from cga[]: the places where cgatag[],
+ *  which records who drew each byte, is TG_UI / TG_HILITE.
+ *    background -> clouds -> sparkling sea -> waves -> shadows -> players -> ball -> net -> border -> text panel
+ *  Clouds, sea and eye blinks move only by the composition count (frames) - the game state is not touched.
  * ========================================================================== */
 #include <string.h>
 #include <math.h>
@@ -32,7 +32,7 @@ static void spr(u8 *fb, const vspr *s, int x, int y)
     }
 }
 
-/* 땅 위 둥근 그림자 (가로 반지름 rx, 세로 ry) */
+/* round shadow on the ground (horizontal radius rx, vertical ry) */
 static void shadow(u8 *fb, int cx, int cy, int rx, int ry)
 {
     int x, y;
@@ -50,7 +50,7 @@ static void shadow(u8 *fb, int cx, int cy, int rx, int ry)
     }
 }
 
-static u32 ticks;                   /* 합성한 횟수 (70Hz) */
+static u32 ticks;                   /* composition count (70Hz) */
 
 static u32 hash(u32 a, u32 b)
 {
@@ -61,7 +61,7 @@ static u32 hash(u32 a, u32 b)
     return h;
 }
 
-/* 구름: 저마다 다른 빠르기로 오른쪽으로 흘러가고, 오른쪽 벽을 넘으면 왼쪽에서 다시 */
+/* clouds: each drifts right at its own speed and reappears from the left after crossing the right wall */
 static void clouds(u8 *fb)
 {
     int i, x, y;
@@ -80,14 +80,14 @@ static void clouds(u8 *fb)
                 static const u8 bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
                 if (!p[x] || sx < 4 || sx > 311)
                     continue;
-                /* 해 가까이: 해 원판 위에선 반쯤 비치고 (구름 점과 해 점을 엇갈려),
-                   햇무리 안에선 해에 가까울수록 금빛으로 밝게 */
+                /* near the sun: half see-through over the sun disc (alternating cloud and sun pixels),
+                   inside the halo brighter gold the closer to the sun */
                 dx = sx - 62;
                 dy = (sy - 58) * 6 / 5;
                 d2 = dx * dx + dy * dy;
                 if (d2 < 13 * 13) {
                     if ((sx + sy) & 1)
-                        continue;                       /* 해가 비친다 */
+                        continue;                       /* sun shows through */
                     fb[sy * 320 + sx] = vga_cloudlit[p[x]];
                 } else if (d2 < 36 * 36) {
                     int d = 13, t;
@@ -102,30 +102,30 @@ static void clouds(u8 *fb)
     }
 }
 
-/* 바다 반짝임.  해 아래 금빛 길(배경에 그려 둠) 위에 짧은 금빛 조각 70 개:
- * 조각마다 1..2 초 동안 옅게 -> 밝게 -> 옅게 켜졌다 꺼지고, 그동안 옆으로 한두 점
- * 흘러간다.  꺼질 때마다 새 자리 (수평선 가까이는 좁고 짧게, 가까운 물은 넓고 길게).
- * 길 밖 바다에는 흰 반짝임 몇 개만 같은 식으로. */
+/* Sea glints.  70 short gold pieces on the golden path below the sun (drawn in the background):
+ * each piece fades faint -> bright -> faint over 1..2 seconds while drifting sideways by one or two
+ * pixels.  Each time it goes out it gets a new place (narrow and short near the horizon, wide and long in closer water).
+ * Outside the path only a few white glints, done the same way. */
 static void glints(u8 *fb, int n, int white, u32 salt)
 {
     int i, k;
     for (i = 0; i < n; i++) {
-        u32 per = 70 + hash(i, salt) % 60;          /* 1..1.9 초 */
-        u32 t = ticks + hash(i, salt + 1) % per;    /* 조각마다 켜지는 때가 다르다 */
+        u32 per = 70 + hash(i, salt) % 60;          /* 1..1.9 seconds */
+        u32 t = ticks + hash(i, salt + 1) % per;    /* each piece lights up at a different time */
         u32 pos = t % per, h = hash(i + salt, t / per);
         int dy = (int)(h % 21), y = 129 + dy, x, len, lv, tri;
         if (white) {
             x = 6 + (int)((h >> 8) % 300);
             if (x > 62 - 40 && x < 62 + 40)
-                continue;                           /* 금빛 길은 금빛 조각이 맡는다 */
+                continue;                           /* the golden path is handled by the gold pieces */
             len = 1 + (int)((h >> 28) & 1);
         } else {
-            int spread = 3 + dy * 3 / 2;           /* 두 고른 수의 합 = 가운데가 잦은 퍼짐 */
+            int spread = 3 + dy * 3 / 2;           /* sum of two uniform numbers = spread denser in the middle */
             int g = (int)((h >> 8) % 1000) + (int)((h >> 18) % 1000) - 1000;
             x = 62 + g * spread / 1000;
             len = 1 + dy / 5 + (int)((h >> 29) & 1);
         }
-        x += (int)(pos * 2 / per) * (((h >> 5) & 1) ? 1 : -1);   /* 천천히 흘러감 */
+        x += (int)(pos * 2 / per) * (((h >> 5) & 1) ? 1 : -1);   /* slow drift */
         tri = (int)(pos * 200 / per);                            /* 0..199 */
         if (tri > 100)
             tri = 200 - tri;                                     /* 0 -> 100 -> 0 */
@@ -150,8 +150,8 @@ static void sea(u8 *fb)
     glints(fb, 14, 1, 71);
 }
 
-/* 파도: 약 10 초마다 바닷물이 모래를 몇 점 덮었다가 (앞머리 흰 거품) 빠지고,
- * 빠진 자리에 젖은 모래가 남았다가 마른다.  앞머리는 x 마다 조금씩 다르게 출렁인다. */
+/* Waves: about every 10 seconds the sea covers a few pixels of sand (white foam at the front) and retreats,
+ * leaving wet sand that then dries.  The front ripples slightly differently at each x. */
 static void waves(u8 *fb)
 {
     const double HALF_PI = 1.5707963267949;
@@ -163,21 +163,21 @@ static void waves(u8 *fb)
         double wob = 0.7 + 0.3 * sin(x / 11.0 + (ticks / 700) * 1.7) + 0.08 * sin(x / 3.0 + ticks * 0.008);
         int front = sh + 1 + (int)(amp * 7.0 * wob + 0.5);
         int top = sh + 1 + (int)(7.0 * wob + 0.5);
-        if (!rising && ph < 0.95)                   /* 젖은 모래 (빠진 자리), 끝 무렵엔 드문드문 마른다 */
+        if (!rising && ph < 0.95)                   /* wet sand (where it retreated), drying in patches near the end */
             for (y = front + 1; y <= top; y++) {
                 if (ph > 0.75 && (hash(x * 256 + y, ticks / 40) & 3) < (u32)((ph - 0.75) * 20))
                     continue;
                 fb[y * 320 + x] = vga_wave[ph < 0.7 ? 4 : 5];
             }
-        for (y = sh + 1; y < front; y++)            /* 덮인 물 (가장자리는 옅게) */
+        for (y = sh + 1; y < front; y++)            /* covering water (fainter at the edge) */
             fb[y * 320 + x] = vga_wave[y < front - 2 ? 0 : 1];
-        if (front > sh + 1 && (hash(x, ticks / 20) & 7))    /* 앞머리 거품 */
+        if (front > sh + 1 && (hash(x, ticks / 20) & 7))    /* front foam */
             fb[front * 320 + x] = vga_wave[rising ? 2 : 3];
     }
 }
 
-/* 눈 깜빡임: 선수마다 2..6 초에 한 번, 6 틀 동안 감는다 (가끔 두 번 잇달아).
- * 게임 난수(rnd)는 건드리지 않게 따로 셈한다 - 보이는 것만 바뀐다. */
+/* Eye blinks: each player once every 2..6 seconds, eyes closed for 6 frames (sometimes twice in a row).
+ * Counted separately so the game random number (rnd) is not touched - only the visuals change. */
 static int blinking(int p)
 {
     static u32 seed = 0x1988u;
@@ -210,7 +210,7 @@ static int is_border(int x, int y)
     return (y == 11 || y == 199) ? (x >= 3 && x <= 312) : ((x == 3 || x == 312) && y > 11 && y < 199);
 }
 
-/* 메뉴 막대가 켜진 줄인가 (막대 자리 x 68..D8 이 거의 다 3) */
+/* is the menu bar lit on this row (bar area x 68..D8 is almost all 3) */
 static int bar_on(int y)
 {
     int x, n = 0;
@@ -234,12 +234,12 @@ static void ui(u8 *fb)
             v = cpix(x, y);
             if (t == TG_UI) {
                 if (v && !is_border(x, y))
-                    on[y][x] = 1;               /* 글자 */
+                    on[y][x] = 1;               /* text */
             } else {
                 if (hb < 0)
                     hb = bar_on(y);
                 if (hb && x >= 0x68 && x <= 0xd8)
-                    on[y][x] = v == 3 ? 2 : 3;  /* 막대 / 막대 속 글자 */
+                    on[y][x] = v == 3 ? 2 : 3;  /* bar / text inside bar */
                 else if (!hb && v)
                     on[y][x] = 1;
             }
@@ -251,7 +251,7 @@ static void ui(u8 *fb)
             }
         }
     }
-    /* 메뉴가 떠 있으면 (막대가 켜진 줄이 있다) Exit 아래 한 줄 비우고 만든 사람 */
+    /* if the menu is up (some row has the bar lit), leave one blank line below Exit and show the author */
     for (y = 0x28; y < 0x60; y++)
         if (bar_on(y)) {
             static const char credit[] = "VGA REMASTER IN-HAK MIN";
@@ -269,7 +269,7 @@ static void ui(u8 *fb)
             if (0x6f > y1) y1 = 0x6f;
             break;
         }
-    /* 코트 안에 글자가 있으면 (메뉴, 키 바꾸기) 어두운 판을 깐다 */
+    /* if there is text inside the court (menu, key redefinition), lay down a dark panel */
     if (x1 >= 0) {
         x0 -= 6; x1 += 6; y0 -= 5; y1 += 5;
         if (x0 < 5) x0 = 5;
@@ -299,9 +299,9 @@ static void ui(u8 *fb)
             }
 }
 
-/* 코트를 위로 살짝: 천장(y 13)은 그대로, 바닥 쪽은 LIFT 점 위로 (그 사이는 고르게).
- * 선수·공·그물·그림자가 같은 규칙으로 옮겨져 서로 닿는 자리는 그대로이고,
- * 선수 발밑과 바닥 선 사이에 모래가 보인다.  게임 좌표는 건드리지 않는다. */
+/* Lift the court slightly: the ceiling (y 13) stays, the floor side moves up LIFT pixels (evenly in between).
+ * Players, ball, net and shadows are moved by the same rule so where they touch stays the same,
+ * and sand shows between the players' feet and the floor line.  Game coordinates are not touched. */
 #define LIFT 5
 static int lift(int y)
 {
@@ -311,7 +311,7 @@ static int lift(int y)
 void vga_compose(u8 *fb, int playing)
 {
     int i, x, y;
-    if (!vga_court) {                   /* 불러오는 중: 검은 화면 */
+    if (!vga_court) {                   /* loading: black screen */
         memset(fb, 0, 64000);
         ui(fb);
         return;
@@ -321,7 +321,7 @@ void vga_compose(u8 *fb, int playing)
     clouds(fb);
     sea(fb);
     waves(fb);
-    /* 그림자: 높이 뛸수록 작게 (발밑 = 들어 올린 바닥) */
+    /* shadows: smaller the higher the jump (feet = raised floor) */
     for (i = 0; i < 2; i++) {
         int h = 0xad - PY(i);
         shadow(fb, PX(i) + 18, lift(0xad) + 25, 15 - h / 4, 2);
@@ -336,7 +336,7 @@ void vga_compose(u8 *fb, int playing)
     if (playing)
         spr(fb, &vga_spr[VS_BALL + (ball_anim & 3)], ball_x, lift(ball_y));
     spr(fb, &vga_spr[VS_NET], 0x9e, lift(0x67));
-    for (x = 3; x <= 312; x++) {        /* 코트 테두리: 선수 발이 바닥 선 위에 서게 맨 나중에 */
+    for (x = 3; x <= 312; x++) {        /* court border: drawn last so the players' feet stand on the floor line */
         fb[11 * 320 + x] = C_BORDER;
         fb[199 * 320 + x] = C_BORDER;
     }

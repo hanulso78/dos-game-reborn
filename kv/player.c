@@ -1,23 +1,23 @@
 /* ============================================================================
- *  player.c  -  플레이어 움직임   (원본 메인 프로그램 0000:0020 .. 3311)
+ *  player.c  -  player movement   (original main program 0000:0020 .. 3311)
  * ----------------------------------------------------------------------------
- *  좌표 player_x, player_y 는 몸 가운데.  그림은 (x-16, y-8) 에 XOR 로 그리고
- *  지운다.  지도 칸은 열 = x/32, 줄 = y/8.
+ *  Coordinates player_x, player_y are the body center.  The image is drawn at (x-16, y-8) with XOR and
+ *  erased the same way.  Map cell: column = x/32, row = y/8.
  *
- *  사다리: 오르내리기 시작하면 그 열의 사다리 칸(52, 102, 152)을 "밟은 사다리"
- *  (111, 161, 211)로 바꿔 둔다.  밟은 사다리 위에서 다시 오르내리려 하면
- *  ladder_leave 가 켜지고, 옆으로 걷거나 멈추면 remove_used_ladder 가 그 사다리를
- *  없앤다 (한 번만 쓸 수 있는 사다리).
+ *  Ladders: when climbing starts, the ladder cells of that column (52, 102, 152) are changed to "used ladder"
+ *  (111, 161, 211).  Trying to climb again on a used ladder turns
+ *  ladder_leave on, and walking sideways or stopping makes remove_used_ladder remove that ladder
+ *  (a ladder can be used only once).
  *
- *  다리: 무너지는 다리(175)를 밟으면 그 줄이 "밟은 다리"(222)로 바뀌고, 다리에서
- *  떠나면 collapse_bridge 가 그 줄을 없앤다.
+ *  Bridges: stepping on a collapsing bridge (175) turns that row into "used bridge" (222), and leaving
+ *  the bridge makes collapse_bridge remove that row.
  * ========================================================================== */
 #include "kv.h"
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:0020
- *  ladder_col 열의 밟은 사다리를 아래 끝부터 위로 없앤다.
- *  111 -> 빈칸, 161/211 -> 56/106 (단검만 남는다).  맨 위 칸은 111 -> 벽돌(53).
+ *  originally 0000:0020
+ *  Remove the used ladder in column ladder_col from the bottom end up.
+ *  111 -> empty, 161/211 -> 56/106 (only the daggers remain).  The top cell 111 -> brick (53).
  * ------------------------------------------------------------------------- */
 void remove_used_ladder(void)
 {
@@ -49,9 +49,9 @@ void remove_used_ladder(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:024D
- *  bridge_row 줄에서 플레이어 옆의 밟은 다리(222)를 한 칸씩 없앤다.
- *  없앤 칸 두 줄 위에 돌이 있었으면 그 돌을 떨어뜨린다.
+ *  originally 0000:024D
+ *  Remove the used bridge (222) next to the player in row bridge_row one cell at a time.
+ *  If there was a stone two rows above a removed cell, drop that stone.
  * ------------------------------------------------------------------------- */
 void collapse_bridge(void)
 {
@@ -86,12 +86,12 @@ void collapse_bridge(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  사다리 한 걸음의 앞뒤 (0480, 085C 공통 부분)
+ *  Before and after one ladder step (shared part of 0480, 085C)
  * ------------------------------------------------------------------------- */
 static void ladder_step_begin(uint8_t *other_dir_marked)
 {
     graph_put_image(player_x - 16, player_y - 8, SPR(player_sprite), PUT_XOR);
-    player_x = (player_x / 32) * 32 + 16;                     /* 열 가운데로 */
+    player_x = (player_x / 32) * 32 + 16;                     /* to the column center */
     graph_put_image(player_x - 16, player_y - 8, SPR(player_sprite), PUT_XOR);
 
     if (dagger_flying) {
@@ -112,7 +112,7 @@ static void ladder_step_begin(uint8_t *other_dir_marked)
     check_pickup();
 }
 
-/* 발밑 사다리 열을 밟은 사다리로 표시 (05BC, 0999) */
+/* Mark the ladder column underfoot as a used ladder (05BC, 0999) */
 static void mark_ladder(uint8_t *this_dir_marked)
 {
     if (!IN(ROOM_CELL(player_x / 32, (player_y + 6) / 8), 52, 102, 111, 152, 161, 211) || ladder_marked)
@@ -144,7 +144,7 @@ static void mark_ladder(uint8_t *this_dir_marked)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:0480   사다리 오르기 한 걸음 (4픽셀)
+ *  originally 0000:0480   one ladder climbing step (4 pixels)
  * ------------------------------------------------------------------------- */
 void climb_up(void)
 {
@@ -157,7 +157,7 @@ void climb_up(void)
 
     mark_ladder(&ladder_marked_up);
 
-    /* 072D: 머리가 막혔으면 되돌린다 */
+    /* 072D: undo if the head is blocked */
     probe_col = (uint8_t)((player_x - 12) / 32);
     probe_row = (uint8_t)((player_y - 7) / 8);
     if (IN(ROOM_CELL(probe_col, probe_row), 53, 54, 175, 222) ||
@@ -169,7 +169,7 @@ void climb_up(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:085C   사다리 내려가기 한 걸음
+ *  originally 0000:085C   one ladder descending step
  * ------------------------------------------------------------------------- */
 void climb_down(void)
 {
@@ -182,7 +182,7 @@ void climb_down(void)
 
     mark_ladder(&ladder_marked_down);
 
-    /* 0B0A: 발이 막혔으면 되돌린다 */
+    /* 0B0A: undo if the feet are blocked */
     probe_col = (uint8_t)((player_x - 12) / 32);
     probe_row = (uint8_t)((player_y + 7) / 8);
     if (IN(ROOM_CELL(probe_col, probe_row), 53, 54, 175, 222) ||
@@ -194,7 +194,7 @@ void climb_down(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  회전문을 미는 동안의 소리 한 번.  loop_i = 30 .. 19 로 내려가며 부른다.
+ *  One sound while pushing a revolving door.  Called with loop_i going down 30 .. 19.
  * ------------------------------------------------------------------------- */
 static void door_tick(int total)
 {
@@ -210,7 +210,7 @@ static void door_tick(int total)
         move_dagger();
 }
 
-/* 돌을 못 밀어서 버티는 소리 (1142, 1EB6) */
+/* Straining sound when a stone cannot be pushed (1142, 1EB6) */
 static void strain_sound(void)
 {
     FOR_DOWNTO(loop_i, 20, 15) {
@@ -221,7 +221,7 @@ static void strain_sound(void)
     }
 }
 
-/* 걷기 그림 (186C, 25CF): 옛 자리 old_x 를 지우고 새 자리에 그린다 */
+/* Walking image (186C, 25CF): erase the old position old_x and draw at the new one */
 static void walk_animate(void)
 {
     walk_count++;
@@ -238,7 +238,7 @@ static void walk_animate(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:0CB9   왼쪽으로 한 걸음 (8픽셀)
+ *  originally 0000:0CB9   one step left (8 pixels)
  * ------------------------------------------------------------------------- */
 void walk_left(void)
 {
@@ -269,7 +269,7 @@ void walk_left(void)
     facing_left = 1;
     standing = 0;
     push_right = 0;
-    if (player_x < 16) {                        /* 왼쪽 방으로 */
+    if (player_x < 16) {                        /* into the left room */
         scratch = cur_room;
         check_room_change();
         if (scratch != cur_room) {
@@ -281,7 +281,7 @@ void walk_left(void)
     probe_col = (uint8_t)((player_x - 15) / 32);
     probe_row = (uint8_t)((player_y - 6) / 8);
 
-    /* 0DB6: 무너지는 다리에 올라섰나 */
+    /* 0DB6: stepped onto a collapsing bridge? */
     if (IN(ROOM_CELL(player_x / 32, (player_y + 12) / 8), T_BRIDGE, T_BRIDGE_USED)) {
         if (bridge_latch == 0) {
             loop_j = (uint8_t)((player_y + 12) / 8);
@@ -308,7 +308,7 @@ void walk_left(void)
         bridge_latch = 0;
     }
 
-    /* 0F25: 돌 밀기 */
+    /* 0F25: push a stone */
     if (ROOM_CELL(probe_col, probe_row) == T_STONE) {
         push_left++;
         flush_key();
@@ -320,7 +320,7 @@ void walk_left(void)
                 graph_put_image(probe_col << 5, probe_row << 3, SPR(T_STONE), PUT_XOR);
                 ROOM_CELL(probe_col, probe_row) = T_EMPTY;
                 stone_room = cur_room;
-                if (probe_col == 0) {           /* 왼쪽 방으로 밀려 들어간다 */
+                if (probe_col == 0) {           /* pushed into the left room */
                     cell_x = -2;
                     move_to_next_room(&stone_room, &cell_x, &cell_y);
                     probe_col = 19;
@@ -347,7 +347,7 @@ void walk_left(void)
         }
     }
 
-    /* 1187: 회전문 (42, 46) */
+    /* 1187: revolving door (42, 46) */
     probe_col = (uint8_t)((player_x - 8) / 32);
     if (IN(ROOM_CELL(probe_col, probe_row), T_DOOR_L, T_DOOR2_L)) {
         push_left++;
@@ -396,7 +396,7 @@ void walk_left(void)
         }
     }
 
-    /* 17DA: 벽 */
+    /* 17DA: wall */
     probe_col = (uint8_t)((player_x - 11) / 32);
     probe_row = (uint8_t)((player_y - 6) / 8);
     if (IN(ROOM_CELL(probe_col, probe_row), 43, 47, 53, 54, 175, 222) ||
@@ -407,7 +407,7 @@ void walk_left(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:1A2C   오른쪽으로 한 걸음 (walk_left 의 거울)
+ *  originally 0000:1A2C   one step right (mirror of walk_left)
  * ------------------------------------------------------------------------- */
 void walk_right(void)
 {
@@ -438,7 +438,7 @@ void walk_right(void)
     facing_left = 0;
     standing = 0;
     push_left = 0;
-    if (player_x > 0x26F) {                     /* 오른쪽 방으로 */
+    if (player_x > 0x26F) {                     /* into the right room */
         scratch = cur_room;
         check_room_change();
         if (scratch != cur_room) {
@@ -447,7 +447,7 @@ void walk_right(void)
         }
     }
 
-    /* 1B2A: 무너지는 다리 */
+    /* 1B2A: collapsing bridge */
     if (!IN(ROOM_CELL(player_x / 32, (player_y + 12) / 8), T_BRIDGE, T_BRIDGE_USED)) {
         if (bridge_right)
             bridge_latch = 0;
@@ -473,7 +473,7 @@ void walk_right(void)
         bridge_latch = 1;
     }
 
-    /* 1C7B: 돌 밀기 */
+    /* 1C7B: push a stone */
     probe_col = (uint8_t)((player_x + 14) / 32);
     probe_row = (uint8_t)((player_y - 6) / 8);
     if (ROOM_CELL(probe_col, probe_row) == T_STONE) {
@@ -487,7 +487,7 @@ void walk_right(void)
                 graph_put_image(probe_col << 5, probe_row << 3, SPR(T_STONE), PUT_XOR);
                 ROOM_CELL(probe_col, probe_row) = T_EMPTY;
                 stone_room = cur_room;
-                if (probe_col == 19) {          /* 오른쪽 방으로 밀려 들어간다 */
+                if (probe_col == 19) {          /* pushed into the right room */
                     cell_x = 0x285;
                     move_to_next_room(&stone_room, &cell_x, &cell_y);
                     probe_col = 0;
@@ -497,7 +497,7 @@ void walk_right(void)
                 MAP(stone_room, (uint16_t)(probe_col + 1), probe_row) = T_STONE;
                 if (!IN(MAP(stone_room, (uint16_t)(probe_col + 1), (uint16_t)(probe_row + 2)),
                         42, 43, 46, 47, 50, 51, 52, 53, 54, 175, 222)) {
-                    /* 1E5F: 여기만 stone_room 이 아니라 cur_room 으로 지운다 (원본 그대로) */
+                    /* 1E5F: only here it is erased with cur_room instead of stone_room (as in the original) */
                     ROOM_CELL((uint16_t)(probe_col + 1), probe_row) = T_EMPTY;
                     stone_falling = 1;
                     stone_col = (uint16_t)(probe_col + 1);
@@ -515,7 +515,7 @@ void walk_right(void)
         }
     }
 
-    /* 1EFB: 회전문 (43, 47).  probe_row 는 위에서 구한 값 그대로 */
+    /* 1EFB: revolving door (43, 47).  probe_row is the value computed above */
     probe_col = (uint8_t)((player_x + 8) / 32);
     if (IN(ROOM_CELL(probe_col, probe_row), T_DOOR_R, T_DOOR2_R)) {
         push_right++;
@@ -563,7 +563,7 @@ void walk_right(void)
         }
     }
 
-    /* 253D: 벽 */
+    /* 253D: wall */
     probe_col = (uint8_t)((player_x + 11) / 32);
     probe_row = (uint8_t)((player_y - 6) / 8);
     if (IN(ROOM_CELL(probe_col, probe_row), 42, 46, 53, 54, 175, 222) ||
@@ -574,9 +574,9 @@ void walk_right(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:278F   점프
- *  네 번 4픽셀씩 오르며 앞으로 가고, 꼭대기에서 한 번 더 앞으로 간 뒤,
- *  발이 닿을 때까지 떨어진다.  standing 이면 제자리 점프.
+ *  originally 0000:278F   jump
+ *  Rises 4 pixels four times while moving forward, moves forward once more at the top,
+ *  then falls until the feet land.  If standing, jumps in place.
  * ------------------------------------------------------------------------- */
 static void jump_wait(void)
 {
@@ -596,7 +596,7 @@ void jump(void)
     if (!IN(ROOM_CELL(probe_col, probe_row), 53, 54, 175, 222) &&
         !IN(ROOM_CELL((player_x + 11) / 32, probe_row), 53, 54, 175)) {
 
-        work = 1;                               /* 가로 방향 */
+        work = 1;                               /* horizontal direction */
         if (facing_left == 1)
             work = -1;
         if (standing == 1)
@@ -625,10 +625,10 @@ void jump(void)
         }
 
         jump_wait();
-        scratch = 0;                            /* 1 = 벽에 부딪혀 가로로 멈춤 */
+        scratch = 0;                            /* 1 = hit a wall and stopped horizontally */
         move_mummies();
 
-        /* 29D8: 열을 32 로 나누지 않고 지도를 본다 (원본 그대로) */
+        /* 29D8: looks at the map without dividing the column by 32 (as in the original) */
         if (!IN(ROOM_CELL(work * 18 + player_x, (player_y - 3) / 8), 42, 43, 46, 47, 50, 53, 54, 175)) {
             graph_put_image(player_x - 16, player_y - 8, SPR(player_sprite), PUT_XOR);
             player_x = (int16_t)(work * 8 + player_x);
@@ -638,7 +638,7 @@ void jump(void)
             check_pickup();
         }
 
-        /* 2A94: 앞이 막혔으면 뒤로 밀린다 */
+        /* 2A94: pushed back if blocked ahead */
         {
             int16_t col = (work * 16 + player_x) / 32;
 
@@ -654,7 +654,7 @@ void jump(void)
             }
         }
 
-        /* 2BD7: 떨어지기 */
+        /* 2BD7: fall */
         do {
             jump_wait();
             check_pickup();
@@ -704,8 +704,8 @@ void jump(void)
 }
 
 /* ---------------------------------------------------------------------------
- *  원래 0000:2F7A   미라에게 잡혀 죽음 (F4 로도)
- *  PCM 비명, 뒤집히는 그림, 떨어지는 소리, 화면을 바깥부터 소용돌이로 지운다.
+ *  originally 0000:2F7A   caught by a mummy and killed (also via F4)
+ *  PCM scream, flipping image, falling sound, screen cleared in a spiral from the outside in.
  * ------------------------------------------------------------------------- */
 void player_die(void)
 {
@@ -716,7 +716,7 @@ void player_die(void)
     hook_timer(0);
     pcm_play(pcm_die, PCM_DIE_SIZE, 1);
     if (machine_speed >= 1)
-        loop_i = machine_speed;                 /* 원본 빈 지연 루프가 남기는 값 */
+        loop_i = machine_speed;                 /* value left by the original empty delay loop */
 
     music_play(SONG_DIE);                       /* (KVVGA) */
     crt_delay(200);
@@ -747,7 +747,7 @@ void player_die(void)
     FOR_TO(loop_i, 1, 32)
         SPR(SPR_BLANK_CELL)[3 + loop_i] = 0;
 
-    /* 3186: 바깥 테두리부터 안쪽으로 */
+    /* 3186: from the outer border inward */
     FOR_TO(loop_i, 0, 11) {
         hi = (uint8_t)(19 - loop_i);
         FOR_TO(loop_j, loop_i, hi)

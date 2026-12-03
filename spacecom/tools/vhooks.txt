@@ -1,9 +1,9 @@
-; 256색판 갈고리: 그 명령 앞에서 scvga_hook(주소) - 그리는 방식 문맥
-0000:1195   ; 116F 다시 칠하기: 꼬리표 그대로
-0000:1198   ; 끝
-0000:1318   ; 12FC 별 뿌리기
-0000:131b   ; 끝
-0000:133b   ; 132A 별 반짝임
-0000:133e   ; 끝
-0000:1351   ; 1346 채우기 (제목 번개 띠)
-0000:1353   ; 끝
+; 256-color build hooks: scvga_hook(address) before that instruction - drawing-mode context
+0000:1195   ; 116F recolor: tags kept
+0000:1198   ; end
+0000:1318   ; 12FC star scatter
+0000:131b   ; end
+0000:133b   ; 132A star twinkle
+0000:133e   ; end
+0000:1351   ; 1346 fill (title lightning band)
+0000:1353   ; end
