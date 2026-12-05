@@ -1,8 +1,8 @@
 # DOS Game Reborn
 
-Old DOS games, taken apart and put back together. Each original program was disassembled and
-turned into C source that builds with djgpp, and on top of that faithful C version a remastered
-edition was made with 256-color VGA graphics (most with AdLib music as well).
+Classic DOS games brought back to life. Every game comes in two editions: one that plays exactly
+like the original, and a remastered edition with new 256-color VGA graphics (most with AdLib music
+as well), running at the right speed on modern machines and in DOSBox.
 
 ## Games
 
@@ -24,19 +24,15 @@ edition was made with 256-color VGA graphics (most with AdLib music as well).
 | [tetris](tetris) | **Tetris** | Spectrum HoloByte, 1988 — IBM PC, CGA |
 | [volleyball](volleyball) | **Arcade Volleyball** | Rhett Anderson / COMPUTE!, 1988 |
 
-Each folder has its own README with screenshots, build steps and notes.
+Each folder has its own README with screenshots, controls and notes.
 
-## What was changed
+## What's new in the remastered editions
 
-- **Original → C.** The original executable was disassembled and translated into C (by hand for
-  some games, mechanically instruction by instruction for others). The C build keeps the game
-  rules, speed, sound and screen of the original; host-side test tools compare it against an
-  emulator run of the original.
-- **Remaster.** A second build of the same game code redraws the screen in VGA 320x200 256 colors
-  (the original 4-color pixels are recolored per object/material, or redrawn), and most games get
-  AdLib (OPL2) music. Some add Korean text.
-- **Timing.** Hardware timer and keyboard access were replaced so the games run at the right
-  speed on modern machines and in DOSBox.
+- **256 colors.** The screen is redrawn in VGA 320x200 with 256 colors: the original 4-color
+  pictures are recolored or redrawn, with new backgrounds and effects.
+- **Music.** Most games get AdLib background music. Some add Korean text.
+- **Same game.** Rules, timing and controls are those of the original.
+- **Right speed.** The games run at their intended speed on fast PCs and in DOSBox.
 
 ## Building
 

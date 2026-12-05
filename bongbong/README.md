@@ -4,15 +4,17 @@
 Yonsei University. A raccoon climbs ladders and platforms, runs and jumps around collecting food, all on a
 4-color CGA screen.
 
-This project disassembles the original `BONGBONG.EXE` and rewrites it in C. On top of that code, a new
-edition was also made with **smooth movement, 256-color graphics, Hangul (Korean) text, and AdLib music**.
+It comes in two editions: a faithful reproduction of the original, and a new Korean edition with
+**smooth movement, 256-color graphics, Hangul (Korean) text, and AdLib music**.
 
 | Program | Edition |
 | --- | --- |
 | `BONGBONG.EXE` | Faithful reproduction of the 1989 original. 4-color CGA graphics, English text, 10 stages, PC speaker sound |
 | `BONGVGA.EXE` | New Korean edition. Smooth movement, 3D shading, 20 stages, high-score table, AdLib music |
 
-Both editions run at the speed the original intended, even on modern computers.
+Both editions run at the speed the original intended, even on modern computers (the original became
+unplayably fast on fast machines). In both, the jar and falling-raccoon pictures, which the original showed
+garbled, now display correctly.
 
 ## Screenshots
 
@@ -45,11 +47,13 @@ Move the raccoon to eat all the **food** scattered around the stage to advance t
 | --- | --- |
 | ← → ↑ ↓ | Walk, climb up/down ladders |
 | Space | Jump |
-| P | Pause (Korean edition) |
+| P | Pause; any key resumes (Korean edition) |
 | S | Sound on/off (Korean edition) |
-| D | On the title screen: the computer demonstrates clearing every stage from the first to the last (Korean edition) |
+| D | On the title screen: the computer demonstrates clearing every stage from the first to the last; any key stops it (Korean edition) |
 | Alt + ← → | Skip to the previous / next stage (Korean edition) |
 | Esc | Quit |
+
+In the Korean edition the raccoon walks only while a movement key is held and stops as soon as you let go.
 
 ## How to play
 
@@ -87,8 +91,8 @@ needs to be configured.
 ### Visuals
 
 - The original moved in jerky 16-pixel cell steps. In the Korean edition the raccoon, ducks and platforms
-  **glide one pixel at a time**, and drawing is double-buffered so nothing flickers. The time to cross a cell
-  is the same as in the original, so the game speed is unchanged.
+  **glide one pixel at a time** without flicker. The time to cross a cell is the same as in the original,
+  so the game speed is unchanged.
 - **3D shading** was added to the original pictures (edges lightened and darkened, assuming light from the top left).
 - Platforms get depth from color bands and **diagonal light streaks**; upper floors are painted bright and
   lower floors heavier.
@@ -100,14 +104,15 @@ needs to be configured.
 
 - There are **20 stages**. Stages 11–20 were designed by studying the rules of the original 10 stages, and
   10 new food pictures were drawn (strawberry, orange, lemon, pear, peach, kiwi, lime, mangosteen, sapodilla,
-  papaya). From stage 11 on, up to two ducks appear on one floor. The stages were designed, and machine-checked,
-  so that from any position you can escape by ladder within two moves.
+  papaya). From stage 11 on, up to two ducks appear on one floor. The stages are designed so that from any
+  position you can escape by ladder within two moves.
 - Clearing all 20 stages shows a congratulations screen and the game ends (the original went back to
   stage 1 and looped forever).
-- A five-entry **high-score table** is saved to `BONG.HI`. Names are three letters typed on the keyboard.
-- When all lives are used up, the game offers to **continue** for 10 seconds. The score is kept and play
-  resumes from the stage where you died.
-- If left alone on the title screen, the computer plays one stage as a **demo**.
+- A five-entry **high-score table** is saved to `BONG.HI`. Type a three-letter name (letters, digits, space,
+  `.` and `-`); Backspace erases, the left/right arrows move between letters, and Enter or Esc finishes.
+- When all lives are used up, the game offers to **continue** for 10 seconds: `Y`, Space or Enter continues,
+  `N` or Esc quits. The score is kept and play resumes from the stage where you died.
+- If left alone on the title screen for 5 seconds, the computer plays one stage as a **demo**. Any key starts the game.
 
 ### Sound
 
@@ -124,84 +129,6 @@ changing a single note; the rest are newly composed.
 | All stages cleared | A grand version of the title melody |
 | High score | A relaxed, proud tune |
 | Continue | An anxious melody over a ticking beat |
-
-## How it was made
-
-### Porting the original as is
-
-The original is a 16-bit DOS program written in Borland **Turbo Pascal** (its strings are length-prefixed
-Pascal strings, and it calls the Graph/Crt/System units). Of the executable, the game code is 9,609 bytes and
-the rest is runtime. This game code was read line by line and moved to C, and all 33 functions were given
-names that describe what they do. Each function and variable keeps its original location (offset) in a
-comment so it can be compared with the original.
-
-One bug was fixed relative to the original. The separator lines between pictures in `16X16.DAT` change form
-toward the end of the file, so from the 23rd picture on the original read everything one line off, and the
-jar and falling-raccoon pictures were corrupted.
-
-### Replacing Turbo Pascal
-
-djgpp runs in 32-bit protected mode, so it cannot call the 16-bit BGI driver (`CGA.BGI`) the original used.
-Instead, the Turbo Pascal functions the original called (Graph / Crt / Dos / System) were reimplemented in
-`tp.c` with the same names and meanings. Drawing is done in VGA 320×200 but uses only the 4 CGA colors, so it
-looks exactly like the original.
-
-### Speed
-
-The original became unplayably fast on fast computers for two reasons.
-
-1. Turbo Pascal's `Delay` waits by spinning an empty loop, so the faster the computer, the shorter the wait.
-2. The game loop runs at full speed with no limit.
-
-This version measures time with the timer chip so that `Delay` always waits the exact time, and limits the
-game loop to 70 iterations per second. This is the only line changed in the original game code.
-
-## For developers
-
-### Build
-
-Requires **djgpp**, the C compiler for DOS.
-
-```
-make -f bongbong.mak            # both editions
-make -f bongbong.mak vga        # bongbong.exe (original)
-make -f bongbong.mak hangul     # bongvga.exe  (Korean edition)
-make -f bongbong.mak clean      # remove build output
-```
-
-### Source files
-
-| File | Purpose |
-| --- | --- |
-| `bongbong.c` | C source ported from the original |
-| `bongbong_smooth.c` | Korean edition. Same game rules, with drawing, stages, sound, demo etc. added |
-| `tp.c` `tp.h` | Layer replacing Turbo Pascal Graph/Crt/Dos/System, AdLib VGM playback |
-| `listing.asm` | Commented assembly of the original (for comparison) |
-| `README_DECOMP.txt` | Work log detailing the disassembly and every fix |
-
-### Tools
-
-Data files are generated by Python scripts (PIL required).
-
-| Command | Purpose |
-| --- | --- |
-| `python tools/mkstage.py` | Generates stages 11–20 of `B_ST.DAT` |
-| `python tools/verify.py` | Checks that every food can be reached |
-| `python tools/safety.py` | Separately checks that there is a way to avoid the ducks |
-| `python tools/newfruit.py` | Builds `16X16B.DAT` from the 10 new food pictures |
-| `python tools/mkvgm_*.py` | Renders each AdLib tune to `BB0n.VGM` |
-| `python tools/mksnd.py` | Bundles the `BB0n.VGM` files into a single `SOUND.DAT` |
-| `python tools/dosshot.py script folder` | Runs DOSBox without a window, feeds keys per the script, and takes screenshots |
-
-`dosshot.py` passes the script file through the `BBTEST` environment variable. Without a script, the game
-runs normally.
-
-```
-2500 shot title      # at 2.5 s, capture to TITLE.BMP
-3000 key D           # at 3 s, the D key
-6500 key 0x14D       # extended key (0x100 + scan code, 0x14D = →)
-33000 quit
-```
 
 ## Credits
 

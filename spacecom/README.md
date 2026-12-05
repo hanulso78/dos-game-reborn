@@ -1,22 +1,38 @@
-# Space Commanders — C translation + VGA 256-color remaster
+# Space Commanders
 
-The original executable `SPACECOM.EXE` of **Space Commanders** (1983, Columbia Data Products, IBM PC CGA),
-disassembled and translated to C, plus a newly made 256-color VGA edition.
+**Space Commanders** (1983, Columbia Data Products, IBM PC CGA) is a space shooter: fly your ship and
+shoot down waves of alien invaders.  It comes in two editions: one that plays exactly like the
+original, and a new 256-color VGA edition.
 
 ![CGA original (left) and 256-color remaster (right)](compare_cga_vga.png)
 
 ## Running
 
-The build produces a release package; copy it as a whole into DOS or DOSBox and run it.
+Put these files together in one folder and run under DOS or DOSBox.
 
 | File | Contents |
 |---|---|
 | `SCVGA.EXE` | VGA 256-color remaster |
-| `SC.EXE` | Behaves exactly like the original (four CGA colors) |
+| `SC.EXE` | Plays exactly like the original (four CGA colors) |
 | `CWSDPMI.EXE` | 32-bit DOS runtime helper (needed by both) |
 
-Controls: arrows = ship, SPACE = fire, ENTER = start, 1-5 = difficulty, SCROLL LOCK = pause, Q = sound,
-CTRL-C = end game, Ctrl+Q = quit immediately.
+At startup the game asks "Are you using a color monitor? (Y or N)": answer Y for color, N for monochrome.
+Sound is the PC speaker, as in the original; set `SCNOSND=1` to turn it off.
+
+### Controls
+
+| Key | Action |
+|---|---|
+| ENTER | Start a game (current difficulty) |
+| 1-5 | Start at a chosen difficulty (1 = expert, 3 = normal, 5 = beginner) |
+| Arrows | Move the ship |
+| SPACE | Fire |
+| SCROLL LOCK | Pause / resume |
+| Q | Sound on / off |
+| CTRL-C | End the game (from the menu: quit the program) |
+| Ctrl+Q | Quit immediately |
+
+Leave the menu alone for a while and the computer plays a demo game.
 
 ### Recommended specs
 
@@ -27,7 +43,7 @@ CTRL-C = end game, Ctrl+Q = quit immediately.
 | Graphics | SC: CGA compatible / SCVGA: VGA | VGA |
 | Sound | PC speaker | PC speaker |
 
-At DOSBox cycles=26800 (486 class), both editions reach the original speed (910Hz timer).
+In DOSBox, cycles=26800 (486 class) runs both editions at the original speed.
 
 ## VGA enhancements
 
@@ -36,22 +52,9 @@ At DOSBox cycles=26800 (486 class), both editions reach the original speed (910H
 - Color sets change per round as in the original; when your ship explodes, space is tinted that color
 - Gold/silver player ship, fiery explosions, glowing missiles and bombs
 - Chrome score digits, gold/silver menu text, a metal-plate title badge and chrome title lettering
+- Choosing a monochrome monitor (N) draws everything in a single silver tone
 - Sprite shapes and gameplay are exactly the original (not a single pixel changed, only new colors)
 
-## How it was made
+## Credits
 
-- The original is 16KB of hand-written assembly.  `tools/asm2c.py` machine-translates the whole program into a single
-  C function (`sc_code.c`).  Registers are global variables and memory is an array laid out at the same real-mode addresses, so even the stack contents match the original.
-- The original reprograms the PIT timer to 910Hz and counts time with its own interrupt.  The translated C injects
-  timer/keyboard interrupts only at the places where the original waits for time (poll points).
-- The original run on the unicorn emulator (`tools/emu.py`) and the translated C (`hosttest.exe`) were run with the same
-  key scripts, comparing registers and all of memory at every poll point (`tools/difftest.py`: all identical).
-- The 256-color edition (`scvga.c`) tags every CGA screen byte with 'which pixel of which picture was copied here',
-  and redraws it with 256-color pictures pre-colored by `tools/mkvga.py`.
-
-## Building
-
-- DOS: djgpp — `build.bat` (SC.EXE), `build.bat vga` (SCVGA.EXE)
-- Test build (Windows, MSYS2 mingw gcc): `sh build_host.sh [vga]`
-- Regenerating the translation: put the original `SPACECOM.EXE` in `orig/` and run `sh regen.sh [vga]`
-  (Python 3 + capstone, unicorn, numpy, Pillow).  The original executable is not included in the repository.
+Space Commanders © 1983 Columbia Data Products.
